@@ -3,8 +3,8 @@
 import { Round } from '../src/core/round.ts'; import { Campaign, SPECIAL_GOAL, STANDARD } from '../src/core/campaign.ts';
 import { CURIOS, BOOSTERS } from '../src/core/items.ts'; import { makeRng } from '../src/core/cut.ts'; import { CURIO_SLOTS } from '../src/core/run.ts';
 const N = +(process.argv[2] ?? 100);
-const SKILL = { novice: { pace: 3.4, see: .35, err: .12 }, average: { pace: 2.4, see: .5, err: .07 }, expert: { pace: 1.5, see: .75, err: .03 } };
-const ART = Array.from({ length: 16 }, (_, i) => ({ id: 'a' + i, title: '', artist: '', date: '', file: '', subject: '', w: 1536, h: 1024, marks: {} }));
+export const SKILL = { novice: { pace: 3.4, see: .35, err: .12 }, average: { pace: 2.4, see: .5, err: .07 }, expert: { pace: 1.5, see: .75, err: .03 } };
+export const ART = Array.from({ length: 16 }, (_, i) => ({ id: 'a' + i, title: '', artist: '', date: '', file: '', subject: '', w: 1536, h: 1024, marks: {} }));
 const shuffle = (a, r) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export function bot(round, s, rng, boosters) {
   const gauss = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(6.283 * rng()), stop = () => round.over || round.between;
@@ -31,7 +31,7 @@ export function paint(camp, canvas, sk, rng, curios, boosters) {
   return { score: r.score, done, used, round: r };
 }
 const pc = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(a.length * p)], share = (a, f) => (Math.round(a.filter(f).length / a.length * 100) + '%').padStart(4);
-const items = (k, rng, kind) => { const n = Math.min(5, k), ids = shuffle(CURIOS.map((c) => c.id), rng); return [kind === 'none' ? [] : kind === 'good' ? ['glue', 'vermilion', 'candle', 'block', 'hot'].slice(0, n) : ids.slice(0, n), kind === 'none' ? [] : [shuffle(BOOSTERS.map((b) => b.id), rng)[0]]]; };
+export const items = (k, rng, kind) => { const n = Math.min(5, k), ids = shuffle(CURIOS.map((c) => c.id), rng); return [kind === 'none' ? [] : kind === 'good' ? ['glue', 'vermilion', 'candle', 'block', 'hot'].slice(0, n) : ids.slice(0, n), kind === 'none' ? [] : [shuffle(BOOSTERS.map((b) => b.id), rng)[0]]]; };
 if (process.argv[1]?.endsWith('campaign-check.mjs')) {
   const SHAPES = ['rect', 'outside', 'frame', 'cross', 'steps'];
   for (const [i, p] of STANDARD.entries()) for (const how of p.boss || i === 0 ? ['rect'] : i % 2 === 0 || i === 1 ? SHAPES : ['rect']) {

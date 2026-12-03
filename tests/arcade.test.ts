@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Round, type GameEvent, type RoundSpec } from '../src/core/round';
 import { ROUNDS, Run } from '../src/core/run';
-import { BOOSTERS, CURIOS } from '../src/core/items';
+import { BOOSTERS, CURIOS, CURIO_SHELVES, SHELVES } from '../src/core/items';
+import { FIZZLE } from '../src/core/round';
 
 const make = (over: Partial<RoundSpec> = {}, rows = 3, cols = 4): Round => {
   const n = rows * cols;
@@ -122,13 +123,13 @@ describe('a round', () => {
     expect(looseOf(r).length).toBe(8);
   });
 
-  it('bosses: the miser voids single slams and the critic costs 8 seconds', () => {
+  it('bosses: the miser voids single slams and the critic costs 6 seconds', () => {
     const m = make({ boss: 'miser' });
     home(m, looseOf(m)[0]!);
     expect(m.score).toBe(0);
     const c = make({ boss: 'critic' });
     unpack(c);
-    expect(kind(place(c, 0, 1, 1), 'mistake')!.seconds).toBe(8);
+    expect(kind(place(c, 0, 1, 1), 'mistake')!.seconds).toBe(6);
   });
 
   it('curios apply left to right', () => {
@@ -136,6 +137,34 @@ describe('a round', () => {
     expect(mult(['solo', 'encore'])).toBe((1.5 + 6) * 2);
     expect(mult(['encore', 'solo'])).toBe(1.5 * 2 + 6);
   });
+});
+
+describe('specials', () => {
+  /** Places everything but these, by hand, without earning marks. */
+  const leave = (r: Round, keep: number[]) => { unpack(r); for (const c of [...r.loose()]) if (!keep.includes(c.members[0]!)) { r.table.move(c, 0, 0); r.table.release(c); } };
+  it('a comet turns when its own line is done', () => {
+    const r = make({}, 4, 5);
+    leave(r, [0, 5, 9, 18]);
+    r.specials.set(0, 'row');
+    expect(kind(home(r, 18), 'turn')).toMatchObject({ piece: 0, kind: 'col' });
+    expect(r.gain('col', 0)).toBe(1);
+  });
+  it('a special with nothing left moves to a piece that has', () => {
+    const r = make({}, 4, 5);
+    leave(r, [0, 12, 13, 19]);
+    r.specials.set(0, 'bomb');
+    expect(kind(home(r, 19), 'special')).toMatchObject({ kind: 'bomb' });
+    expect([12, 13]).toContain([...r.specials.keys()][0]);
+  });
+  it('and pays into the pot when there is none', () => {
+    const r = make({}, 4, 5);
+    leave(r, [0, 12, 19]);
+    r.specials.set(0, 'bomb');
+    expect(kind(home(r, 19), 'fizzle')).toMatchObject({ piece: 0, chips: FIZZLE });
+    expect(r.specials.size).toBe(0);
+    expect(r.pot).toBe(FIZZLE);
+  });
+  it('the broom is gone', () => { expect(BOOSTERS.map((b) => b.id)).toEqual(['knife', 'hourglass', 'ice', 'magnet', 'wand']); });
 });
 
 describe('boosters', () => {
@@ -172,13 +201,14 @@ describe('random play', () => {
         if (roll < 0.35) r.table.move(c, rnd() * 0.4, 0);
         else if (roll < 0.6) { const o = l[Math.floor(rnd() * l.length)]!; r.table.move(c, o.x, o.y); }
         else if (roll < 0.95) r.table.move(c, rnd() * 10 - 5, rnd() * 8 - 4);
-        else { r.use(BOOSTERS[Math.floor(rnd() * 6)]!.id); continue; }
+        else { r.use(BOOSTERS[Math.floor(rnd() * BOOSTERS.length)]!.id); continue; }
         r.drop(c);
         r.tick(0.5);
         const members = [...r.table.clusters.values()].flatMap((x) => x.members).sort((a, b) => a - b);
         expect(members).toEqual(Array.from({ length: 20 }, (_, p) => p));
         expect(Number.isFinite(r.score)).toBe(true);
-        for (const p of r.specials.keys()) expect(r.table.clusterOf(p).locked).toBe(false);
+        // A special always has something to place.
+        if (!r.complete) for (const [p, k] of r.specials) { expect(r.table.clusterOf(p).locked).toBe(false); expect(r.gain(k, p), `${k} at ${p}, seed ${seed}`).toBeGreaterThan(0); }
       }
       expect(r.complete, `seed ${seed}`).toBe(true);
     }
@@ -198,6 +228,9 @@ describe('a run', () => {
     run.coins = 100;
     for (let i = 0; i < 30; i++) {
       run.openShop();
+      expect(run.offers).toEqual([]);
+      expect(run.shelves.length).toBe(2);
+      expect(run.open(run.shelves[i % 2]!)).toBe(true);
       for (const o of run.offers) {
         if (o.kind === 'curio') expect(run.curios).not.toContain(o.id);
         run.buy(o);
@@ -208,7 +241,34 @@ describe('a run', () => {
     expect(run.boosters.length).toBe(3);
     run.coins = 0;
     run.openShop();
+    run.open(run.shelves[0]!);
     expect(run.buy(run.offers[0]!)).toBe(false);
     expect(run.reroll()).toBe(false);
+  });
+  it('keeps the kinds apart: two shelves to choose from, one kind on each', () => {
+    const boosters = new Set<boolean>();
+    for (let seed = 1; seed < 60; seed++) {
+      const run = new Run(seed);
+      run.openShop();
+      const [a, b] = run.shelves;
+      expect(a).not.toBe(b);
+      expect(run.shelves.some((s) => CURIO_SHELVES.includes(s))).toBe(true);
+      expect(run.shelves).not.toContain('subjects'); // the campaign's only
+      boosters.add(run.shelves.includes('boosters'));
+      const other = run.shelves[1]!;
+      expect(run.open(a!)).toBe(true);
+      expect(run.offers.length).toBeGreaterThan(1);
+      for (const o of run.offers) { expect(SHELVES[a!].ids).toContain(o.id); expect(o.kind).toBe(a === 'boosters' ? 'booster' : 'curio'); }
+      expect(run.open(other)).toBe(false); // the other one is gone
+      run.coins = 9;
+      run.reroll();
+      expect([run.shelves.length, run.offers.length]).toEqual([2, 0]);
+    }
+    expect(boosters.size).toBe(2);
+  });
+  it('puts every curio on exactly one shelf, and never starts with a hard boss', () => {
+    const all = CURIO_SHELVES.flatMap((s) => SHELVES[s].ids);
+    for (const c of CURIOS) expect(all.filter((id) => id === c.id).length, c.id).toBe(1);
+    for (let seed = 1; seed < 60; seed++) expect(new Run(seed).boss(2)!.hard).toBeFalsy();
   });
 });

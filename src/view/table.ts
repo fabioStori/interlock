@@ -57,6 +57,10 @@ export class TableView {
   onPreviewEnd: () => void = () => {};
   /** Pieces the tutorial makes glow. */
   hint: number[] = [];
+  /** Where the tutorial wants a cluster put: its outline is drawn there. Asked every frame, with what is held. */
+  aim: ((held: Cluster | null) => { cluster: Cluster; x: number; y: number } | null) | null = null;
+  private ghost: Graphics | null = null;
+  private ghostKey = '';
   private textures: Texture[] = [];
   private held: Held | null = null;
   private pointerId: number | null = null;
@@ -213,6 +217,10 @@ export class TableView {
         const at = this.screen(e.piece);
         this.pieces[e.piece]!.glow = 1;
         this.after(0.25, () => { sounds.special(); fx.word(SPECIAL_NAMES[e.kind], at.x, at.y - 34, 'special'); });
+      } else if (e.type === 'turn') this.pieces[e.piece]!.glow = 1;
+      else if (e.type === 'fizzle') {
+        const at = this.screen(e.piece);
+        fx.word(`+${e.chips}`, at.x, at.y - 6, 'chips');
       }
     }
   }
@@ -276,9 +284,10 @@ export class TableView {
   private syncMarks(): void {
     this.pieces.forEach((v, p) => {
       const kind = this.round.specials.get(p);
-      if (!kind && v.mark) { v.mark.destroy(); v.mark = null; }
+      if (v.mark && v.mark.label !== (kind ?? '')) { v.mark.destroy(); v.mark = null; }
       if (kind && !v.mark) {
         v.mark = this.makeMark(kind);
+        v.mark.label = kind;
         v.sprite.parent!.addChild(v.mark);
       }
       if (v.dab && this.round.table.clusterOf(p).locked) { v.dab.destroy(); v.dab = null; }
@@ -318,8 +327,30 @@ export class TableView {
     this.boardLayer.addChild(weave.stroke({ width: 1, color: 0x6b5a38, alpha: 0.13 }));
     this.boardLayer.addChild((this.cover = new Graphics()), (this.places = new Graphics()));
     this.finished = add(this.picture.canvas, 0, this.world);
+    this.ghost = new Graphics();
+    this.world.addChild(this.ghost);
     this.world.addChildAt((this.patches = new Graphics()), this.world.getChildIndex(this.looseLayer));
     this.world.addChild(this.fx.layer);
+  }
+
+  private drawGhost(): void {
+    const g = this.ghost, to = this.aim?.(this.held?.cluster ?? null) ?? null;
+    if (!g) return;
+    g.visible = !!to;
+    if (!to) return;
+    const key = to.cluster.members.join();
+    if (key !== this.ghostKey) {
+      this.ghostKey = key;
+      g.clear();
+      for (const p of to.cluster.members) g.poly(this.cut.polygons[p]!.flatMap(([x, y]) => [x * CELL, y * CELL]));
+      g.fill({ color: 0xffffff, alpha: 0.3 });
+      for (const p of to.cluster.members) {
+        const line = this.cut.polygons[p]!.flatMap(([x, y]) => [x * CELL, y * CELL]);
+        g.poly(line).stroke({ width: 9, color: 0x15102b, join: 'round' }).poly(line).stroke({ width: 5, color: 0xffe14a, join: 'round' });
+      }
+    }
+    g.position.set(to.x * CELL, to.y * CELL);
+    g.alpha = this.fx.reduced ? 0.9 : 0.75 + Math.sin(this.time * 6) * 0.2;
   }
 
   /** Shape as well as hue, so colour families never rely on colour vision. */
@@ -554,6 +585,7 @@ export class TableView {
       }
       this.place(c);
     }
+    this.drawGhost();
     if (this.finished && this.revealing) this.finished.alpha = Math.min(1, this.finished.alpha + dt * 3);
     else if (this.finished && !this.preview) this.finished.alpha = Math.max(0, this.finished.alpha - dt * 5);
   }
@@ -562,6 +594,9 @@ export class TableView {
     this.release();
     this.timers = [];
     this.hint = [];
+    this.ghost?.destroy();
+    this.ghost = null;
+    this.ghostKey = '';
     this.revealing = false;
     this.finished?.destroy();
     this.finished = null;

@@ -1,21 +1,21 @@
 // A run: nine timed rounds in three galleries, with a shop between rounds.
 import { makeRng } from './cut.ts';
-import { BOOSTERS, BOSSES, CURIOS, booster, curio, type Boss, type Curio } from './items.ts';
+import { BOSSES, CURIOS, CURIO_SHELVES, SHELVES, booster, curio, gentleFirst, type Boss, type Curio, type ShelfId } from './items.ts';
 import type { Round } from './round.ts';
 
 export interface RoundPlan { rows: number; cols: number; time: number; target: number; boss: boolean }
 export const ROUNDS: RoundPlan[] = [
-  { rows: 3, cols: 4, time: 60, target: 1000, boss: false },
-  { rows: 3, cols: 4, time: 60, target: 1800, boss: false },
-  { rows: 3, cols: 5, time: 65, target: 2800, boss: true },
-  { rows: 4, cols: 5, time: 75, target: 4500, boss: false },
-  { rows: 4, cols: 5, time: 75, target: 7000, boss: false },
+  { rows: 3, cols: 4, time: 75, target: 700, boss: false },
+  { rows: 3, cols: 4, time: 75, target: 1300, boss: false },
+  { rows: 3, cols: 5, time: 75, target: 2200, boss: true },
+  { rows: 4, cols: 5, time: 80, target: 4000, boss: false },
+  { rows: 4, cols: 5, time: 80, target: 6500, boss: false },
   { rows: 4, cols: 5, time: 75, target: 10000, boss: true },
   { rows: 4, cols: 6, time: 85, target: 14000, boss: false },
   { rows: 4, cols: 6, time: 85, target: 20000, boss: false },
   { rows: 5, cols: 6, time: 95, target: 30000, boss: true },
 ];
-export const CURIO_SLOTS = 5, BOOSTER_SLOTS = 3;
+export const CURIO_SLOTS = 5, BOOSTER_SLOTS = 3, SHELF_SIZE = 3;
 
 export interface Offer { kind: 'curio' | 'booster'; id: string; price: number; sold: boolean }
 export interface Payout { base: number; time: number; paintings: number; flawless: number; total: number }
@@ -26,6 +26,10 @@ export class Run {
   curios: string[] = [];
   boosters: string[] = ['knife'];
   memo: Record<string, number> = {};
+  /** Two shelves to choose between; none once one is open. */
+  shelves: ShelfId[] = [];
+  /** The open shelf and what is on it. */
+  shelf: ShelfId | null = null;
   offers: Offer[] = [];
   rerollCost = 2;
   readonly seed: number;
@@ -36,7 +40,7 @@ export class Run {
   constructor(seed: number, pictureCount = 16) {
     this.seed = seed;
     this.rng = makeRng(seed);
-    this.bosses = this.shuffled(BOSSES);
+    this.bosses = gentleFirst(this.shuffled(BOSSES));
     this.pictures = this.shuffled(Array.from({ length: pictureCount }, (_, i) => i));
   }
 
@@ -83,13 +87,25 @@ export class Run {
     [this.curios[i], this.curios[j]] = [this.curios[j]!, this.curios[i]!];
   }
 
+  /** Puts out two shelves: one of curios, and either another or the boosters. */
   stock(pool: readonly Curio[] = CURIOS, rng = this.rng): void {
-    const c = this.shuffled(pool.filter((x) => !this.curios.includes(x.id)), rng).slice(0, 3);
-    const b = this.shuffled(BOOSTERS, rng).slice(0, 2);
-    this.offers = [
-      ...c.map((x): Offer => ({ kind: 'curio', id: x.id, price: x.price, sold: false })),
-      ...b.map((x): Offer => ({ kind: 'booster', id: x.id, price: x.price, sold: false })),
-    ];
+    const full = this.shuffled(CURIO_SHELVES.filter((s) => this.goods(s, pool).length >= 2), rng);
+    const [first = 'boosters', other = 'boosters'] = full, second: ShelfId = rng() < 0.5 ? 'boosters' : other;
+    this.shelves = first === second ? [first] : this.shuffled([first, second], rng);
+    this.shelf = null;
+    this.offers = [];
+  }
+  /** Opens one of the two. The other is gone. */
+  open(id: ShelfId, pool: readonly Curio[] = CURIOS, rng = this.rng): boolean {
+    if (!this.shelves.includes(id)) return false;
+    const kind = id === 'boosters' ? 'booster' : 'curio';
+    this.offers = this.shuffled(this.goods(id, pool), rng).slice(0, SHELF_SIZE).map((x): Offer => ({ kind, id: x, price: (kind === 'curio' ? curio(x) : booster(x)).price, sold: false }));
+    this.shelf = id;
+    this.shelves = [];
+    return true;
+  }
+  private goods(s: ShelfId, pool: readonly Curio[]): string[] {
+    return s === 'boosters' ? [...SHELVES.boosters.ids] : SHELVES[s].ids.filter((id) => !this.curios.includes(id) && pool.some((c) => c.id === id));
   }
   private shuffled<T>(list: readonly T[], rng = this.rng): T[] {
     const a = [...list];

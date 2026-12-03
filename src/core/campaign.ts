@@ -1,6 +1,6 @@
 // A campaign: ten paintings from one box, three levels each, a shop after each painting, two covered canvases to choose from.
 import { makeRng } from './cut.ts';
-import { CHAIN_CAP, CURIOS, EYES, VILLAINS, booster, curio, BOOSTERS, type Boss } from './items.ts';
+import { CHAIN_CAP, CURIOS, EYES, SHELVES, VILLAINS, booster, curio, BOOSTERS, gentleFirst, type Boss, type Curio, type ShelfId } from './items.ts';
 import { makeLayout, shapeLayout, type Layout, type Shape } from './layout.ts';
 import { LEAST, markedPieces, SUBJECTS, type Marks, type Subject } from './marks.ts';
 import type { Level, Resume, Round } from './round.ts';
@@ -11,11 +11,13 @@ export interface PaintingPlan { rows: number; cols: number; secs: readonly [numb
 const plan = (rows: number, cols: number, a: number, b: number, c: number, goal: number, boss = false): PaintingPlan => ({ rows, cols, secs: [a, b, c], goal, boss });
 /** Goals come from tools/campaign-check.mjs. */
 export const STANDARD: PaintingPlan[] = [
-  plan(5, 7, 45, 45, 60, 11500), plan(5, 7, 45, 45, 60, 11500), plan(6, 6, 45, 45, 60, 11500), plan(5, 8, 50, 50, 65, 15500, true),
-  plan(5, 8, 50, 50, 65, 18000), plan(6, 8, 55, 55, 75, 26000), plan(6, 8, 55, 55, 75, 24500, true),
-  plan(6, 9, 60, 60, 80, 27500), plan(6, 9, 60, 60, 80, 27500), plan(7, 10, 75, 75, 100, 33000, true),
+  plan(4, 6, 45, 45, 60, 3500), plan(5, 6, 45, 45, 60, 4500), plan(5, 7, 50, 50, 65, 5500), plan(5, 7, 55, 55, 70, 7500, true),
+  plan(6, 6, 50, 50, 65, 11000), plan(5, 8, 55, 55, 70, 15000), plan(6, 8, 60, 60, 80, 17000, true),
+  plan(6, 8, 60, 60, 80, 21500), plan(6, 9, 65, 65, 85, 24500), plan(7, 10, 80, 80, 105, 28500, true),
 ];
-export const SPARES = 2;
+/** Goals that can be missed before a miss ends the campaign. */
+export const SPARES = 3;
+export const START_BOOSTERS = ['knife', 'hourglass'];
 /** A special canvas asks for this much more than its size would. */
 export const SPECIAL_GOAL = 1.15;
 /** Painting score that earns a coin after levels 1 and 2, as a share of the goal. */
@@ -24,17 +26,25 @@ export const PACE = [0.28, 0.6] as const;
 export interface Art { id: string; title: string; artist: string; date: string; file: string; subject: string; w: number; h: number; marks: Marks }
 export type Reward = { kind: 'coins'; coins: number } | { kind: 'booster'; id: string } | { kind: 'reroll' } | { kind: 'curios'; ids: string[] };
 export interface Canvas { art: number; shape: Shape; split: 'fitted' | 'outside'; special: boolean; goal: number; secs: [number, number, number]; reward: Reward }
-export interface Hung { id: string; score: number; gold: boolean }
+export interface Hung { id: string; score: number; gold: boolean; /** The goal was met. */ met?: boolean }
 export type Phase = 'choice' | 'level' | 'shop' | 'done';
 export interface Save {
   version: 1; seed: number; index: number; phase: Phase; spares: number; score: number; canvas: Canvas | null; resume: Resume | null;
-  coins: number; curios: string[]; boosters: string[]; memo: Record<string, number>; offers: Offer[]; rerollCost: number; rerolls: number; freeRerolls: number;
+  coins: number; curios: string[]; boosters: string[]; memo: Record<string, number>; offers: Offer[]; shelves?: ShelfId[]; shelf?: ShelfId | null; tries?: number; retry?: boolean; rerollCost: number; rerolls: number; freeRerolls: number;
   gallery: Hung[]; used: number[]; won: boolean; gift: string[];
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; total: number }
-export interface Outcome { met: boolean; spare: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number }
+export interface Outcome { met: boolean; spare: boolean; /** The last painting, to be tried again. */ again: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number }
 
 const mix = (seed: number, n: number) => (Math.imul(seed ^ (n * 0x9e3779b1), 0x85ebca6b) ^ (n * 7919)) | 0;
+
+/** The pieces that show each subject. */
+export function marksOn(a: Art, layout: Layout): Partial<Record<Subject, number[]>> {
+  return Object.fromEntries(SUBJECTS.map((s) => {
+    const list = markedPieces(a.marks[s] ?? [], s, a.w, a.h, layout);
+    return [s, list.length >= layout.cells.length * LEAST ? list : []];
+  }));
+}
 
 export class Campaign {
   readonly seed: number;
@@ -51,8 +61,11 @@ export class Campaign {
   /** Passives to choose one or two from, before the shop. */
   gift: string[] = [];
   freeRerolls = 0;
+  /** Goes at the last painting so far. */
+  tries = 0;
   private used: number[] = [];
   private rerolls = 0;
+  private retry = false;
   private readonly bosses: Boss[];
   private readonly specials: Map<number, 'frame' | 'cross' | 'steps' | 'outside'>;
 
@@ -60,8 +73,9 @@ export class Campaign {
     this.seed = seed;
     this.art = art;
     this.run = new Run(seed, art.length);
+    this.run.boosters = [...START_BOOSTERS];
     const rng = makeRng(mix(seed, 1));
-    this.bosses = shuffled(VILLAINS, rng).slice(0, 3);
+    this.bosses = gentleFirst(shuffled(VILLAINS, rng)).slice(0, 3);
     const spots = shuffled(STANDARD.flatMap((p, i) => (p.boss || i === 0 ? [] : [i])), rng).slice(0, 3);
     const kinds = shuffled(['frame', 'cross', 'steps', 'outside'] as const, rng);
     this.specials = new Map(spots.map((s, i) => [s, kinds[i]!]));
@@ -81,7 +95,7 @@ export class Campaign {
 
   /** Two covered canvases. The same every time they are looked at. */
   choices(): [Canvas, Canvas] {
-    const rng = makeRng(mix(this.seed, 100 + this.index)), p = this.plan();
+    const rng = makeRng(mix(this.seed, 100 + this.index + this.tries * 50)), p = this.plan();
     const left = shuffled(this.art.map((_, i) => i).filter((i) => !this.used.includes(i)), rng);
     const rewards: Reward[] = shuffled<Reward>([{ kind: 'coins', coins: 3 }, { kind: 'booster', id: shuffled(BOOSTERS, rng)[0]!.id }, { kind: 'reroll' }], rng);
     const normal = (n: number): Canvas => ({ art: left[n % left.length]!, shape: 'rect', split: 'fitted', special: false, goal: p.goal, secs: [...p.secs], reward: rewards[n]! });
@@ -105,14 +119,8 @@ export class Campaign {
   }
 
   /** The seed of this painting's cut and deal. */
-  get boardSeed(): number { return mix(this.seed, 300 + this.index) >>> 1; }
-  marks(c: Canvas, i = this.index): Partial<Record<Subject, number[]>> {
-    const a = this.art[c.art]!, layout = this.layout(c, i);
-    return Object.fromEntries(SUBJECTS.map((s) => {
-      const list = markedPieces(a.marks[s] ?? [], s, a.w, a.h, layout);
-      return [s, list.length >= layout.cells.length * LEAST ? list : []];
-    }));
-  }
+  get boardSeed(): number { return mix(this.seed, 300 + this.index + this.tries * 50) >>> 1; }
+  marks(c: Canvas, i = this.index): Partial<Record<Subject, number[]>> { return marksOn(this.art[c.art]!, this.layout(c, i)); }
   levels(c: Canvas, colors: readonly number[]): Level[] {
     const layout = this.layout(c), parts = c.split === 'outside' ? outsideIn(layout) : fittedSections(layout, colors, this.boardSeed);
     return parts.map((cells, i) => ({ cells, time: c.secs[i]!, ...(i < 2 ? { pace: Math.round((c.goal * PACE[i]!) / 100) * 100 } : {}) }));
@@ -121,32 +129,35 @@ export class Campaign {
     const l = this.layout(c);
     return c.split === 'outside' ? outsideIn(l).map((x) => x.length) : sizes(l.cells.length);
   }
-  get chainCap(): number | undefined { return this.plan().boss ? CHAIN_CAP : undefined; }
+  /** The first boss leaves the Chain alone. */
+  get chainCap(): number | undefined { return this.plan().boss && STANDARD.slice(0, this.index).some((p) => p.boss) ? CHAIN_CAP : undefined; }
 
   /** The painting is over: pays, hangs it, and says what comes next. */
   finish(r: Round): Outcome {
     const c = this.canvas!, met = r.targetHit, boss = this.plan().boss, gold = r.patched.length === 0;
-    const spare = !met && !boss && this.spares > 0, lost = !met && !spare;
+    const spare = !met && this.spares > 0, lost = !met && !spare, again = spare && this.last;
     if (spare) this.spares--;
     this.score += r.score;
-    this.gallery.push({ id: this.art[c.art]!.id, score: r.score, gold });
-    const pay: Pay = { base: boss ? 6 : 4, pace: r.paces, time: Math.min(4, Math.floor(r.secondsLeft / 12)), whole: gold ? r.mods.clearCoins + 1 : 0, clean: r.mistakes === 0 ? 2 : 0, total: 0 };
+    this.gallery.push({ id: this.art[c.art]!.id, score: r.score, gold, met });
+    const pay: Pay = { base: boss && met ? 6 : 4, pace: r.paces, time: Math.min(4, Math.floor(r.secondsLeft / 12)), whole: gold ? r.mods.clearCoins + 1 : 0, clean: met && r.mistakes === 0 ? 2 : 0, total: 0 };
     pay.total = pay.base + pay.pace + pay.time + pay.whole + pay.clean;
     this.won = met && this.last;
     const reward = met ? c.reward : null;
     this.resume = null;
-    if (lost || this.won) { this.phase = 'done'; return { met, spare, lost, won: this.won, gold, pay, reward: null, score: r.score }; }
+    if (lost || this.won) { this.phase = 'done'; return { met, spare, again, lost, won: this.won, gold, pay, reward: null, score: r.score }; }
     this.run.coins += pay.total;
     this.gift = [];
     if (reward?.kind === 'coins') this.run.coins += reward.coins;
     if (reward?.kind === 'booster' && this.run.boosters.length < BOOSTER_SLOTS) this.run.boosters.push(reward.id);
     if (reward?.kind === 'reroll') this.freeRerolls++;
     if (reward?.kind === 'curios') this.gift = [...reward.ids];
+    if (again) this.tries++;
+    this.retry = again;
     this.phase = 'shop';
     this.rerolls = 0;
     this.run.rerollCost = 2;
     this.stock();
-    return { met, spare, lost, won: false, gold, pay, reward, score: r.score };
+    return { met, spare, again, lost, won: false, gold, pay, reward, score: r.score };
   }
   /** Takes one of the passives on offer. */
   take(id: string): boolean {
@@ -170,20 +181,25 @@ export class Campaign {
     const left = this.art.filter((_, i) => !this.used.includes(i));
     return left.filter((a) => (a.marks[s]?.length ?? 0) > 0).length >= left.length * 0.3;
   }
-  private stock(): void {
-    const pool = [...CURIOS, ...EYES].filter((c) => this.fits(c.subject));
-    this.run.stock(pool, makeRng(mix(this.seed, 1000 + this.index * 40 + this.rerolls)));
-  }
+  private get pool(): Curio[] { return [...CURIOS, ...EYES].filter((c) => this.fits(c.subject)); }
+  private shopRng(n: number): () => number { return makeRng(mix(this.seed, n + (this.index + this.tries * 10) * 40 + this.rerolls)); }
+  private stock(): void { this.run.stock(this.pool, this.shopRng(1000)); }
+  open(id: ShelfId): boolean { return this.run.open(id, this.pool, this.shopRng(60000)); }
+  /** Where the shop leads. */
+  get nextIndex(): number { return this.retry ? this.index : this.index + 1; }
+  /** The painting that is played next, or now. */
+  get nextUp(): number { return this.phase === 'shop' ? this.nextIndex : this.index; }
   leaveShop(): void {
     this.gift = [];
-    this.index++;
+    this.index = this.nextIndex;
+    this.retry = false;
     this.canvas = null;
     this.phase = 'choice';
   }
 
   toJSON(): Save {
-    const { seed, index, phase, spares, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, seed, index, phase, spares, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    const { seed, index, phase, spares, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, tries, retry, run } = this;
+    return { version: 1, tries, retry, shelves: run.shelves, shelf: run.shelf, seed, index, phase, spares, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -191,11 +207,18 @@ export class Campaign {
       if (!s || s.version !== 1 || s.phase === 'done' || !(s.index >= 0 && s.index < STANDARD.length)) return null;
       if (s.phase === 'level' && !s.canvas) return null;
       if (s.canvas && !art[s.canvas.art]) return null;
-      if (!s.curios.every((id) => curio(id)) || !s.boosters.every((id) => booster(id)) || !s.gift.every((id) => curio(id))) return null;
-      if (!s.offers.every((o) => (o.kind === 'curio' ? curio(o.id) : booster(o.id)))) return null;
       const c = new Campaign(s.seed, art), copy = structuredClone(s);
-      Object.assign(c, { index: copy.index, phase: copy.phase, spares: copy.spares, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls });
-      Object.assign(c.run, { coins: copy.coins, curios: copy.curios, boosters: copy.boosters, memo: copy.memo, offers: copy.offers, rerollCost: copy.rerollCost });
+      // Cards that no longer exist are dropped, so an older save still opens.
+      copy.curios = copy.curios.filter((id) => curio(id));
+      copy.boosters = copy.boosters.filter((id) => booster(id));
+      copy.gift = copy.gift.filter((id) => curio(id));
+      copy.offers = copy.offers.filter((o) => (o.kind === 'curio' ? curio(o.id) : booster(o.id)));
+      const r = copy.canvas?.reward;
+      if (r?.kind === 'booster' && !booster(r.id)) r.id = BOOSTERS[0]!.id;
+      if (r?.kind === 'curios') r.ids = r.ids.filter((id) => curio(id));
+      const shelves = (copy.shelves ?? []).filter((x) => SHELVES[x]), shelf = copy.shelf && SHELVES[copy.shelf] ? copy.shelf : null;
+      Object.assign(c, { index: copy.index, phase: copy.phase, spares: copy.spares, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, tries: copy.tries ?? 0, retry: copy.retry ?? false });
+      Object.assign(c.run, { coins: copy.coins, curios: copy.curios, boosters: copy.boosters, memo: copy.memo, offers: copy.offers, shelves, shelf, rerollCost: copy.rerollCost });
       return c;
     } catch { return null; }
   }

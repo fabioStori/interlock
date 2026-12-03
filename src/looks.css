@@ -32,6 +32,7 @@ body[data-look="theatre"] {
 [data-look="theatre"] #card { border: 5px solid #f2c14e; outline: 4px solid #2a1a2b; }
 @media (min-height: 701px) {
   [data-look="theatre"] #chain { position: fixed; bottom: 76px; left: calc((var(--l) + 100vw - var(--r)) / 2); translate: -50% 0; width: min(560px, 52vw); display: grid; grid-template-columns: auto 1fr; gap: 0 14px; align-items: end; }
+  [data-look="theatre"].coached #chain { bottom: 112px; }
   [data-look="theatre"] #chain-label { grid-row: 1 / 3; align-items: center; background: #2a1a2bd9; padding: 2px 12px; border-radius: 4px; color: #ffe28a; }
   [data-look="theatre"] #links { margin: 0 0 2px; }
   [data-look="theatre"] #chain .meter { grid-column: 2; background: #3a2116; }

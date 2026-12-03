@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Campaign, STANDARD, type Art, type Canvas } from '../src/core/campaign';
+import { Campaign, SPARES, STANDARD, type Art, type Canvas, type Save } from '../src/core/campaign';
+import { ALL_BOSSES, BOARDS, boardLayout, boardName, customLevels, fromQuery, PLAIN, SPLITS, toQuery, type Custom } from '../src/core/custom';
+import { guideHtml } from '../src/guide';
 import { makeCut } from '../src/core/cut';
 import { CHAIN_CAP, curio } from '../src/core/items';
 import { makeLayout, shapeLayout, type Layout, type Shape } from '../src/core/layout';
@@ -184,20 +186,55 @@ describe('a campaign', () => {
     expect(c.phase).toBe('done');
   });
 
-  it('covers two misses with spare canvases, then ends', () => {
+  it('covers three misses with spare canvases, then ends', () => {
     const c = new Campaign(3, art);
-    expect(play(c, false)).toMatchObject({ spare: true, lost: false, reward: null });
-    c.leaveShop();
-    expect(play(c, false).spare).toBe(true);
-    c.leaveShop();
+    for (let n = 1; n <= 3; n++) {
+      expect(play(c, false)).toMatchObject({ spare: true, lost: false, again: false, reward: null });
+      expect(c.spares).toBe(SPARES - n);
+      c.leaveShop();
+      expect(c.index).toBe(n);
+    }
     expect(play(c, false).lost).toBe(true);
     expect(c.phase).toBe('done');
   });
 
-  it('ends when a boss is missed, spares or not', () => {
+  it('covers a missed boss too, and pays extra only for a beaten one', () => {
     const c = new Campaign(3, art);
     c.index = 3;
-    expect(play(c, false)).toMatchObject({ spare: false, lost: true });
+    const o = play(c, false);
+    expect(o).toMatchObject({ spare: true, lost: false });
+    expect([o.pay.base, o.pay.clean]).toEqual([4, 0]);
+    c.leaveShop();
+    expect(c.index).toBe(4);
+    c.index = 6;
+    expect(play(c, true).pay).toMatchObject({ base: 6, clean: 2 });
+  });
+
+  it('gives another go at the last painting, on new canvases, while spares last', () => {
+    const c = new Campaign(3, art);
+    c.index = 9;
+    const first = c.choices(), seed = c.boardSeed;
+    expect(play(c, false)).toMatchObject({ spare: true, again: true, lost: false });
+    const d = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;
+    for (const x of [c, d]) {
+      expect(x.nextIndex).toBe(9);
+      x.leaveShop();
+      expect([x.index, x.phase]).toEqual([9, 'choice']);
+    }
+    expect(d.choices()).toEqual(c.choices());
+    expect(c.choices()).not.toEqual(first);
+    expect(c.boardSeed).not.toBe(seed);
+    expect(play(c, true).won).toBe(true);
+  });
+
+  it('starts gently: small boards, a first boss that is not hard, and no cap on its chain', () => {
+    expect(STANDARD[0]!.rows * STANDARD[0]!.cols).toBe(24);
+    for (let seed = 1; seed < 40; seed++) {
+      const c = new Campaign(seed, art);
+      expect(c.boss(3)!.hard).toBeFalsy();
+      c.index = 3; expect(c.chainCap).toBeUndefined();
+      c.index = 6; expect(c.chainCap).toBe(CHAIN_CAP);
+    }
   });
 
   it('comes back from a save exactly as it was, in every phase', () => {
@@ -214,7 +251,10 @@ describe('a campaign', () => {
     c.run.coins = 50;
     const d = same();
     d.reroll(); c.reroll();
+    expect(d.run.shelves).toEqual(c.run.shelves);
+    for (const y of [c, d]) expect(y.open(c.run.shelves[0] ?? c.run.shelf!)).toBe(true);
     expect(d.run.offers).toEqual(c.run.offers);
+    expect(same().run.shelf).toBe(c.run.shelf);
     d.leaveShop(); c.leaveShop();
     expect(d.choices()).toEqual(c.choices());
   });
@@ -223,9 +263,16 @@ describe('a campaign', () => {
     const s = new Campaign(1, art).toJSON();
     expect(Campaign.fromJSON(null, art)).toBe(null);
     expect(Campaign.fromJSON({ ...s, version: 2 } as never, art)).toBe(null);
-    expect(Campaign.fromJSON({ ...s, curios: ['gone'] }, art)).toBe(null);
     expect(Campaign.fromJSON({ ...s, phase: 'level' }, art)).toBe(null);
     expect(Campaign.fromJSON({} as never, art)).toBe(null);
+  });
+
+  it('opens an older save, without the cards that no longer exist', () => {
+    const { shelves, shelf, tries, retry, ...old } = new Campaign(1, art).toJSON();
+    const c = Campaign.fromJSON({ ...old, boosters: ['broom', 'ice'], curios: ['gone', 'glue'], offers: [{ kind: 'booster', id: 'broom', price: 3, sold: false }, { kind: 'curio', id: 'hot', price: 7, sold: false }], phase: 'shop' } as Save, art)!;
+    expect([c.run.boosters, c.run.curios, c.run.offers.map((o) => o.id)]).toEqual([['ice'], ['glue'], ['hot']]);
+    expect([shelves, shelf, tries, retry]).toEqual([[], null, 0, false]);
+    expect(c.nextIndex).toBe(1);
   });
 
   it('gives a free passive from a special canvas', () => {
@@ -240,6 +287,48 @@ describe('a campaign', () => {
     expect(c.run.curios).toContain(id);
     expect(c.gift).toEqual([]);
   });
+});
+
+describe('custom games', () => {
+  const read = (q: string) => fromQuery(new URLSearchParams(q));
+  it.each(BOARDS)('can be won on %s, however it is split', (board) => {
+    const layout = boardLayout(board)!, colors = noise(layout.rows * layout.cols, 5);
+    expect(boardName(board)).toContain(`${layout.cells.length} pieces`);
+    for (const [split] of SPLITS) {
+      const levels = customLevels({ ...PLAIN, board, split }, layout, colors, 5);
+      expect(levels.length).toBe(split === '1' ? 1 : 3);
+      expect(levels.flatMap((l) => l.cells).sort((a, b) => a - b)).toEqual([...layout.cells]);
+      const r = new Round({ board: { rows: layout.rows, cols: layout.cols, seed: 5, families: colors.map((c) => c % 5), layout }, time: 0, target: Infinity, curios: [], boss: null, memo: {}, levels });
+      for (let i = 0; i < 200 && !r.over; i++) { if (r.between) r.nextLevel(); const c = r.loose()[0]!; r.table.move(c, 0.1, 0); r.drop(c); }
+      expect([r.over, r.patched.length]).toEqual([true, 0]);
+    }
+  });
+  it('splits every board an address can ask for', () => {
+    for (let rows = 3; rows <= 8; rows++) for (let cols = 3; cols <= 10; cols++) for (const [split] of SPLITS) {
+      const l = boardLayout(`${rows}x${cols}`)!, levels = customLevels({ ...PLAIN, split }, l, noise(rows * cols, 2), 2);
+      expect(levels.flatMap((x) => x.cells).length).toBe(rows * cols);
+      for (const x of levels) expect(x.cells.length).toBeGreaterThan(0);
+    }
+  });
+  it('come back from their own address', () => {
+    const full: Custom = { art: art[2]!.id, board: 'frame-large', split: 'outside', secs: 0, goal: 9000, boss: 'miser', curios: ['glue', 'face-eye'], boosters: ['ice', 'ice', 'wand'], seed: 12 };
+    for (const c of [PLAIN, full, ...ALL_BOSSES.map((b) => ({ ...PLAIN, boss: b.id }))]) expect(read(toQuery(c))).toEqual(c);
+  });
+  it('ignore what cannot be read', () => {
+    expect(read('')).toEqual(PLAIN);
+    expect(read('board=99x99&levels=7&secs=soon&goal=-4&boss=me&curios=gone,glue,glue&boosters=broom,ice&art=<b>&seed=x')).toEqual({ ...PLAIN, curios: ['glue'], boosters: ['ice'] });
+    expect(read('board=2x4').board).toBe(PLAIN.board);
+    expect(read('secs=1').secs).toBe(5);
+    expect(read('curios=glue,hot,solo,encore,frame,corner').curios.length).toBe(5);
+  });
+});
+
+it('the guide has a page for each mode, and the hacks come last', () => {
+  const html = guideHtml(art), pages = [...html.matchAll(/data-page="(\w+)"/g)].map((m) => m[1]);
+  expect(pages).toEqual(['basics', 'campaign', 'arcade', 'custom', 'items', 'controls', 'hacks']);
+  for (const p of STANDARD) expect(html).toContain(p.goal.toLocaleString('en'));
+  for (const b of BOARDS.filter((x) => !/\d/.test(x))) expect(html).toContain(`<code>${b}</code>`);
+  expect(html).not.toMatch(/broom|undefined|NaN/i);
 });
 
 describe('marks', () => {

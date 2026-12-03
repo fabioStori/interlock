@@ -52,7 +52,7 @@ export const CURIOS: Curio[] = [
     slam: (c, t) => { if (c.size === 2) c.memo.thread = Math.min(10, (c.memo.thread ?? 0) + 0.5); t.mult += c.memo.thread ?? 0; } },
   { id: 'quick', name: 'Quick Hands', icon: '⚡', price: 5, text: 'Speed bonuses are doubled', mods: { speed: 1 } },
   { id: 'candle', name: 'Slow Candle', icon: '🕯️', price: 5, text: 'The chain takes 1.5s longer to cool', mods: { heat: 1.5 } },
-  { id: 'table', name: 'Long Table', icon: '🪵', price: 5, text: 'Hold 2 more pieces', mods: { capacity: 2 } },
+  { id: 'table', name: 'Long Table', icon: '🍽️', price: 5, text: 'Hold 2 more pieces', mods: { capacity: 2 } },
   { id: 'net', name: 'Safety Net', icon: '🕸️', price: 4, text: 'First 2 mistakes each round are free', mods: { freeMistakes: 2 } },
   { id: 'clock', name: 'Spare Minute', icon: '⏱️', price: 5, text: 'Rounds last 12s longer', mods: { time: 12 } },
   { id: 'powder', name: 'Powder Keg', icon: '💣', price: 7, text: 'Bombs reach 2 cells', mods: { bombReach: 1 } },
@@ -68,7 +68,7 @@ export const EYES: Curio[] = [
   { id: 'face-eye', name: 'Face Eye', icon: '🎭', price: 6, text: 'Lights pieces that show a face, and where faces go', eye: 'face', subject: 'face' },
   { id: 'tree-eye', name: 'Tree Eye', icon: '🌳', price: 6, text: 'Lights pieces that show trees or plants, and where they go', eye: 'tree', subject: 'tree' },
   { id: 'portraitist', name: 'Portraitist', icon: '👤', price: 5, text: 'Pieces that show a face: +2 mult each', subject: 'face', slam: (c, t) => { t.mult += 2 * c.marks.face; } },
-  { id: 'gardener', name: 'Head Gardener', icon: '🪴', price: 6, text: 'Slams of 3 or more, all trees or plants: ×2.5 mult', subject: 'tree', slam: (c, t) => { if (c.placed.length >= 3 && c.marks.tree === c.placed.length) t.mult *= 2.5; } },
+  { id: 'gardener', name: 'Head Gardener', icon: '🌿', price: 6, text: 'Slams of 3 or more, all trees or plants: ×2.5 mult', subject: 'tree', slam: (c, t) => { if (c.placed.length >= 3 && c.marks.tree === c.placed.length) t.mult *= 2.5; } },
 ];
 
 export interface Booster { id: string; name: string; icon: string; price: number; text: string }
@@ -78,8 +78,19 @@ export const BOOSTERS: Booster[] = [
   { id: 'ice', name: 'Ice', icon: '🧊', price: 3, text: 'Clock and chain freeze for 8s' },
   { id: 'magnet', name: 'Magnet', icon: '🧲', price: 3, text: 'Joins every matching loose piece' },
   { id: 'wand', name: 'Spark Brush', icon: '🖌️', price: 4, text: 'Turns 2 loose pieces into specials' },
-  { id: 'broom', name: 'Broom', icon: '🧹', price: 2, text: 'Swaps all loose single pieces for new ones' },
 ];
+
+/** What the shop sorts its goods into: five kinds of curio, and the boosters. */
+export type ShelfId = 'slams' | 'colours' | 'studio' | 'specials' | 'subjects' | 'boosters';
+export const SHELVES: Record<ShelfId, { name: string; icon: string; text: string; ids: readonly string[] }> = {
+  slams: { name: 'Slams', icon: '💥', text: 'Score more from how you slam', ids: ['corner', 'frame', 'glue', 'block', 'ribbon', 'solo', 'encore', 'thread', 'gamble'] },
+  colours: { name: 'Colours', icon: '🎨', text: 'Score more from one colour', ids: ['vermilion', 'cadmium', 'viridian', 'cobalt'] },
+  studio: { name: 'Studio', icon: '🕰️', text: 'More time, chain, room or coins', ids: ['hot', 'quick', 'candle', 'table', 'net', 'clock', 'patron'] },
+  specials: { name: 'Specials', icon: '🌠', text: 'Stronger bombs, comets and prisms', ids: ['powder', 'star', 'chain', 'spark'] },
+  subjects: { name: 'Subjects', icon: '👁️', text: 'Faces and trees, lit up or worth more', ids: ['face-eye', 'tree-eye', 'portraitist', 'gardener'] },
+  boosters: { name: 'Boosters', icon: '🧰', text: 'Tools for a tight spot', ids: BOOSTERS.map((b) => b.id) },
+};
+export const CURIO_SHELVES = (Object.keys(SHELVES) as ShelfId[]).filter((s) => s !== 'boosters');
 
 export interface BossRules {
   /** Strength of the grey underdrawing. */
@@ -93,16 +104,21 @@ export interface BossRules {
   /** Added to how many pieces can be held. */
   capacity?: number;
 }
-export interface Boss { id: string; name: string; text: string; rules: BossRules }
+export interface Boss { id: string; name: string; text: string; rules: BossRules; /** Too much for a first boss. */ hard?: boolean }
 export const BOSSES: Boss[] = [
   { id: 'fog', name: 'The Fog', text: 'The canvas sketch is hidden', rules: { sketch: 0 } },
-  { id: 'miser', name: 'The Miser', text: 'Single-piece slams score nothing', rules: { solo: 0 } },
+  { id: 'miser', name: 'The Miser', text: 'Single-piece slams score nothing', rules: { solo: 0 }, hard: true },
   { id: 'draft', name: 'The Draft', text: 'The chain cools twice as fast', rules: { heat: 0.5 } },
-  { id: 'critic', name: 'The Critic', text: 'Every mistake costs 8 seconds', rules: { mistakeTime: 8 } },
+  { id: 'critic', name: 'The Critic', text: 'Every mistake costs 6 seconds', rules: { mistakeTime: 6 } },
 ];
-/** Campaign bosses. Each also stops the Chain at ×3 on the last level. */
+/** Campaign bosses. All but the first also stop the Chain at ×3 on the last level. */
 export const VILLAINS: Boss[] = [...BOSSES.filter((b) => b.id !== 'draft'), { id: 'hoarder', name: 'The Hoarder', text: 'You can hold only 5 pieces', rules: { capacity: -3 } }];
 export const CHAIN_CAP = 4;
+/** The same bosses, never a hard one first. */
+export function gentleFirst(list: readonly Boss[]): Boss[] {
+  const i = list.findIndex((b) => !b.hard), first = list[i];
+  return first ? [first, ...list.filter((b) => b !== first)] : [...list];
+}
 
 export const curio = (id: string): Curio => (CURIOS.find((c) => c.id === id) ?? EYES.find((c) => c.id === id))!;
 export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? null;

@@ -19,7 +19,7 @@
   <div id="plaque">
     <div class="num"><label>Score</label><b id="score">0</b></div>
     <div id="levels" hidden></div>
-    <div class="num"><label>Target</label><b id="target"></b></div>
+    <div class="num"><label>Goal</label><b id="target"></b></div>
     <div class="meter"><i id="progress"></i></div>
   </div>
 
@@ -37,7 +37,11 @@
   <div id="boosters" aria-label="Boosters"></div>
   <div id="words" aria-hidden="true"></div>
   <div id="banner" role="status" hidden></div>
-  <div id="coach" role="status" hidden><span></span><button id="skip" aria-label="Skip tutorial">Skip</button></div>
+  <div id="tipbox" role="status" hidden></div>
+  <div id="coach" hidden>
+    <div class="what" role="status"><div><b id="coach-title"></b><span id="coach-dots" aria-hidden="true"></span></div><p id="coach-text"></p></div>
+    <div class="do"><button class="big-btn" id="coach-next" title="Shows this step, then goes on"></button><button id="skip">End tutorial</button></div>
+  </div>
   <div id="flash"></div>
   <div id="overlay"><div id="card"></div></div>
 

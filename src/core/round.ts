@@ -14,6 +14,10 @@ export type GameEvent =
   | { type: 'slam'; pieces: number[]; size: number; chips: number; mult: number; gained: number; grade: Grade; pot: number; blasts: Blast[]; curios: string[] }
   | { type: 'mistake'; piece: number; seconds: number; potLost: number; forgiven: boolean }
   | { type: 'special'; piece: number; kind: Special }
+  /** A comet now points the other way. */
+  | { type: 'turn'; piece: number; kind: Special }
+  /** Nothing was left for this special, so it paid into the pot. */
+  | { type: 'fizzle'; piece: number; chips: number }
   | { type: 'target' }
   | { type: 'painting'; bonus: number; flawless: boolean }
   | { type: 'back'; piece: number }
@@ -40,6 +44,8 @@ const GRADES: [number, Grade, number][] = [[1.3, 'masterstroke', 30], [2.3, 'bri
 /** Table space beside the canvas, in cells; tighter on wide boards so pieces stay large. */
 export const sideOf = (cols: number): number => (cols >= 8 ? 2 : 2.5);
 export const MAX_COMBO = 20;
+/** What a special pays into the pot when nothing is left for it to do. */
+export const FIZZLE = 20;
 /** Points for each second left when a section is finished. */
 export const SECOND_POINTS = 25;
 export const comboMult = (combo: number): number => 1 + combo * 0.5;
@@ -63,7 +69,7 @@ export class Round {
   paces = 0; secondsLeft = 0;
   specials = new Map<number, Special>();
   score = 0; pot = 0; combo = 0; heat = 0; clock: number; frozen = 0;
-  sinceFit = 0; slams = 0; mistakes = 0; paintings = 0; mistakesThisPainting = 0; bestSlam = 0; bestCombo = 0;
+  sinceFit = 0; slams = 0; joins = 0; mistakes = 0; paintings = 0; mistakesThisPainting = 0; bestSlam = 0; bestCombo = 0;
   running = false; over = false; targetHit = false;
   private levelMistakes = 0;
   private coolTimer = 0;
@@ -217,10 +223,13 @@ export class Round {
         return pick.length ? this.slam(pick) : null;
       }
       case 'wand': {
-        const free = loose.flatMap((c) => c.members).filter((p) => !this.specials.has(p));
-        this.shuffle(free);
-        const kinds: Special[] = ['bomb', 'prism', this.rng() < 0.5 ? 'row' : 'col'];
-        return free.length ? free.slice(0, 2).map((p) => this.makeSpecial(kinds[Math.floor(this.rng() * 3)]!, p)!) : null;
+        const out: GameEvent[] = [];
+        for (let i = 0; i < 2; i++) {
+          const kinds: Special[] = ['bomb', 'prism', 'row'];
+          this.shuffle(kinds);
+          for (const k of kinds) if (this.pushSpecial(out, k)) break;
+        }
+        return out.length ? out : null;
       }
       case 'magnet': {
         const events: GameEvent[] = [];
@@ -238,16 +247,6 @@ export class Round {
           }
         }
         return events.length ? events : null;
-      }
-      case 'broom': {
-        const singles = loose.filter((c) => c.members.length === 1);
-        if (!singles.length || !this.box.length) return null;
-        const fresh = this.box.splice(0, singles.length);
-        for (const c of singles) { this.table.move(c, 1000 + c.id * 50, 1000); this.box.push(c.members[0]!); }
-        this.shuffle(this.box);
-        for (const p of fresh) this.dealPiece(p);
-        this.deal();
-        return [];
       }
     }
     return null;
@@ -272,8 +271,10 @@ export class Round {
     const { grade, speed } = this.fit(1);
     const chips = 10 * count + speed;
     this.pot += chips;
+    this.joins++;
     const out: GameEvent[] = [{ type: 'join', pieces: [...cluster.members], size: cluster.members.length, chips, grade }];
-    if (this.cometDue) this.pushSpecial(out, this.rng() < 0.5 ? 'row' : 'col');
+    if (this.cometDue) this.pushSpecial(out, 'row');
+    this.freshen(out);
     return out;
   }
 
@@ -343,7 +344,8 @@ export class Round {
     this.deal();
     if (size >= 5) this.pushSpecial(out, 'prism');
     else if (block) this.pushSpecial(out, 'bomb');
-    if (this.cometDue) this.pushSpecial(out, this.rng() < 0.5 ? 'row' : 'col');
+    if (this.cometDue) this.pushSpecial(out, 'row');
+    this.freshen(out);
     return out;
   }
 
@@ -368,24 +370,40 @@ export class Round {
 
   // ---- specials
 
-  private pushSpecial(out: GameEvent[], kind: Special): void {
-    const e = this.makeSpecial(kind);
-    if (e) out.push(e);
+  /** Marks a loose piece, if there is one where this kind would place something. A comet points whichever way does. */
+  private pushSpecial(out: GameEvent[], kind: Special): boolean {
+    const kinds: Special[] = kind === 'row' || kind === 'col' ? ['row', 'col'] : [kind];
+    const spots = this.loose().flatMap((c) => c.members).filter((p) => !this.specials.has(p))
+      .flatMap((piece) => kinds.map((k) => ({ piece, kind: k, gain: this.gain(k, piece) }))).filter((s) => s.gain > 0);
+    if (!spots.length) return false;
+    const good = Math.min(2, Math.max(...spots.map((s) => s.gain))), best = spots.filter((s) => s.gain >= good), s = best[Math.floor(this.rng() * best.length)]!;
+    this.specials.set(s.piece, s.kind);
+    out.push({ type: 'special', piece: s.piece, kind: s.kind });
+    return true;
   }
 
-  private makeSpecial(kind: Special, piece?: number): GameEvent | null {
-    if (piece === undefined) {
-      const free = this.loose().flatMap((c) => c.members).filter((p) => !this.specials.has(p));
-      if (!free.length) return null;
-      piece = free[Math.floor(this.rng() * free.length)]!;
+  /** How many pieces it would place beyond the ones slammed with it. */
+  gain(kind: Special, p: number): number {
+    const own = this.table.clusterOf(p);
+    return this.area(kind, p).filter((q) => { const c = this.table.clusterOf(q); return !c.locked && c !== own; }).length;
+  }
+
+  /** A special that would no longer place anything turns, moves to another piece, or pays out. */
+  private freshen(out: GameEvent[]): void {
+    for (const [p, kind] of [...this.specials]) {
+      if (this.gain(kind, p) > 0) continue;
+      const turned = kind === 'row' ? 'col' : kind === 'col' ? 'row' : null;
+      if (turned && this.gain(turned, p) > 0) { this.specials.set(p, turned); out.push({ type: 'turn', piece: p, kind: turned }); continue; }
+      this.specials.delete(p);
+      if (this.pushSpecial(out, kind)) continue;
+      this.pot += FIZZLE;
+      out.push({ type: 'fizzle', piece: p, chips: FIZZLE });
     }
-    this.specials.set(piece, kind);
-    return { type: 'special', piece, kind };
   }
 
   area(kind: Special, p: number): number[] {
     const { cols, families } = this.board, r = Math.floor(p / cols), c = p % cols, all = [...this.active].sort((a, b) => a - b);
-    if (kind === 'prism') return all.filter((q) => q !== p && families[q] === families[p]).slice(0, 6);
+    if (kind === 'prism') return all.filter((q) => q !== p && families[q] === families[p] && !this.table.clusterOf(q).locked).slice(0, 6);
     if (kind === 'bomb') return all.filter((q) => q !== p && Math.max(Math.abs(Math.floor(q / cols) - r), Math.abs((q % cols) - c)) <= this.mods.bombReach);
     const row = kind === 'row' || this.mods.crossComets > 0, col = kind === 'col' || this.mods.crossComets > 0;
     return all.filter((q) => q !== p && ((row && Math.floor(q / cols) === r) || (col && q % cols === c)));

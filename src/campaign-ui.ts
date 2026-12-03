@@ -1,12 +1,14 @@
 // Plays a campaign: choosing a canvas, the three levels, the result, the shop, and saving in between.
 import { sounds } from './audio/sounds';
-import { choiceHtml, overHtml, resultHtml } from './cards';
+import { adviceFor, choiceHtml, esc, introHtml, num, overHtml, resultHtml, routeHtml, sparesHtml, sparesText, standingHtml } from './cards';
 import { Campaign, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
+import { curio, type ShelfId } from './core/items';
 import { Round, type LevelEnd } from './core/round';
 import type { Run } from './core/run';
 import { BOOSTER_SLOTS, CURIO_SLOTS } from './core/run';
+import { levelOver, paintingOver, snapshot } from './levels';
 import * as ask from './params';
-import { bossDown, hang, logPainting, readSave, writeSave } from './store';
+import { bossDown, hang, keep, keepsake, logPainting, readSave, writeSave } from './store';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
 import type { LookId } from './view/looks';
@@ -14,11 +16,21 @@ import type { LookId } from './view/looks';
 export interface ShopOptions {
   campaign: boolean; title: string; rows: string; button: string;
   next: () => string; gift: () => readonly string[]; rerollCost: () => number;
+  open: (id: ShelfId) => boolean;
   reroll: () => void; leave: () => void; take?: (id: string) => boolean; quit?: () => void;
   /** After anything was bought, sold or moved. */
   changed?: () => void;
 }
-export interface Begin { round: Round; run: Run; info: Art; picture: Picture; sketch: number; name: string; note: string; boss: boolean }
+export type Mode = 'arcade' | 'campaign' | 'custom' | 'practice';
+export interface Begin {
+  round: Round; run: Run; info: Art; picture: Picture; sketch: number; name: string; boss: boolean;
+  /** The lines under the name, which follow the levels. */
+  note: () => string;
+  /** What the pause card says about the goal. */
+  aim: () => string;
+  /** Takes as long as it takes. */
+  clockless?: boolean;
+}
 
 export interface Host {
   view: TableView; art: readonly Art[]; base: string;
@@ -29,7 +41,7 @@ export interface Host {
   stop: () => void;
   shop: (o: ShopOptions) => void;
   /** Shows this run's coins and cards. */
-  show: (run: Run) => void;
+  show: (run: Run, mode: Mode) => void;
   drawLevels: () => void;
   title: () => void;
   /** Runs one thing at a time, so a double click cannot start two. */
@@ -37,7 +49,6 @@ export interface Host {
 }
 
 const $ = (id: string) => document.getElementById(id)!;
-const num = (v: number) => Math.round(v).toLocaleString('en');
 
 export class CampaignUi {
   c: Campaign | null = null;
@@ -49,13 +60,19 @@ export class CampaignUi {
 
   saved(): Campaign | null { return Campaign.fromJSON(readSave(), this.host.art); }
 
-  fresh(seed: number): void {
-    this.c = new Campaign(seed, this.host.art);
-    const { c } = this;
+  /** With `intro`, the rules of a campaign are told first, and nothing is saved until it starts. */
+  fresh(seed: number, intro = false): void {
+    const c = new Campaign(seed, this.host.art), kept = keepsake(), asked = ask.curiosAsked(CURIO_SLOTS);
     c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
-    c.run.curios = ask.curiosAsked(CURIO_SLOTS) ?? c.run.curios;
+    c.run.curios = asked ?? (kept ? [kept] : []);
     c.run.boosters = ask.boostersAsked(BOOSTER_SLOTS) ?? c.run.boosters;
-    this.go();
+    const start = () => { this.c = c; this.go(); };
+    if (!intro) { start(); return; }
+    document.body.classList.add('title');
+    this.host.card(introHtml(c, asked ? null : kept));
+    $('home').onclick = () => this.host.title();
+    $('go').onclick = start;
+    $('go').focus();
   }
   resume(): void { this.c = this.saved(); if (this.c) this.go(); }
 
@@ -65,7 +82,7 @@ export class CampaignUi {
   private go(): void {
     const c = this.c!;
     this.save();
-    this.host.show(c.run);
+    this.host.show(c.run, 'campaign');
     if (c.phase === 'choice') this.choose();
     else if (c.phase === 'level') this.host.once(() => this.paint());
     else if (c.phase === 'shop') this.shop();
@@ -106,82 +123,72 @@ export class CampaignUi {
     this.round = round;
     this.picture = picture;
     const act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
-    this.host.begin({ round, run: c.run, info: art, picture, sketch: round.rules.sketch ?? [0.5, 0.4, 0.32][Math.min(act, 2)]!, name: boss ? boss.name : `Painting ${c.index + 1}`, note: boss ? boss.text : `of ${STANDARD.length}`, boss: !!boss });
-    this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? 'The clock starts with your first piece' : `Goal ${num(round.spec.target)} over ${levels.length} levels. The clock starts with your first piece`, 2.4, true);
+    this.host.begin({
+      round, run: c.run, info: art, picture, sketch: round.rules.sketch ?? [0.5, 0.4, 0.32][Math.min(act, 2)]!, boss: !!boss,
+      name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
+      note: () => [`Level ${round.level + 1} of ${levels.length} · ${sparesText(c.spares)}`, boss?.text].filter(Boolean).join('\n'),
+      aim: () => standingHtml(c, round),
+    });
+    this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : `Reach ${num(round.spec.target)} over ${levels.length} levels\nThe clock starts with your first piece`, 2.6, true);
   }
 
+  /** How the goal stands as a level begins. */
+  private opening = (): string => {
+    const r = this.round!, goal = r.spec.target, pace = r.spec.levels![r.level]!.pace;
+    return [
+      r.targetHit ? 'Goal reached. Finish it for gold' : `${num(goal - r.score)} to go`,
+      ...(!r.targetHit && pace && r.score < pace ? [`${num(pace)} by the end of this level pays $1`] : []),
+      ...(r.lastLevel && r.spec.chainCap !== undefined ? ['The chain stops at ×3'] : []),
+    ].join('\n');
+  };
+
   onLevel(e: LevelEnd): void {
-    const { view, banner } = this.host, r = this.round!, c = this.c!;
-    view.blocked = true;
-    view.release();
-    const missing = [...r.active].filter((p) => !r.table.clusterOf(p).locked), same = () => this.round === r && !r.over;
+    const r = this.round!, c = this.c!;
     if (!e.last) {
       // Kept at once, so leaving now does not bring the level back.
+      const missing = [...r.active].filter((p) => !r.table.clusterOf(p).locked);
       c.resume = { ...r.resumePoint(), level: r.level + 1, patched: [...r.patched, ...missing] };
       this.save();
     }
-    const notes = [
-      e.missing ? `${e.missing} ${e.missing === 1 ? 'piece' : 'pieces'} left grey` : `Section +${num(e.bonus)}`,
-      ...(e.paid ? [`${e.seconds} seconds left +${num(e.paid)}`] : []),
-      ...(e.pace ? ['On pace: +$1'] : []),
-    ];
-    view.after(0.45, () => {
-      if (e.missing) sounds.lose(); else sounds.complete();
-      banner(e.missing ? 'Time!' : e.flawless ? 'Flawless!' : `Level ${e.index + 1} done!`, notes.join('\n'), 1.5);
-    });
-    if (e.last) return;
-    view.after(1, () => { if (same()) view.apply(() => r.patch()); });
-    view.after(2, () => {
-      if (!same()) return;
-      view.apply(() => r.nextLevel());
-      this.host.drawLevels();
-      view.blocked = false;
-      banner(`Level ${r.level + 1}`, r.lastLevel && r.spec.chainCap !== undefined ? 'The chain stops at ×3' : '', 1.1, true);
-    });
-    view.after(2.6, () => { if (same() && !r.between) r.running = true; });
+    levelOver(this.host, r, e, this.opening);
   }
 
   onEnd(): void {
     const { view } = this.host, r = this.round!, c = this.c!;
     this.host.stop();
-    view.after(1, () => view.apply(() => r.patch()));
-    view.after(1.7, () => {
+    paintingOver(view, r, () => {
       const boss = c.boss(), painted = c.art[c.canvas!.art]!, goal = r.spec.target, o = c.finish(r);
       const unlock = o.met && boss ? bossDown() : null;
       if (o.met) hang(painted.id, o.gold ? 'gold' : 'patched');
+      if (o.won) keep(null);
       this.save();
-      logPainting({ painting: c.index + 1, id: painted.id, boss: boss?.id ?? null, canvas: c.canvas?.shape, split: c.canvas?.split, goal, score: r.score, met: o.met, gold: o.gold, patched: r.patched.length, mistakes: r.mistakes, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...c.run.curios] });
+      logPainting({ painting: c.index + 1, id: painted.id, boss: boss?.id ?? null, canvas: c.canvas?.shape, split: c.canvas?.split, goal, score: r.score, met: o.met, spares: c.spares, gold: o.gold, patched: r.patched.length, mistakes: r.mistakes, joins: r.joins, slams: r.slams, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...c.run.curios], boosters: [...c.run.boosters] });
       if (o.met) { sounds.target(); view.reveal(); }
-      view.after(o.met ? 1.9 : 0.3, () => this.result(o, painted, goal, unlock, o.met && boss ? boss.name : null));
+      const advice = o.met ? null : adviceFor(r, c.run);
+      view.after(o.met ? 1.9 : 0.3, () => this.result(o, painted, goal, unlock, o.met && boss ? boss.name : null, advice));
     });
   }
 
-  private result(o: Outcome, painted: Art, goal: number, unlock: LookId | null, boss: string | null): void {
+  private result(o: Outcome, painted: Art, goal: number, unlock: LookId | null, boss: string | null, advice: string | null): void {
     const c = this.c!, { host } = this;
     if (o.lost || o.won) {
-      host.card(overHtml(c, o, goal, unlock, host.base));
+      // The dearest curio, unless the player chooses another.
+      let kept: string | null = null;
+      if (o.lost) { kept = [...c.run.curios].sort((a, b) => curio(b).price - curio(a).price)[0] ?? null; keep(kept); }
+      host.card(overHtml(c, o, goal, unlock, host.base, kept, advice));
+      for (const b of $('card').querySelectorAll<HTMLElement>('[data-keep]')) b.onclick = () => {
+        keep(b.dataset.keep!);
+        sounds.pick();
+        for (const x of $('card').querySelectorAll<HTMLElement>('[data-keep]')) x.setAttribute('aria-pressed', String(x === b));
+      };
       $('home').onclick = () => host.title();
       $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31));
     } else {
-      host.card(resultHtml(c, o, painted, goal, this.snapshot(), unlock, boss));
-      host.show(c.run);
+      host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice));
+      host.show(c.run, 'campaign');
       $('go').onclick = () => this.shop();
     }
     $('go').focus();
-  }
-
-  /** The painting as it was left, grey patches and all. */
-  private snapshot(): string {
-    const p = this.picture!.canvas, r = this.round!, { rows, cols } = r.board, w = 640, h = Math.round((w * p.height) / p.width);
-    const el = document.createElement('canvas'), g = el.getContext('2d')!;
-    el.width = w;
-    el.height = h;
-    g.drawImage(p, 0, 0, w, h);
-    const cell = (q: number) => [((q % cols) * w) / cols, (Math.floor(q / cols) * h) / rows, w / cols + 0.5, h / rows + 0.5] as const;
-    g.fillStyle = '#9a948c';
-    for (const q of r.patched) g.fillRect(...cell(q));
-    for (let q = 0; q < rows * cols; q++) if (!r.layout.has(q)) g.clearRect(...cell(q));
-    return el.toDataURL('image/png');
   }
 
   private shop(): void {
@@ -189,8 +196,11 @@ export class CampaignUi {
     sounds.cash();
     this.host.shop({
       campaign: true, title: 'Shop', rows: '', button: 'Next painting',
-      next: () => { const b = c.boss(c.index + 1); return `Next: <b>Painting ${c.index + 2} of ${STANDARD.length}</b>${b ? `. Boss: <b>${b.name}</b>. ${b.text}` : ''}`; },
-      gift: () => c.gift, rerollCost: () => c.rerollCost, reroll: () => { c.reroll(); }, take: (id) => c.take(id),
+      next: () => {
+        const i = c.nextIndex, b = c.boss(i);
+        return `${routeHtml(c)}<p>Next: <b>painting ${i + 1} of ${STANDARD.length}</b>${i === c.index ? ', once more' : ''}${b ? `. Boss: <b>${esc(b.name)}</b>. ${esc(b.text)}` : ''}. Spares ${sparesHtml(c.spares)}</p>`;
+      },
+      gift: () => c.gift, rerollCost: () => c.rerollCost, open: (id) => c.open(id), reroll: () => { c.reroll(); }, take: (id) => c.take(id),
       changed: () => this.save(), quit: this.quit,
       leave: () => { c.leaveShop(); this.go(); },
     });

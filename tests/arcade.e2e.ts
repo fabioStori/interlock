@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { Run } from '../src/core/run.ts';
 
 type Pt = { x: number; y: number };
+/** A run whose first boss is the Fog. */
+const fogSeed = Array.from({ length: 50 }, (_, i) => i + 1).find((s) => new Run(s).boss(2)!.id === 'fog')!;
 const open = async (page: Page, query: string) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -24,6 +27,13 @@ const drag = async (page: Page, a: Pt, b: Pt) => {
   await page.mouse.up();
 };
 const slam = async (page: Page, p: number) => drag(page, await at(page, p), await at(page, p, true));
+/** What the display itself does with nothing to draw: not every one runs at exactly 60 Hz. */
+const idle = async (page: Page) => {
+  await page.goto('about:blank');
+  return page.evaluate(() => new Promise<number>((done) => { const t: number[] = []; let last = performance.now(); const go = (now: number) => { t.push(now - last); last = now; if (t.length < 130) requestAnimationFrame(go); else { const s = t.slice(5).sort((a, b) => a - b); done(s[Math.floor(s.length * 0.95)]!); } }; requestAnimationFrame(go); }));
+};
+/** How much later than that a frame may be: timer rounding. */
+const ROUNDING = 0.8;
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/${name}.png` });
 
 test('title, then slams score, quick ones chain, and mistakes cost', async ({ page }) => {
@@ -32,6 +42,8 @@ test('title, then slams score, quick ones chain, and mistakes cost', async ({ pa
   await shot(page, '1-title');
   await page.click('#go');
   await page.click('#skip'); // a first visit opens the tutorial
+  await expect(page.locator('#card h2')).toHaveText('The rules in short');
+  await page.click('#go');
   await page.waitForFunction(() => Number.isFinite((window as any).__game.round.spec.target));
   await started(page);
   await shot(page, '2-start');
@@ -89,7 +101,7 @@ test('the painting lies on the canvas until the first grab, and the reference is
 });
 
 test('the fog hides the painting on the canvas', async ({ page }) => {
-  await open(page, '?seed=3&auto=1&round=9');
+  await open(page, `?seed=${fogSeed}&auto=1&round=3`);
   await started(page);
   expect(await page.evaluate(() => (window as any).__game.round.spec.boss)).toBe('fog');
   expect(await page.evaluate(() => (window as any).__game.view.finished.alpha)).toBe(0);
@@ -134,6 +146,12 @@ test('boosters, specials, a finished painting, the shop and the next round', asy
   await expect(page.locator('#card h2')).toContainText('Shop');
   await page.waitForTimeout(400);
   await shot(page, '9-shop');
+  await expect(page.locator('[data-shelf]')).toHaveCount(2);
+  await page.click('[data-shelf] >> nth=0');
+  await expect(page.locator('[data-shelf]')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await shot(page, '9b-shelf');
+  expect(await page.evaluate(() => new Set([...document.querySelectorAll('[data-buy]')].map((b) => b.classList.contains('curio'))).size)).toBe(1);
   const before = (await state(page)).coins;
   await page.locator('.offer:not([disabled])').first().click();
   expect((await state(page)).coins).toBeLessThan(before);
@@ -179,6 +197,7 @@ test('running out of time loses, and one click starts again; pausing stops the c
 });
 
 test('30 pieces on the last boss: frame times in play, and memory over many boards', async ({ page }) => {
+  const still = await idle(page);
   const errors = await open(page, '?seed=3&auto=1&round=9&target=999999&time=999&curios=vermilion,encore,glue,hot,powder');
   await started(page);
   await page.evaluate(() => {
@@ -190,7 +209,7 @@ test('30 pieces on the last boss: frame times in play, and memory over many boar
   await shot(page, '11-boss');
   const f: number[] = await page.evaluate(() => (window as any).frames.slice(5).sort((a: number, b: number) => a - b));
   const p95 = f[Math.floor(f.length * 0.95)]!;
-  console.log(`frames ${f.length} median ${f[f.length >> 1]!.toFixed(1)} p95 ${p95.toFixed(1)} max ${f.at(-1)!.toFixed(1)}`);
+  console.log(`frames ${f.length} idle p95 ${still.toFixed(1)} median ${f[f.length >> 1]!.toFixed(1)} p95 ${p95.toFixed(1)} max ${f.at(-1)!.toFixed(1)}`);
   const heap = () => page.evaluate(() => (performance as any).memory?.usedJSHeapSize / 1e6);
   const before = await heap();
   for (let i = 0; i < 5; i++) {
@@ -199,7 +218,7 @@ test('30 pieces on the last boss: frame times in play, and memory over many boar
     await page.waitForTimeout(500);
   }
   console.log(`heap MB ${before?.toFixed(0)} -> ${(await heap())?.toFixed(0)} after 5 paintings`);
-  expect(p95).toBeLessThan(17.5); // one 60 Hz interval plus timer rounding
+  expect(p95).toBeLessThan(still + ROUNDING);
   expect(errors).toEqual([]);
 });
 
@@ -226,36 +245,39 @@ test('the tutorial runs on a first visit, follows what the player does, and lead
   await page.click('#go');
   await started(page);
   const coach = page.locator('#coach'), hint = () => page.evaluate(() => [...(window as any).__game.view.hint] as number[]);
-  await expect(coach).toContainText('1/4');
+  await expect(coach).toContainText('Step 1 of 4');
   await shot(page, '16-coach-1');
   await slam(page, (await state(page)).loose[0]!.p);
-  await expect(coach).toContainText('2/4');
+  await expect(coach).toContainText('Step 2 of 4');
   expect(await page.locator('#clock').textContent()).toBe('∞');
   await page.waitForTimeout(500);
   await shot(page, '17-coach-2');
   const join = async () => {
     const [a, b] = await hint();
     const from = await at(page, a!), to = await at(page, b!), ha = await at(page, a!, true), hb = await at(page, b!, true);
-    await drag(page, from, { x: to.x + ha.x - hb.x, y: to.y + ha.y - hb.y });
+    // The outline shows exactly this spot.
+    const aim = await page.evaluate(() => { const g = (window as any).__game.view, t = g.aim(null), r = g.canvasRect, p = t.cluster.members[0], n = (window as any).__game.round.layout.cols; return { x: r.x + (t.x + (p % n) + 0.5) * g.cellPx, y: r.y + (t.y + Math.floor(p / n) + 0.5) * g.cellPx }; });
+    expect(Math.hypot(aim.x - (to.x + ha.x - hb.x), aim.y - (to.y + ha.y - hb.y))).toBeLessThan(2);
+    await drag(page, from, aim);
   };
   await join();
-  await expect(coach).toContainText('3/4');
+  await expect(coach).toContainText('Step 3 of 4');
   await shot(page, '18-coach-3');
   await slam(page, (await hint())[0]!);
-  await expect(coach).toContainText('4/4');
+  await expect(coach).toContainText('Step 4 of 4');
   await page.waitForFunction(() => (window as any).__game.view.hint.length > 0);
   await page.waitForTimeout(900);
   await page.setViewportSize({ width: 1366, height: 640 });
   await page.waitForTimeout(300);
   await shot(page, '19-coach-4');
   await slam(page, (await hint())[0]!);
-  await expect(page.locator('#card h2')).toContainText('ready', { timeout: 5000 });
+  await expect(page.locator('#card h2')).toHaveText('The rules in short', { timeout: 5000 });
   await page.waitForTimeout(400);
   await shot(page, '20-ready');
   await page.click('#go');
   await page.waitForFunction(() => Number.isFinite((window as any).__game.round.spec.target));
   await started(page);
-  expect((await state(page)).clock).toBe(60);
+  expect((await state(page)).clock).toBe(75);
   await expect(coach).toBeHidden();
   await page.reload();
   await page.waitForFunction(() => '__game' in window);
@@ -269,9 +291,9 @@ test('finishing a painting in the tutorial deals another and keeps teaching', as
   const errors = await open(page, '');
   await page.click('#go');
   await started(page);
-  for (let i = 0; i < 20 && !(await state(page)).complete; i++) await slam(page, (await state(page)).loose[0]!.p);
+  for (let i = 0; i < 30 && !(await state(page)).complete; i++) await slam(page, (await state(page)).loose[0]!.p);
   await page.waitForFunction(() => { const g = (window as any).__game; return !g.round.complete && g.round.running; });
-  await expect(page.locator('#coach')).toContainText('2/4');
+  await expect(page.locator('#coach')).toContainText('Step 2 of 4');
   expect(await page.evaluate(() => (window as any).__game.view.hint.length)).toBe(2);
   expect(errors).toEqual([]);
 });
@@ -281,6 +303,16 @@ test('the guide opens anywhere, and stops the clock in play', async ({ page }) =
   const guide = page.locator('#guide');
   await page.click('[data-guide]');
   await expect(guide).toBeVisible();
+  const pages = await guide.locator('[data-page]').allTextContents();
+  expect(pages.at(-1)).toBe('Hacks');
+  for (let i = 0; i < pages.length; i++) {
+    await guide.locator('[data-page]').nth(i).click();
+    await expect(guide.locator('[role=tabpanel]:visible')).toHaveCount(1);
+    expect(await guide.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), pages[i]).toBe(true);
+    await shot(page, `21-page-${i}`);
+  }
+  await page.keyboard.press('ArrowRight'); // around to the first
+  await expect(guide.locator('#page-basics')).toBeVisible();
   for (const [width, height] of [[1280, 800], [1366, 640], [1920, 1000]] as const) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
@@ -308,5 +340,112 @@ test('the guide opens anywhere, and stops the clock in play', async ({ page }) =
   await page.click('[data-guide]');
   await page.keyboard.press('g');
   await expect(page.locator('#card h2')).toHaveText('Paused');
+  expect(errors).toEqual([]);
+});
+
+test('a tutorial of nothing but slams is never stuck: there is always a pair to join, or a new board', async ({ page }) => {
+  const errors = await open(page, '');
+  await page.click('#learn');
+  await started(page);
+  const coach = page.locator('#coach');
+  // Ten boards' worth of slams, refusing to join.
+  for (let i = 0; i < 40; i++) {
+    const s = await state(page);
+    if (s.complete || s.blocked || !s.loose.length) { await page.waitForTimeout(300); continue; }
+    await slam(page, s.loose[0]!.p);
+    if (i) await expect.poll(() => page.evaluate(() => { const g = (window as any).__game; return g.view.blocked || g.round.complete || !!g.view.aim?.(null); }), { timeout: 6000 }).toBe(true);
+  }
+  await expect(coach).toContainText('Step 2 of 4');
+  await page.waitForFunction(() => { const g = (window as any).__game; return !g.view.blocked && !g.round.complete && g.round.running; });
+  // Next does each step, from wherever the table stands.
+  for (const n of ['Step 3 of 4', 'Step 4 of 4']) { await page.click('#coach-next'); await expect(coach).toContainText(n); await page.waitForTimeout(500); }
+  await page.waitForFunction(() => (window as any).__game.view.hint.length > 0);
+  await expect(page.locator('#coach-next')).toHaveText('Finish');
+  await page.waitForTimeout(400);
+  await page.click('#coach-next');
+  await expect(page.locator('#card h2')).toHaveText('The rules in short', { timeout: 5000 });
+  await page.click('#go'); // from the title's Tutorial, it leads back there
+  await expect(page.locator('#card h1')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Next alone walks through the whole tutorial, again and again', async ({ page }) => {
+  test.setTimeout(120000);
+  const errors = await open(page, '');
+  for (let n = 0; n < 4; n++) {
+    await page.click('#learn');
+    await started(page);
+    for (let i = 1; i <= 4; i++) {
+      await expect(page.locator('#coach')).toContainText(`Step ${i} of 4`, { timeout: 8000 });
+      await page.waitForFunction(() => { const g = (window as any).__game; return !g.view.blocked && g.view.aim?.(null); });
+      await page.waitForTimeout(350);
+      await page.click('#coach-next');
+    }
+    await expect(page.locator('#card h2')).toHaveText('The rules in short', { timeout: 8000 });
+    await page.click('#go');
+    await expect(page.locator('#card h1')).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('End tutorial says what it does, and shows the rules before play', async ({ page }) => {
+  const errors = await open(page, '');
+  await page.click('#go');
+  await started(page);
+  await expect(page.locator('#skip')).toHaveText('End tutorial');
+  await page.click('#skip');
+  await expect(page.locator('#coach')).toBeHidden();
+  await expect(page.locator('#card h2')).toHaveText('The rules in short');
+  await page.click('#home');
+  await expect(page.locator('#card h1')).toBeVisible();
+  await page.click('#go'); // taught by now
+  await started(page);
+  await expect(page.locator('#round-name')).toHaveText('Round 1');
+  expect(errors).toEqual([]);
+});
+
+test('a custom game: the form, no clock, the result, and the same setup from its link', async ({ page }) => {
+  const errors = await open(page, '');
+  await page.click('#custom');
+  await page.selectOption('[name=board]', '3x4');
+  await page.selectOption('[name=levels]', '1');
+  await page.fill('[name=secs]', '0');
+  await page.fill('[name=seed]', '8');
+  await page.selectOption('[name=curio] >> nth=0', 'glue');
+  await page.selectOption('[name=booster] >> nth=0', 'ice');
+  await shot(page, '22-custom');
+  await page.click('#go');
+  await started(page);
+  await expect(page.locator('#clock')).toHaveText('∞');
+  await expect(page.locator('#target')).toHaveText('None');
+  const first = (await state(page)).loose.map((x: any) => x.p);
+  await slam(page, first[0]);
+  await page.waitForTimeout(1500);
+  expect((await state(page)).over).toBe(false);
+  for (let i = 0; i < 30 && !(await state(page)).over; i++) await slam(page, (await state(page)).loose[0]!.p);
+  await expect(page.locator('#card h2')).toHaveText('Painting finished!', { timeout: 9000 });
+  await page.waitForTimeout(500);
+  await shot(page, '23-custom-done');
+  await page.click('#change');
+  await expect(page.locator('[name=board]')).toHaveValue('3x4');
+  await expect(page.locator('[name=curio] >> nth=0')).toHaveValue('glue');
+  await page.click('#home');
+  expect(await page.evaluate(() => localStorage.getItem('interlock.save'))).toBeNull();
+  // The same game, from an address.
+  await page.goto('/?auto=custom&board=3x4&levels=1&secs=0&seed=8&curios=glue&boosters=ice');
+  await page.waitForFunction(() => '__game' in window);
+  await started(page);
+  expect((await state(page)).loose.map((x: any) => x.p)).toEqual(first);
+  await page.goto('/?auto=custom&board=cross&levels=3&secs=5&goal=99999&boss=hoarder');
+  await page.waitForFunction(() => '__game' in window);
+  await started(page);
+  await expect(page.locator('#round-name')).toHaveText('The Hoarder');
+  await slam(page, (await state(page)).loose[0]!.p);
+  await expect(page.locator('#card h2')).toContainText('short', { timeout: 40000 });
+  await shot(page, '24-custom-short');
+  await page.goto('/?mode=custom&board=7x10&boss=fog');
+  await page.waitForFunction(() => '__game' in window);
+  await expect(page.locator('[name=board]')).toHaveValue('7x10');
+  await expect(page.locator('[name=boss]')).toHaveValue('fog');
   expect(errors).toEqual([]);
 });

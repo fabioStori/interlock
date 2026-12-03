@@ -1,17 +1,19 @@
 import 'pixi.js/unsafe-eval'; // lets the page forbid code built from text
 import { Application } from 'pixi.js';
 import { setVolume, sounds, unlockAudio } from './audio/sounds';
-import { CampaignUi, type Begin, type ShopOptions } from './campaign-ui';
-import { esc, galleryHtml, looksHtml, num, payRows, shopHtml, textOf } from './cards';
+import { CampaignUi, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
+import { adviceFor, esc, galleryHtml, looksHtml, num, payRows, plural, shopHtml, sparesText, textOf, tipHtml } from './cards';
 import { Coach } from './coach';
-import { GUIDE, READY } from './guide';
-import { PACE, STANDARD, type Art } from './core/campaign';
-import { booster, curio } from './core/items';
+import { CustomUi } from './custom-ui';
+import { fromQuery } from './core/custom';
+import { guideHtml, readyHtml, turnTo, type Page } from './guide';
+import { STANDARD, type Art } from './core/campaign';
+import { booster, curio, type ShelfId } from './core/items';
 import type { Subject } from './core/marks';
 import { Round, type BoardSpec, type GameEvent } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
-import { BEST, gallery, keepLook, LOG, PAINTINGS, store, stored, TAUGHT, wardrobe } from './store';
+import { BEST, firstTip, gallery, keepLook, LOG, PAINTINGS, store, stored, TAUGHT, wardrobe } from './store';
 import { Fx } from './view/fx';
 import { isLook, wear, type LookId } from './view/looks';
 import { loadImage, preparePicture, type Picture } from './view/picture';
@@ -29,8 +31,9 @@ async function main(): Promise<void> {
   const fx = new Fx($('words')), view = new TableView(app, fx);
   const art = (await (await fetch(`${base}puzzles/puzzles.json`)).json()) as Art[];
 
-  let run = new Run(1, art.length), round: Round | null = null, info = art[0]!, runScore = 0, campaign = false;
+  let run = new Run(1, art.length), round: Round | null = null, info = art[0]!, runScore = 0, mode: Mode = 'arcade';
   let playing = false, paused = false, shownScore = 0, lastSecond = 0, formulaUntil = 0, clockTime = 0;
+  let clockless = false, noteOf = () => '', aimOf = () => '';
   let coach: Coach | null = null; // set during the practice round
   const eyesOff = new Set<Subject>();
 
@@ -38,7 +41,7 @@ async function main(): Promise<void> {
 
   /** The table fills what the plaque, the cards and the column beside it leave free. */
   function fit(): void {
-    const chain = $('chain'), low = [$('curios'), $('boosters'), ...(getComputedStyle(chain).position === 'fixed' ? [chain] : [])].map((e) => e.getBoundingClientRect().top);
+    const chain = $('chain'), low = [...(coach ? [$('coach')] : [$('curios'), $('boosters')]), ...(getComputedStyle(chain).position === 'fixed' ? [chain] : [])].map((e) => e.getBoundingClientRect().top);
     view.insets = { left: $('curios').getBoundingClientRect().left, right: innerWidth - $('boosters').getBoundingClientRect().right, top: $('plaque').getBoundingClientRect().bottom + 2, bottom: innerHeight - Math.min(...low) + 4 };
     view.resetCamera();
   }
@@ -95,27 +98,35 @@ async function main(): Promise<void> {
     shownScore = round.score;
     lastSecond = 0;
     $('round-name').textContent = b.name;
-    $('round-note').textContent = b.note;
+    noteOf = b.note;
+    aimOf = b.aim;
+    clockless = !!b.clockless;
     $('hud').classList.toggle('boss', b.boss);
-    $('target').textContent = Number.isFinite(round.spec.target) ? num(round.spec.target) : '∞';
+    $('target').textContent = Number.isFinite(round.spec.target) ? num(round.spec.target) : 'None';
     showLid(b.info, b.picture);
     drawCards();
     drawLevels();
     closeCard();
+    hideTip();
     fit();
     view.load(round, b.picture, b.sketch);
     syncEyes();
     view.blocked = false;
     playing = true;
+    if (ownedEyes().length) view.after(3, () => tip('eyes', 'An <b>Eye</b> lights up pieces and the places they go. Press <kbd>E</kbd> to turn it off and on.'));
   }
   const startRound = (practice = false) => once(async () => {
-    campaign = false;
+    mode = practice ? 'practice' : 'arcade';
     const plan = run.plan(), boss = run.boss(), got = await takeBoard();
     const r = new Round({ board: got.board, time: ask.whole('time', 1, 9999) ?? plan.time, target: practice ? Infinity : ask.whole('target', 1, 1e9) ?? plan.target, curios: run.curios, boss: boss?.id ?? null, memo: run.memo });
     const name = boss ? boss.name : `Round ${run.index + 1}`;
-    begin({ round: r, run, info: got.info, picture: got.picture, sketch: sketch(), boss: !!boss, name: practice ? 'Practice' : name, note: practice ? 'No clock, no target' : boss ? boss.text : run.index < ROUNDS.length ? `of ${ROUNDS.length}` : 'Endless' });
-    if (practice) coach = new Coach(view, r, practiceDone);
-    else banner(name, boss ? boss.text : `Score ${num(r.spec.target)}. The clock starts with your first piece`, 2.2, true);
+    begin({
+      round: r, run, info: got.info, picture: got.picture, sketch: sketch(), boss: !!boss, clockless: practice, name: practice ? 'Tutorial' : name,
+      note: () => (practice ? 'No clock, no goal' : boss ? boss.text : run.index < ROUNDS.length ? `of ${ROUNDS.length}` : 'Endless'),
+      aim: () => (practice ? '<p>Nothing is timed or scored here.</p>' : `<p><b>${run.index < ROUNDS.length ? `Round ${run.index + 1} of ${ROUNDS.length}` : `Round ${run.index + 1}`}.</b> ${num(r.score)} of ${num(r.spec.target)} points so far. ${r.targetHit ? 'The round is won.' : 'Miss the goal and the run ends.'}</p>`),
+    });
+    if (practice) { coach = new Coach(view, r, { done: () => { store(TAUGHT, true); halt(); view.after(1.5, ready); }, redeal: () => void nextBoard() }); fit(); }
+    else banner(name, boss ? `${boss.text}\nReach ${num(r.spec.target)}` : `Reach ${num(r.spec.target)}\nThe clock starts with your first piece`, 2.4, true);
   });
 
   async function nextBoard(): Promise<void> {
@@ -125,7 +136,7 @@ async function main(): Promise<void> {
     showLid(got.info, got.picture);
     view.load(r, got.picture, sketch());
     view.blocked = false;
-    coach?.refresh();
+    coach?.fresh();
     view.after(0.35, () => { if (!r.over) r.running = true; });
   }
 
@@ -150,16 +161,17 @@ async function main(): Promise<void> {
         formula(e.chips, e.mult, e.pot ? `pot ${num(e.pot)} banked` : `${e.pieces.length} ${e.pieces.length === 1 ? 'piece' : 'pieces'}`);
         for (const id of e.curios) replay(document.querySelector(`#curios [data-id="${id}"]`), 'fire');
       } else if (e.type === 'join') { replay($('chips'), 'pop'); replay($('mult'), 'pop'); }
-      else if (e.type === 'mistake') { if (!e.forgiven) replay($('flash'), 'on'); }
+      else if (e.type === 'mistake') {
+        if (!e.forgiven) { replay($('flash'), 'on'); tip('mistake', 'A wrong place costs the pot, half the chain and time. <b>Not sure? Drop it on clear table</b>, which is free.'); }
+      } else if (e.type === 'special') tip('special', 'A <b>special</b>! Slam the piece with the mark to set it off.');
       else if (e.type === 'target') {
-        if (campaign && closing) continue; // told with the level
+        if (mode !== 'arcade' && closing) continue; // told with the level
         sounds.target();
-        if (campaign) banner('Goal reached!', 'Finish the painting for gold', 1.4, true);
-        else { $('cash').hidden = false; banner('Target beaten!', 'Keep going for coins, or cash in', 1.4, true); }
+        if (mode === 'arcade') { $('cash').hidden = false; banner('Goal reached!', 'Keep going for coins, or cash in', 1.4, true); } else banner('Goal reached!', 'Finish the painting for gold', 1.4, true);
       }
       else if (e.type === 'painting') finishPainting(e);
-      else if (e.type === 'level') camp.onLevel(e);
-      else if (e.type === 'end') { if (campaign) camp.onEnd(); else endRound(e.won); }
+      else if (e.type === 'level') (mode === 'custom' ? own : camp).onLevel(e);
+      else if (e.type === 'end') { if (mode === 'custom') own.onEnd(); else if (mode === 'campaign') camp.onEnd(); else endRound(e.won); }
     }
     coach?.see(events);
   };
@@ -182,6 +194,7 @@ async function main(): Promise<void> {
     paused = false;
     view.blocked = true;
     view.release();
+    hideTip();
     $('cash').hidden = true;
   }
   function endRound(won: boolean): void {
@@ -208,6 +221,15 @@ async function main(): Promise<void> {
     clearTimeout(bannerTimer);
     bannerTimer = window.setTimeout(() => { b.hidden = true; }, seconds * 1000);
   }
+  // Things worth knowing, each told once, when it first matters.
+  let tipTimer = 0;
+  function tip(id: string, html: string): void {
+    if (coach || !playing || !$('tipbox').hidden || !firstTip(id)) return;
+    $('tipbox').innerHTML = html;
+    $('tipbox').hidden = false;
+    tipTimer = window.setTimeout(hideTip, 7000);
+  }
+  function hideTip(): void { clearTimeout(tipTimer); $('tipbox').hidden = true; }
   function replay(el: Element | null, cls: string): void {
     if (!el) return;
     el.classList.remove(cls);
@@ -230,19 +252,22 @@ async function main(): Promise<void> {
     if (!r) return;
     shownScore = Math.abs(r.score - shownScore) < 1 ? r.score : shownScore + (r.score - shownScore) * (1 - Math.exp(-dt * 9));
     setText('score', num(shownScore));
-    $('progress').style.transform = `scaleX(${Math.min(1, shownScore / r.spec.target)})`;
+    // Without a goal the bar follows the painting.
+    const share = Number.isFinite(r.spec.target) ? shownScore / r.spec.target : r.layout.cells.filter((p) => r.table.clusterOf(p).locked).length / r.layout.cells.length;
+    $('progress').style.transform = `scaleX(${Math.min(1, share)})`;
     if (clockTime >= formulaUntil) {
       setText('chips', num(r.pot));
       setText('mult', fmtMult(r.mult));
       setText('formula-note', r.pot ? 'pot × mult: slam to bank it' : 'pot × mult');
     }
-    setText('clock', coach ? '∞' : r.frozen > 0 ? `❄ ${r.frozen.toFixed(1)}` : r.clock < 10 ? r.clock.toFixed(1) : String(Math.ceil(r.clock)));
-    $('clock-box').classList.toggle('low', r.running && r.clock < 10 && r.frozen <= 0);
+    setText('clock', clockless && r.frozen <= 0 ? '∞' : r.frozen > 0 ? `❄ ${r.frozen.toFixed(1)}` : r.clock < 10 ? r.clock.toFixed(1) : String(Math.ceil(r.clock)));
+    $('clock-box').classList.toggle('low', !clockless && r.running && r.clock < 10 && r.frozen <= 0);
+    if (!clockless && r.running && r.clock < 15 && run.boosters.length) tip('booster', 'Short of time? Use a <b>booster</b>: click it, or press <kbd>1</kbd>.');
     $('clock-box').classList.toggle('ice', r.frozen > 0);
     const sec = Math.ceil(r.clock);
     if (sec !== lastSecond) {
-      if (r.running && sec <= 10 && r.frozen <= 0) sounds.clock();
-      $('clock-box').style.setProperty('--left', String(Math.min(1, sec / ((r.spec.levels?.[r.level]?.time ?? r.spec.time) + r.mods.time))));
+      if (!clockless && r.running && sec <= 10 && r.frozen <= 0) sounds.clock();
+      $('clock-box').style.setProperty('--left', String(clockless ? 1 : Math.min(1, sec / ((r.spec.levels?.[r.level]?.time ?? r.spec.time) + r.mods.time))));
     }
     lastSecond = sec;
     setText('combo', String(r.combo));
@@ -252,7 +277,7 @@ async function main(): Promise<void> {
       $('links').classList.toggle('capped', r.cap < 20);
       [...$('links').children].forEach((e, i) => { e.className = `${i < r.combo ? 'on' : ''} ${i >= r.cap ? 'over' : ''}`; });
     }
-    $('heat').style.transform = `scaleX(${r.heat})`;
+    $('heat').style.transform = `scaleX(${Math.max(0.004, r.heat)})`; // always drawn, or its first appearance stalls the GPU mid-slam
     setText('coins', String(run.coins));
     const heat = playing ? Math.round(Math.min(1, r.combo / 12) * 10) / 10 : 0;
     if (heat !== shownHeat) { shownHeat = heat; $('glow').style.setProperty('--heat', String(heat)); }
@@ -260,18 +285,20 @@ async function main(): Promise<void> {
   /** Which level is in play, and the scores that keep pace. */
   function drawLevels(): void {
     const n = round?.spec.levels?.length ?? 0;
-    $('levels').hidden = !n;
+    $('levels').hidden = n < 2;
+    $('round-note').textContent = noteOf();
     $('levels').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < round!.level ? 'past' : i === round!.level ? 'now' : ''}"></i>`).join('');
     $('levels').title = n ? `Level ${round!.level + 1} of ${n}` : '';
     for (const u of document.querySelectorAll('#plaque u')) u.remove();
-    if (n) for (const p of PACE) $('progress').insertAdjacentHTML('afterend', `<u style="left:${p * 100}%"></u>`);
+    for (const l of round?.spec.levels ?? []) if (l.pace) $('progress').insertAdjacentHTML('afterend', `<u style="left:${Math.min(100, (l.pace / round!.spec.target) * 100)}%"></u>`);
+    $('purse').hidden = mode === 'custom' || mode === 'practice';
   }
 
   function drawCards(): void {
     $('curios').innerHTML = Array.from({ length: CURIO_SLOTS }, (_, i) => {
       const c = run.curios[i] ? curio(run.curios[i]!) : null;
       if (!c) return '<div class="chip empty" title="Room for a curio"></div>';
-      const body = `<span class="icon">${c.icon}</span>${esc(c.name)}<span class="tip">${textOf(c, campaign)}${c.eye ? ' (E)' : ''}</span>`;
+      const body = `<span class="icon">${c.icon}</span>${esc(c.name)}<span class="tip">${textOf(c, mode !== 'arcade')}${c.eye ? ' (E)' : ''}</span>`;
       return c.eye ? `<button class="chip eye" data-id="${c.id}" data-eye="${c.eye}" aria-pressed="${!eyesOff.has(c.eye)}" style="--eye:#${EYE_COLORS[c.eye].toString(16)}">${body}</button>` : `<div class="chip" tabindex="0" data-id="${c.id}">${body}</div>`;
     }).join('');
     $('boosters').innerHTML = Array.from({ length: BOOSTER_SLOTS }, (_, i) => {
@@ -325,15 +352,17 @@ async function main(): Promise<void> {
   }
   function closeCard(): void { $('overlay').hidden = true; }
 
-  const camp = new CampaignUi({
+  const host: Host = {
     view, art, base, card, banner, begin, stop, shop, drawLevels, title, once,
-    show: (r) => { campaign = true; run = r; drawCards(); fit(); },
-  });
+    show: (r, m) => { mode = m; run = r; drawCards(); fit(); },
+  };
+  const camp = new CampaignUi(host), own = new CustomUi(host);
 
-  let afterPractice = newRun;
-  function practice(then: () => void): void {
+  /** Where the tutorial leads. */
+  let onward: 'title' | 'campaign' | 'arcade' = 'title';
+  function practice(then: typeof onward): void {
     if (starting) return;
-    afterPractice = then;
+    onward = then;
     unlockAudio();
     run = new Run(Math.floor(Math.random() * 2 ** 31), art.length);
     run.boosters = [];
@@ -341,29 +370,27 @@ async function main(): Promise<void> {
     next = loadImage(base + first.file).then((img) => ({ info: first, img }));
     startRound(true);
   }
-  function practiceDone(): void {
-    const r = round!;
-    r.over = true;
-    stop();
-    store(TAUGHT, true);
-    view.after(1.5, () => {
-      card(READY);
-      if (afterPractice !== newRun) $('go').textContent = 'Start the campaign';
-      $('go').onclick = () => afterPractice();
-      $('go').focus();
-    });
-  }
-  $('skip').onclick = () => {
-    if (starting || !round) return;
-    round.over = true;
+  /** The tutorial is over, finished or not. */
+  function halt(): void {
+    if (round) round.over = true;
     stop();
     coach?.finish();
     coach = null;
+  }
+  function ready(): void {
+    card(readyHtml({ title: 'To the title', campaign: 'Start the campaign', arcade: 'Start playing' }[onward], onward !== 'title'));
+    $('go').onclick = { title, campaign: newCampaign, arcade: newRun }[onward];
+    if (onward !== 'title') $('home').onclick = title;
+    $('go').focus();
+  }
+  $('skip').onclick = () => {
+    if (starting || !coach) return;
+    halt();
     store(TAUGHT, true);
-    afterPractice();
+    ready();
   };
   /** Play teaches anyone who has never played here. */
-  function taught(then: () => void): void { if (stored(TAUGHT, false) || stored<object[]>(LOG, []).length) then(); else practice(then); }
+  function taught(then: 'campaign' | 'arcade', go: () => void): void { if (stored(TAUGHT, false) || stored<object[]>(LOG, []).length) go(); else practice(then); }
 
   function newRun(): void {
     if (starting) return;
@@ -376,19 +403,19 @@ async function main(): Promise<void> {
     next = null;
     startRound();
   }
-  const newCampaign = (): void => { unlockAudio(); camp.fresh(randomSeed()); };
+  function newCampaign(): void { unlockAudio(); mode = 'campaign'; camp.fresh(randomSeed(), true); }
   function title(): void {
     const best = stored(BEST, 0), save = camp.saved();
-    stop();
-    if (round) round.over = true;
-    coach?.finish();
-    coach = null;
+    halt();
+    mode = 'arcade';
     document.body.classList.add('title');
     $('banner').hidden = true;
     const fan = ['sunflowers', 'great-wave', 'water-pitcher', 'toledo', 'irises'].map((id, i) => `<img src="${base}puzzles/${id}.jpg" alt="" style="--i:${i - 2}">`).join('');
     card(`<h1>Interlock</h1><p>Old masters, fast hands. Rebuild paintings against the clock.</p><div class="fan">${fan}</div>
-      <div class="row">${save ? `<button class="big-btn" id="campaign">Continue, painting ${save.index + 1} of ${STANDARD.length}</button><button class="quiet" id="fresh">New campaign</button>` : '<button class="big-btn" id="campaign">Campaign</button>'}</div>
-      <div class="row"><button class="quiet" id="go">Arcade</button><button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button></div>
+      <div class="row modes"><button class="mode main" id="campaign">${save ? `<b>Continue</b><span>Painting ${save.nextUp + 1} of ${STANDARD.length}, ${sparesText(save.spares)} left</span>` : `<b>Campaign</b><span>${STANDARD.length} paintings, 3 bosses, saved as you go</span>`}</button>
+        <button class="mode" id="go"><b>Arcade</b><span>${ROUNDS.length} quick rounds. One miss ends it</span></button>
+        <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
+      <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button></div>
       <p class="phone">Interlock is made for a mouse. It plays best on a computer.</p>
       ${best ? `<p>Best arcade run: ${num(best)}</p>` : ''}
       <p class="foot"><button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p>`);
@@ -396,10 +423,11 @@ async function main(): Promise<void> {
       const log = JSON.stringify({ arcade: stored(LOG, []), campaign: stored(PAINTINGS, []) });
       $('log').textContent = await navigator.clipboard.writeText(log).then(() => 'Copied. Paste it in a message', () => 'This browser blocked copying');
     };
-    $('campaign').onclick = save ? () => { unlockAudio(); camp.resume(); } : () => taught(newCampaign);
+    $('campaign').onclick = save ? () => { unlockAudio(); camp.resume(); } : () => taught('campaign', newCampaign);
     if (save) $('fresh').onclick = () => { if ($('fresh').dataset.sure) newCampaign(); else { $('fresh').dataset.sure = '1'; $('fresh').textContent = 'Give up the saved one?'; } };
-    $('go').onclick = () => taught(newRun);
-    $('learn').onclick = () => practice(newRun);
+    $('go').onclick = () => taught('arcade', newRun);
+    $('custom').onclick = () => { unlockAudio(); own.form(); };
+    $('learn').onclick = () => practice('title');
     $('hall').onclick = () => { card(galleryHtml(art, gallery(), base)); $('home').onclick = title; };
     $('looks').onclick = looks;
     $('campaign').focus();
@@ -432,8 +460,9 @@ async function main(): Promise<void> {
     };
     const pick = (e: MouseEvent) => {
       const t = e.target as HTMLElement, get = (k: string) => t.closest<HTMLElement>(`[data-${k}]`)?.dataset[k];
-      const buy = get('buy'), sell = get('sell'), move = get('move'), take = get('take');
+      const buy = get('buy'), shelf = get('shelf') as ShelfId | undefined, sell = get('sell'), move = get('move'), take = get('take');
       if (buy) { if (!run.buy(run.offers[+buy] as Offer)) return; sounds.cash(); }
+      else if (shelf) { if (!o.open(shelf)) return; sounds.pick(); }
       else if (take) { if (!o.take?.(take)) return; sounds.special(); }
       else if (sell) { const [k, i] = sell.split(','); run.sell(k as 'curio' | 'booster', +i!); sounds.pick(); }
       else if (move) { const [i, by] = move.split(','); run.moveCurio(+i!, +by!); sounds.pick(); }
@@ -452,8 +481,8 @@ async function main(): Promise<void> {
     shop({
       campaign: false, title: 'Shop', button: 'Next round',
       rows: payRows([['Round won', pay.base], ['Time left', pay.time], ['Paintings finished', pay.paintings], ['No mistakes', pay.flawless]]),
-      next: () => `Next: <b>${boss ? `${boss.name}. ${boss.text}` : `Round ${run.index + 2}`}</b>. Target ${num(plan.target)}, ${plan.rows * plan.cols} pieces, ${plan.time}s`,
-      gift: () => [], rerollCost: () => run.rerollCost, reroll: () => { run.reroll(); },
+      next: () => `<p>Next: <b>${boss ? `${boss.name}. ${boss.text}` : `Round ${run.index + 2}`}</b>. Goal ${num(plan.target)}, ${plan.rows * plan.cols} pieces, ${plan.time}s</p>`,
+      gift: () => [], rerollCost: () => run.rerollCost, open: (id) => run.open(id), reroll: () => { run.reroll(); },
       leave: () => { run.index++; startRound(); },
     });
   }
@@ -465,8 +494,9 @@ async function main(): Promise<void> {
     return 'New best run!';
   }
   function defeat(r: Round): void {
+    const advice = adviceFor(r, run);
     card(`<h2>${num(r.spec.target - r.score)} short</h2><p>${esc($('round-name').textContent ?? '')}: ${num(r.score)} of ${num(r.spec.target)}</p>
-      <p>Best slam ${num(r.bestSlam)} · Longest chain ${r.bestCombo} · Mistakes ${r.mistakes}</p><p>Run total ${num(runScore)}. ${saveBest()}</p>
+      <p>Best slam ${num(r.bestSlam)} · Longest chain ${r.bestCombo} · Mistakes ${r.mistakes}</p><p>Run total ${num(runScore)}. ${saveBest()}</p>${advice ? tipHtml(advice) : ''}
       <div class="row"><button class="quiet" id="home">Title</button><button class="big-btn" id="go">Go again <kbd>Enter</kbd></button></div>`);
     $('go').onclick = newRun;
     $('home').onclick = title;
@@ -494,31 +524,43 @@ async function main(): Promise<void> {
     if (!playing || paused) return;
     paused = true;
     view.release();
-    card(`<h2>Paused</h2><div class="row"><button class="quiet" id="quit">${campaign ? 'Save and quit' : 'Quit'}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${campaign ? '<p>A level you leave starts again from its beginning.</p>' : ''}`, true); // opaque, so pausing gives no free look
+    card(`<h2>Paused</h2>${aimOf()}<div class="row"><button class="quiet" id="quit">${mode === 'campaign' ? 'Save and quit' : 'Quit'}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>`, true); // opaque, so pausing gives no free look
     $('go').onclick = resume;
-    $('quit').onclick = campaign ? camp.quit : title;
+    $('quit').onclick = mode === 'campaign' ? camp.quit : title;
     $('go').focus();
   }
   function resume(): void { paused = false; closeCard(); }
   $('pause').onclick = () => { $('pause').blur(); pause(); };
   // The guide stops the clock, and hides the table so that reading gives no free look.
   const guide = $<HTMLDialogElement>('guide');
-  guide.innerHTML = GUIDE;
+  guide.innerHTML = guideHtml(art);
   let guideStopped = false;
   function openGuide(): void {
     if (starting || guide.open) return;
     guideStopped = playing && !paused;
     if (guideStopped) { paused = true; view.release(); }
+    const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics' };
+    turnTo(guide, document.querySelector('#card .form') ? 'custom' : document.body.classList.contains('title') && mode !== 'campaign' ? 'basics' : here[mode]);
     guide.showModal();
-    guide.scrollTop = 0;
   }
   guide.addEventListener('close', () => { if (guideStopped) paused = false; guideStopped = false; });
-  guide.onclick = (e) => { if ((e.target as HTMLElement).closest('[data-close]')) guide.close(); };
+  guide.onclick = (e) => {
+    const t = e.target as HTMLElement, page = t.closest<HTMLElement>('[data-page]')?.dataset.page;
+    if (page) turnTo(guide, page as Page);
+    else if (t.closest('[data-close]')) guide.close();
+  };
+  guide.onkeydown = (e) => {
+    const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, tabs = [...guide.querySelectorAll<HTMLElement>('[data-page]')];
+    if (!by) return;
+    const to = tabs[(tabs.findIndex((b) => b.getAttribute('aria-selected') === 'true') + by + tabs.length) % tabs.length]!;
+    turnTo(guide, to.dataset.page as Page);
+    to.focus();
+  };
   $('help').onclick = () => { $('help').blur(); openGuide(); };
   $('card').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-guide]')) openGuide(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('keydown', (e) => {
-    if (e.repeat) return;
+    if (e.repeat || ((e.target as HTMLElement).closest?.('input, select') && e.key !== 'Escape')) return;
     if (e.key === 'g' || e.key === 'G') { if (guide.open) guide.close(); else openGuide(); return; }
     if (guide.open) return; // Escape closes it by itself
     if (e.key === 'Escape' || e.key === 'p') { if (paused) resume(); else pause(); }
@@ -531,15 +573,18 @@ async function main(): Promise<void> {
     const dt = t.deltaMS / 1000;
     clockTime += dt;
     if (!paused) {
-      if (round && playing) { const events = (coach && (round.clock = 60), round.tick(dt)); if (events.length) view.onEvents(events); }
+      if (round && playing) { const events = (clockless && (round.clock = 1), round.tick(dt)); if (events.length) view.onEvents(events); }
       view.update(dt);
     }
     hud(dt);
   });
 
   title();
-  Object.assign(window, { __game: { view, camp, get round() { return round; }, get run() { return run; } } });
-  if (ask.text('auto') === 'campaign') newCampaign();
+  Object.assign(window, { __game: { view, camp, own, get round() { return round; }, get run() { return run; } } });
+  const auto = ask.text('auto');
+  if (auto === 'custom') own.play(fromQuery(ask.params));
+  else if (ask.custom) own.form(fromQuery(ask.params));
+  else if (auto === 'campaign') { unlockAudio(); camp.fresh(randomSeed()); }
   else if (ask.has('auto')) newRun();
 }
 

@@ -38,6 +38,13 @@ const painting = async (page: Page) => {
   await page.waitForSelector('#card h2 ~ .row #go', { state: 'visible' });
   await page.waitForTimeout(600);
 };
+/** What the display itself does with nothing to draw: not every one runs at exactly 60 Hz. */
+const idle = async (page: Page) => {
+  await page.goto('about:blank');
+  return page.evaluate(() => new Promise<number>((done) => { const t: number[] = []; let last = performance.now(); const go = (now: number) => { t.push(now - last); last = now; if (t.length < 130) requestAnimationFrame(go); else { const s = t.slice(5).sort((a, b) => a - b); done(s[Math.floor(s.length * 0.95)]!); } }; requestAnimationFrame(go); }));
+};
+/** How much later than that a frame may be: timer rounding. */
+const ROUNDING = 0.8;
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/${name}.png` });
 
 test('a first campaign: practice, two doors, three levels, the result, the shop and the next doors', async ({ page }) => {
@@ -45,7 +52,16 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
   await page.click('#campaign');
   await page.waitForSelector('#skip', { state: 'visible' });
   await page.click('#skip');
+  await page.click('#go'); // the rules
+  await page.waitForSelector('.route');
+  expect(await page.locator('#card h2').textContent()).toBe('The campaign');
+  expect(await page.locator('#card').textContent()).toContain('3 spare canvases');
+  expect(await page.evaluate(() => localStorage.getItem('interlock.save'))).toBeNull(); // not until it starts
+  await page.waitForTimeout(400);
+  await shot(page, 'c0-intro');
+  await page.click('#go');
   await page.waitForSelector('[data-door]');
+  expect(await page.locator('.route li').count()).toBe(10);
   expect(await page.locator('[data-door]').count()).toBe(2);
   await page.waitForTimeout(500);
   await shot(page, 'c1-doors');
@@ -53,7 +69,9 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
   await started(page);
   let s = await state(page);
   expect(s.running).toBe(false);
-  expect(s.cells).toBe(35);
+  expect(s.cells).toBe(24);
+  expect(await page.locator('#round-name').textContent()).toBe('Painting 1 of 10');
+  expect(await page.locator('#round-note').textContent()).toContain('3 spares');
   await slam(page);
   expect((await state(page)).running).toBe(true);
   await painting(page);
@@ -63,7 +81,8 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
   await page.click('#go');
   expect(await page.locator('#card h2').textContent()).toContain('Shop');
   expect((await state(page)).coins).toBeGreaterThan(8);
-  await page.click('.offer:not([disabled]) >> nth=0');
+  await page.click('[data-shelf] >> nth=0');
+  await page.click('[data-buy]:not([disabled]) >> nth=0');
   await page.waitForTimeout(400);
   await shot(page, 'c3-shop');
   await page.click('#go');
@@ -74,6 +93,7 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
 test('save and quit comes back at the start of the level', async ({ page }) => {
   const errors = await open(page, '?seed=5&target=3000');
   await page.click('#campaign');
+  await page.click('#go');
   await page.click('[data-door="1"]');
   await started(page);
   await level(page);
@@ -83,7 +103,7 @@ test('save and quit comes back at the start of the level', async ({ page }) => {
   await slam(page);
   await page.click('#pause');
   await page.click('#quit');
-  expect(await page.locator('#campaign').textContent()).toContain('Continue, painting 1 of 10');
+  expect(await page.locator('#campaign').textContent()).toContain('Painting 1 of 10, 3 spares left');
   await page.reload();
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
@@ -94,17 +114,20 @@ test('save and quit comes back at the start of the level', async ({ page }) => {
   await shot(page, 'c4-continued');
   await painting(page);
   await page.click('#go');
-  await page.waitForSelector('.offer');
+  await page.waitForSelector('[data-shelf]');
+  await page.click('[data-shelf] >> nth=1');
+  const shelf = await page.locator('[data-buy]').allTextContents();
   await page.reload();
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
   expect(await page.locator('#card h2').textContent()).toContain('Shop');
+  expect(await page.locator('[data-buy]').allTextContents()).toEqual(shelf); // the open shelf stays open
   expect(errors).toEqual([]);
 });
 
-test('time runs out: grey patches, a spare canvas, then the end', async ({ page }) => {
-  const errors = await open(page, '?seed=9&time=1&auto=campaign');
-  for (let n = 0; n < 3; n++) {
+test('time runs out: grey patches, three spare canvases, then the end and a keepsake', async ({ page }) => {
+  const errors = await open(page, '?seed=9&time=1&curios=glue,hot&auto=campaign');
+  for (let n = 0; n < 4; n++) {
     await page.waitForSelector('[data-door]');
     await page.click('[data-door="0"]');
     await started(page);
@@ -113,19 +136,29 @@ test('time runs out: grey patches, a spare canvas, then the end', async ({ page 
     await page.waitForSelector('#overlay:not([hidden]) #go', { timeout: 10000 });
     await page.waitForTimeout(500);
     const s = await state(page);
-    expect(s.patched).toBeGreaterThan(15);
-    if (n < 2) {
+    expect(s.patched).toBeGreaterThan(10);
+    if (n < 3) {
       expect(await page.locator('#card h2').textContent()).toBe('Goal missed');
-      expect(s.spares).toBe(1 - n);
+      expect(s.spares).toBe(2 - n);
+      expect(await page.locator('.callout').first().textContent()).toContain(n < 2 ? 'A spare canvas covers this one' : 'the next missed goal ends the campaign');
+      expect(await page.locator('.route .missed').count()).toBe(n + 1);
       if (!n) await shot(page, 'c5-patched');
       await page.click('#go');
       await page.click('#go');
     }
   }
   expect(await page.locator('#card h2').textContent()).toContain('short');
+  expect(await page.locator('[data-keep][aria-pressed=true]').getAttribute('data-keep')).toBe('hot'); // the dearest
+  await page.click('[data-keep=glue]');
   await shot(page, 'c6-lost');
   await page.click('#home');
-  expect(await page.locator('#campaign').textContent()).toBe('Campaign');
+  expect(await page.locator('#campaign b').textContent()).toBe('Campaign');
+  await page.goto('/');
+  await page.waitForFunction(() => '__game' in window);
+  await page.click('#campaign');
+  expect(await page.locator('#card').textContent()).toContain('Strong Glue');
+  await page.click('#go');
+  expect(await page.evaluate(() => { const { run, camp } = (window as any).__game; return [run.curios, camp.c.spares]; })).toEqual([['glue'], 3]);
   expect(errors).toEqual([]);
 });
 
@@ -200,11 +233,12 @@ test('winning the last boss ends the campaign and clears the save', async ({ pag
   expect(await page.locator('#card h2').textContent()).toContain('gallery is complete');
   await shot(page, 'c11-won');
   await page.click('#home');
-  expect(await page.locator('#campaign').textContent()).toBe('Campaign');
+  expect(await page.locator('#campaign b').textContent()).toBe('Campaign');
   expect(errors).toEqual([]);
 });
 
 test('every look leaves the table, the column and the cards apart, and the last boss stays smooth in it', async ({ page }) => {
+  const still = await idle(page);
   for (const look of ['theatre', 'affiche', 'rose', 'night', 'pop']) {
     const errors = await open(page, `?seed=3&painting=10&curios=face-eye,tree-eye,frame,hot,solo&boosters=knife,ice,wand&look=${look}&auto=campaign`);
     await page.click('[data-door="0"]');
@@ -232,8 +266,8 @@ test('every look leaves the table, the column and the cards apart, and the last 
     const times = page.evaluate(() => new Promise<number[]>((done) => { const t: number[] = []; let last = performance.now(); const go = (now: number) => { t.push(now - last); last = now; if (t.length < 130) requestAnimationFrame(go); else done(t.slice(5)); }; requestAnimationFrame(go); }));
     for (let i = 0; i < 10; i++) { await slam(page); await page.waitForTimeout(90); }
     const sorted = (await times).sort((a, b) => a - b), p95 = sorted[Math.floor(sorted.length * 0.95)]!;
-    console.log(look, 'p95', p95.toFixed(1), 'max', sorted.at(-1)!.toFixed(1));
-    expect(p95).toBeLessThan(17.5);
+    console.log(look, 'idle p95', still.toFixed(1), 'p95', p95.toFixed(1), 'max', sorted.at(-1)!.toFixed(1));
+    expect(p95).toBeLessThan(still + ROUNDING);
     expect(errors).toEqual([]);
   }
 });
