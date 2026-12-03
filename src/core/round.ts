@@ -1,0 +1,434 @@
+// One timed round. Pure rules: no DOM, no Pixi, time only advances through tick().
+import { ClusterTable, type Cluster } from './clusters.ts';
+import { makeRng } from './cut.ts';
+import { makeLayout, type Layout } from './layout.ts';
+import { SUBJECTS, type Subject } from './marks.ts';
+import { bossOf, curio, modsFor, type BossRules, type Mods, type SlamContext } from './items.ts';
+
+export type Special = 'row' | 'col' | 'bomb' | 'prism';
+export type Grade = 'masterstroke' | 'brilliant' | 'quick' | '';
+
+export interface Blast { piece: number; kind: Special; targets: number[] }
+export type GameEvent =
+  | { type: 'join'; pieces: number[]; size: number; chips: number; grade: Grade }
+  | { type: 'slam'; pieces: number[]; size: number; chips: number; mult: number; gained: number; grade: Grade; pot: number; blasts: Blast[]; curios: string[] }
+  | { type: 'mistake'; piece: number; seconds: number; potLost: number; forgiven: boolean }
+  | { type: 'special'; piece: number; kind: Special }
+  | { type: 'target' }
+  | { type: 'painting'; bonus: number; flawless: boolean }
+  | { type: 'back'; piece: number }
+  | LevelEnd
+  | { type: 'patch'; pieces: number[] }
+  | { type: 'end'; won: boolean };
+/** A section is finished or out of time. */
+export interface LevelEnd { type: 'level'; index: number; last: boolean; missing: number; bonus: number; flawless: boolean; seconds: number; paid: number; pace: boolean }
+
+export interface BoardSpec { rows: number; cols: number; seed: number; /** Colour family per piece. */ families: number[]; /** Cells that exist, if not all. */ layout?: Layout; /** Pieces that show each subject. */ marks?: Partial<Record<Subject, number[]>> }
+/** One section of a painting: its cells, its seconds and the painting score that earns a coin. */
+export interface Level { cells: number[]; time: number; pace?: number }
+/** Where a painting is picked up again: at the start of a level. */
+export interface Resume { level: number; score: number; combo: number; patched: number[]; paces: number; secondsLeft: number; mistakes: number }
+export interface RoundSpec { board: BoardSpec; time: number; target: number; curios: string[]; boss: string | null; memo: Record<string, number>;
+  /** A painting built section by section. Without it the round is a timed run of whole boards. */
+  levels?: Level[];
+  /** Longest chain that counts on the last level. */
+  chainCap?: number;
+  resume?: Resume;
+}
+
+const GRADES: [number, Grade, number][] = [[1.3, 'masterstroke', 30], [2.3, 'brilliant', 18], [3.6, 'quick', 8]];
+/** Table space beside the canvas, in cells; tighter on wide boards so pieces stay large. */
+export const sideOf = (cols: number): number => (cols >= 8 ? 2 : 2.5);
+export const MAX_COMBO = 20;
+/** Points for each second left when a section is finished. */
+export const SECOND_POINTS = 25;
+export const comboMult = (combo: number): number => 1 + combo * 0.5;
+
+export class Round {
+  table!: ClusterTable;
+  board!: BoardSpec;
+  readonly spec: RoundSpec;
+  readonly mods: Mods;
+  layout!: Layout;
+  readonly rules: BossRules;
+  box: number[] = [];
+  /** Section in play, its cells, and the cells of later sections. */
+  level = 0;
+  active: Set<number> = new Set();
+  waiting: Set<number> = new Set();
+  /** Filled in by the workshop. */
+  patched: number[] = [];
+  /** A section has ended and the next has not begun. */
+  between = false;
+  paces = 0; secondsLeft = 0;
+  specials = new Map<number, Special>();
+  score = 0; pot = 0; combo = 0; heat = 0; clock: number; frozen = 0;
+  sinceFit = 0; slams = 0; mistakes = 0; paintings = 0; mistakesThisPainting = 0; bestSlam = 0; bestCombo = 0;
+  running = false; over = false; targetHit = false;
+  private levelMistakes = 0;
+  private coolTimer = 0;
+  private rng: () => number;
+
+  constructor(spec: RoundSpec) {
+    this.spec = spec;
+    this.mods = modsFor(spec.curios);
+    this.rules = bossOf(spec.boss)?.rules ?? {};
+    this.mods.mistakeTime = Math.max(this.rules.mistakeTime ?? 0, this.mods.mistakeTime);
+    this.mods.heat *= this.rules.heat ?? 1;
+    this.mods.capacity += this.rules.capacity ?? 0;
+    const from = spec.resume;
+    if (from) Object.assign(this, { level: from.level, score: from.score, combo: from.combo, patched: [...from.patched], paces: from.paces, secondsLeft: from.secondsLeft, mistakes: from.mistakes });
+    this.targetHit = this.score >= spec.target;
+    this.clock = spec.time + this.mods.time;
+    this.rng = makeRng(spec.board.seed ^ 0x2f6e);
+    this.loadBoard(spec.board);
+  }
+
+  get mult(): number { return comboMult(Math.min(this.combo, this.cap)); }
+  /** Longest chain that counts right now. */
+  get cap(): number { return this.spec.chainCap !== undefined && this.lastLevel ? this.spec.chainCap : MAX_COMBO; }
+  get lastLevel(): boolean { return !this.spec.levels || this.level === this.spec.levels.length - 1; }
+  /** Seconds before the chain cools; a longer chain is harder to keep. */
+  get heatWindow(): number { return this.mods.heat * (1 - 0.028 * this.combo); }
+  get pieces(): number { return this.active.size; }
+  get complete(): boolean { for (const p of this.active) if (!this.table.clusterOf(p).locked) return false; return true; }
+  /** Not on the table: still in the box, or part of a later section. */
+  hidden(p: number): boolean { return this.waiting.has(p) || this.box.includes(p); }
+
+  loadBoard(board: BoardSpec): void {
+    this.board = board;
+    const n = board.rows * board.cols;
+    // Boxed pieces wait far away, each at its own place, so they can never join anything.
+    this.layout = board.layout ?? makeLayout(board.rows, board.cols);
+    this.table = new ClusterTable(board.rows, board.cols, Array.from({ length: n }, (_, p): [number, number] => [1000 + p * 50, 1000]), 0.34, this.layout);
+    const levels = this.spec.levels;
+    if (levels) for (const l of levels.slice(0, this.level)) for (const p of l.cells) this.lockHome(p);
+    this.begin();
+  }
+
+  /** Deals the section in play. Without sections, the whole board. */
+  private begin(): void {
+    const levels = this.spec.levels, level = levels?.[this.level];
+    this.active = new Set(level ? level.cells : this.layout.cells);
+    this.waiting = new Set(levels ? levels.slice(this.level + 1).flatMap((l) => l.cells) : []);
+    if (level) { this.clock = level.time + this.mods.time; this.slams = 0; this.pot = 0; this.frozen = 0; this.levelMistakes = 0; this.heat = this.combo ? 1 : 0; }
+    this.box = [...this.active];
+    this.shuffle(this.box);
+    this.specials.clear();
+    this.mistakesThisPainting = 0;
+    this.sinceFit = 0;
+    this.deal();
+  }
+
+  private lockHome(p: number): void {
+    const c = this.table.clusterOf(p);
+    if (c.locked) return;
+    this.table.move(c, 0, 0);
+    this.table.release(c);
+  }
+
+  /** Fills the holes of a section that ran out of time. */
+  patch(): GameEvent[] {
+    if (!this.between) return [];
+    const missing = [...this.active].filter((p) => !this.table.clusterOf(p).locked);
+    this.box = [];
+    for (const p of missing) this.lockHome(p);
+    this.patched.push(...missing);
+    return missing.length ? [{ type: 'patch', pieces: missing }] : [];
+  }
+
+  /** Deals the next section. The chain carries over; the pot does not. */
+  nextLevel(): GameEvent[] {
+    if (!this.between || this.over || this.lastLevel) return [];
+    this.between = false;
+    this.level++;
+    this.begin();
+    return [];
+  }
+
+  /** Where this painting can be picked up again: the start of the section in play. */
+  resumePoint(): Resume {
+    return { level: this.level, score: this.score, combo: this.combo, patched: [...this.patched], paces: this.paces, secondsLeft: this.secondsLeft, mistakes: this.mistakes };
+  }
+
+  private endLevel(): GameEvent[] {
+    const missing = [...this.active].filter((p) => !this.table.clusterOf(p).locked).length, done = missing === 0;
+    const flawless = this.mistakesThisPainting === 0, bonus = done ? Math.round(this.pieces * 10 * this.mult * (flawless ? 2 : 1)) : 0;
+    const seconds = done ? Math.floor(this.clock) : 0, paid = seconds * SECOND_POINTS, mark = this.spec.levels![this.level]!.pace;
+    this.score += bonus + paid;
+    this.secondsLeft += seconds;
+    const pace = mark !== undefined && this.score >= mark, out: GameEvent[] = [];
+    if (pace) this.paces++;
+    this.pot = 0;
+    this.running = false;
+    this.between = true;
+    out.push(...this.checkTarget(), { type: 'level', index: this.level, last: this.lastLevel, missing, bonus, flawless: done && flawless, seconds, paid, pace });
+    if (this.lastLevel) out.push(this.finish());
+    return out;
+  }
+
+  private checkTarget(): GameEvent[] {
+    if (this.targetHit || this.score < this.spec.target) return [];
+    this.targetHit = true;
+    return [{ type: 'target' }];
+  }
+
+  isLoose(p: number): boolean { return this.layout.has(p) && !this.table.clusterOf(p).locked && !this.hidden(p); }
+  loose(): Cluster[] { return [...this.table.clusters.values()].filter((c) => !c.locked && !this.hidden(c.members[0]!)); }
+
+  tick(dt: number): GameEvent[] {
+    if (this.over || !this.running) return [];
+    if (this.frozen > 0) { this.frozen -= dt; return []; }
+    this.sinceFit += dt;
+    this.clock -= dt;
+    this.heat = Math.max(0, this.heat - dt / this.heatWindow);
+    if (this.heat === 0 && this.combo > 0) {
+      this.coolTimer += dt;
+      if (this.coolTimer >= 0.6) { this.coolTimer = 0; this.combo--; }
+    }
+    if (this.clock <= 0) { this.clock = 0; return this.spec.levels ? this.endLevel() : [this.finish()]; }
+    return [];
+  }
+
+  /** Ends the round early once the target is met. */
+  cashIn(): GameEvent[] { return this.targetHit && !this.over && !this.spec.levels ? [this.finish()] : []; }
+
+  drop(cluster: Cluster): GameEvent[] {
+    if (cluster.locked) return [];
+    if (this.over || this.between) return [];
+    const { cols } = this.board;
+    if (Math.abs(cluster.x) < 0.5 && Math.abs(cluster.y) < 0.5) return this.slam([cluster]);
+    const held = [...cluster.members];
+    const result = this.table.release(cluster);
+    if (result.joined) return this.joined(result.cluster, result.joined);
+    const over = held.map((p) => this.layout.inside(cluster.x + (p % cols) + 0.5, cluster.y + Math.floor(p / cols) + 0.5)).filter((q) => q >= 0);
+    if (over.some((q) => !this.waiting.has(q)) || held.some((p) => this.misfit(p))) return [this.mistake(held[0]!)];
+    return over.length ? [{ type: 'back', piece: held[0]! }] : []; // a part of the canvas that is not in play yet
+  }
+
+  use(id: string): GameEvent[] | null {
+    if (this.over || this.between) return null;
+    const loose = this.loose();
+    switch (id) {
+      case 'hourglass': this.clock += 12; return [];
+      case 'ice': this.frozen = 8; return [];
+      case 'knife': {
+        const pick = loose.sort((a, b) => a.members.length - b.members.length).slice(0, 2);
+        return pick.length ? this.slam(pick) : null;
+      }
+      case 'wand': {
+        const free = loose.flatMap((c) => c.members).filter((p) => !this.specials.has(p));
+        this.shuffle(free);
+        const kinds: Special[] = ['bomb', 'prism', this.rng() < 0.5 ? 'row' : 'col'];
+        return free.length ? free.slice(0, 2).map((p) => this.makeSpecial(kinds[Math.floor(this.rng() * 3)]!, p)!) : null;
+      }
+      case 'magnet': {
+        const events: GameEvent[] = [];
+        for (const c of loose) {
+          if (!this.table.clusters.has(c.id)) continue;
+          for (;;) {
+            const other = c.members.flatMap((p) => this.table.neighbours(p)).map((q) => this.table.clusterOf(q))
+              .find((o) => o !== c && !o.locked && !this.hidden(o.members[0]!));
+            if (!other) break;
+            this.table.move(c, other.x, other.y);
+            const r = this.table.release(c);
+            this.sinceFit = Infinity; // speed praise is for hands, not magnets
+            events.push(...this.joined(r.cluster, r.joined));
+            if (r.cluster !== c) break;
+          }
+        }
+        return events.length ? events : null;
+      }
+      case 'broom': {
+        const singles = loose.filter((c) => c.members.length === 1);
+        if (!singles.length || !this.box.length) return null;
+        const fresh = this.box.splice(0, singles.length);
+        for (const c of singles) { this.table.move(c, 1000 + c.id * 50, 1000); this.box.push(c.members[0]!); }
+        this.shuffle(this.box);
+        for (const p of fresh) this.dealPiece(p);
+        this.deal();
+        return [];
+      }
+    }
+    return null;
+  }
+
+  // ---- scoring
+
+  private fit(steps: number): { grade: Grade; speed: number } {
+    const g = GRADES.find(([limit]) => this.sinceFit <= limit);
+    this.sinceFit = 0;
+    this.heat = 1;
+    this.coolTimer = 0;
+    const before = this.combo;
+    this.combo = Math.min(MAX_COMBO, this.combo + steps);
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    this.cometDue = Math.floor(this.combo / 5) > Math.floor(before / 5);
+    return { grade: g?.[1] ?? '', speed: (g?.[2] ?? 0) * this.mods.speed };
+  }
+  private cometDue = false;
+
+  private joined(cluster: Cluster, count: number): GameEvent[] {
+    const { grade, speed } = this.fit(1);
+    const chips = 10 * count + speed;
+    this.pot += chips;
+    const out: GameEvent[] = [{ type: 'join', pieces: [...cluster.members], size: cluster.members.length, chips, grade }];
+    if (this.cometDue) this.pushSpecial(out, this.rng() < 0.5 ? 'row' : 'col');
+    return out;
+  }
+
+  private slam(clusters: Cluster[]): GameEvent[] {
+    const { cols, families, marks } = this.board;
+    const wasLocked = new Set<number>();
+    for (const p of this.layout.cells) if (this.table.clusterOf(p).locked) wasLocked.add(p);
+    const lead = clusters.flatMap((c) => c.members).filter((p) => !wasLocked.has(p));
+    const size = clusters.length > 1 ? 1 : lead.length;
+    const block = clusters.length === 1 && lead.some((p) => p % cols < cols - 1 && [p + 1, p + cols, p + cols + 1].every((q) => lead.includes(q)));
+    const line = new Set(lead.map((p) => Math.floor(p / cols))).size === 1 || new Set(lead.map((p) => p % cols)).size === 1;
+    const placed: number[] = [];
+    const lock = (c: Cluster) => {
+      const list = c.members.filter((p) => !wasLocked.has(p));
+      if (!c.locked) { this.table.move(c, 0, 0); this.table.release(c); }
+      for (const p of list) { wasLocked.add(p); placed.push(p); }
+    };
+    for (const c of clusters) lock(c);
+    const blasts: Blast[] = [];
+    for (let i = 0; i < placed.length; i++) {
+      const p = placed[i]!, kind = this.specials.get(p);
+      if (!kind) continue;
+      this.specials.delete(p);
+      const targets = this.area(kind, p).filter((q) => !wasLocked.has(q));
+      for (const q of targets) {
+        this.box = this.box.filter((b) => b !== q);
+        lock(this.table.clusterOf(q));
+      }
+      blasts.push({ piece: p, kind, targets });
+    }
+    const auto = placed.length - lead.length;
+    const { grade, speed } = this.fit(1 + this.mods.chainCombo * auto);
+    let seams = 0;
+    for (const p of placed) for (const q of this.table.neighbours(p)) if (wasLocked.has(q) && !placed.includes(q)) seams++;
+    const pot = this.pot;
+    this.pot = 0;
+    const tally = { chips: pot + 10 * placed.length + 4 * seams + speed + this.mods.specialChips * auto, mult: this.mult + (size - 1) + 2 * blasts.length };
+    const ctx: SlamContext = {
+      size, block, line, placed, families: placed.map((p) => families[p]!), combo: this.combo, detonations: blasts.length, slamIndex: this.slams++, memo: this.spec.memo,
+      corners: placed.filter((p) => this.layout.isCorner(p)).length, borders: placed.filter((p) => this.layout.isBorder(p)).length,
+      marks: Object.fromEntries(SUBJECTS.map((s) => [s, placed.filter((p) => marks?.[s]?.includes(p)).length])) as Record<Subject, number>,
+    };
+    const fired: string[] = [];
+    for (const id of this.spec.curios) {
+      const c = curio(id), chips = tally.chips, mult = tally.mult;
+      c.slam?.(ctx, tally);
+      if (tally.chips !== chips || tally.mult !== mult) fired.push(id);
+    }
+    let gained = Math.round(tally.chips * tally.mult);
+    if (size === 1 && !blasts.length) gained = Math.round(gained * (this.rules.solo ?? 1));
+    this.score += gained;
+    this.bestSlam = Math.max(this.bestSlam, gained);
+    const out: GameEvent[] = [{ type: 'slam', pieces: placed, size, chips: Math.round(tally.chips), mult: tally.mult, gained, grade, pot, blasts, curios: fired }];
+    if (this.complete && !this.spec.levels) {
+      const flawless = this.mistakesThisPainting === 0;
+      const bonus = Math.round(this.pieces * 10 * this.mult * (flawless ? 2 : 1));
+      this.score += bonus;
+      this.paintings++;
+      out.push({ type: 'painting', bonus, flawless });
+    }
+    out.push(...this.checkTarget());
+    if (this.complete) {
+      if (this.spec.levels) { out.push(...this.endLevel()); return out; }
+      if (this.targetHit) out.push(this.finish());
+      return out;
+    }
+    this.deal();
+    if (size >= 5) this.pushSpecial(out, 'prism');
+    else if (block) this.pushSpecial(out, 'bomb');
+    if (this.cometDue) this.pushSpecial(out, this.rng() < 0.5 ? 'row' : 'col');
+    return out;
+  }
+
+  private mistake(piece: number): GameEvent {
+    this.mistakes++;
+    this.mistakesThisPainting++;
+    this.levelMistakes++;
+    if (this.levelMistakes <= this.mods.freeMistakes) return { type: 'mistake', piece, seconds: 0, potLost: 0, forgiven: true };
+    const potLost = this.pot, seconds = this.mods.mistakeTime;
+    this.pot = 0;
+    this.combo = Math.floor(this.combo / 2);
+    this.heat = Math.min(this.heat, 0.3);
+    this.clock = Math.max(0, this.clock - seconds); // a round that hits 0 ends on the next tick
+    return { type: 'mistake', piece, seconds, potLost, forgiven: false };
+  }
+
+  private finish(): GameEvent {
+    this.over = true;
+    this.running = false;
+    return { type: 'end', won: this.targetHit };
+  }
+
+  // ---- specials
+
+  private pushSpecial(out: GameEvent[], kind: Special): void {
+    const e = this.makeSpecial(kind);
+    if (e) out.push(e);
+  }
+
+  private makeSpecial(kind: Special, piece?: number): GameEvent | null {
+    if (piece === undefined) {
+      const free = this.loose().flatMap((c) => c.members).filter((p) => !this.specials.has(p));
+      if (!free.length) return null;
+      piece = free[Math.floor(this.rng() * free.length)]!;
+    }
+    this.specials.set(piece, kind);
+    return { type: 'special', piece, kind };
+  }
+
+  area(kind: Special, p: number): number[] {
+    const { cols, families } = this.board, r = Math.floor(p / cols), c = p % cols, all = [...this.active].sort((a, b) => a - b);
+    if (kind === 'prism') return all.filter((q) => q !== p && families[q] === families[p]).slice(0, 6);
+    if (kind === 'bomb') return all.filter((q) => q !== p && Math.max(Math.abs(Math.floor(q / cols) - r), Math.abs((q % cols) - c)) <= this.mods.bombReach);
+    const row = kind === 'row' || this.mods.crossComets > 0, col = kind === 'col' || this.mods.crossComets > 0;
+    return all.filter((q) => q !== p && ((row && Math.floor(q / cols) === r) || (col && q % cols === c)));
+  }
+
+  // ---- table
+
+  /** Dropped beside a piece as if it fitted, when it does not. */
+  private misfit(p: number): boolean {
+    const { cols } = this.board, own = this.table.clusterOf(p), x = own.x + (p % cols), y = own.y + Math.floor(p / cols);
+    for (const c of this.loose())
+      if (c !== own)
+        for (const q of c.members) {
+          const dx = Math.abs(x - c.x - (q % cols)), dy = Math.abs(y - c.y - Math.floor(q / cols));
+          if (Math.hypot(Math.max(dx, dy) - 1, Math.min(dx, dy)) < 0.2) return true;
+        }
+    return false;
+  }
+
+  private deal(): void {
+    while (this.box.length && this.loose().reduce((a, c) => a + c.members.length, 0) < this.mods.capacity) this.dealPiece(this.box.shift()!);
+  }
+
+  /** One column of slots on each side of the canvas, with an inner one for when those are covered. */
+  private dealPiece(p: number): void {
+    const { rows, cols } = this.board, side = sideOf(cols), taken: [number, number][] = [];
+    for (const c of this.loose()) for (const q of c.members) if (q !== p) taken.push([c.x + (q % cols), c.y + Math.floor(q / cols)]);
+    const down = Math.ceil(this.mods.capacity / 2), span = Math.max(1.2 * (down - 1), rows - 1);
+    let best: [number, number] = [0, 0], bestD = -9;
+    for (const [x, cost] of [[0.3 - side, 0], [cols + side - 1.3, 0], [-1.15, 0.7], [cols + 0.15, 0.7]] as const)
+      for (let j = 0; j < down; j++) {
+        const y = (rows - 1) / 2 - span / 2 + (span * j) / (down - 1);
+        const d = Math.min(1.3, ...taken.map(([a, b]) => Math.hypot(a - x, b - y))) - cost;
+        if (d > bestD + 0.01) { bestD = d; best = [x, y]; }
+      }
+    const c = this.table.clusterOf(p), j = () => (this.rng() - 0.5) * 0.1;
+    this.table.move(c, best[0] + j() - (p % cols), best[1] + j() - Math.floor(p / cols));
+  }
+
+  private shuffle<T>(a: T[]): void {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [a[i], a[j]] = [a[j]!, a[i]!];
+    }
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="A fast jigsaw roguelite on old paintings. Prototype.">
+  <link rel="icon" href="/icon.svg">
+  <title>Interlock</title>
+  <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="/src/looks.css">
+</head>
+<body data-look="theatre" class="title">
+  <div id="drift" aria-hidden="true"></div>
+  <div id="scene" aria-hidden="true"></div>
+  <div id="glow" aria-hidden="true"></div>
+  <div id="stage"></div>
+
+  <div id="plaque">
+    <div class="num"><label>Score</label><b id="score">0</b></div>
+    <div id="levels" hidden></div>
+    <div class="num"><label>Target</label><b id="target"></b></div>
+    <div class="meter"><i id="progress"></i></div>
+  </div>
+
+  <aside id="hud">
+    <figure id="reference"><img id="lid" src="data:," alt="The finished painting"><figcaption id="lid-title"></figcaption></figure>
+    <div id="plate"><span id="round-name"></span><small id="round-note"></small></div>
+    <div id="ticket"><div id="formula"><b id="chips">0</b><span>×</span><b id="mult">1</b></div><small id="formula-note">pot × mult</small></div>
+    <div id="gauges"><div id="clock-box"><label>Time</label><b id="clock"></b></div><div id="purse">$<b id="coins">0</b></div></div>
+    <div id="chain"><span id="chain-label">Chain <b id="combo">0</b></span><div id="links" aria-hidden="true"></div><div class="meter hot"><i id="heat"></i></div></div>
+    <button id="cash" hidden>Cash in <kbd>Space</kbd></button>
+    <div id="tools"><button id="sound">Sound</button><button id="motion">Calm</button><button id="pause">Pause</button><button id="help">Guide</button></div>
+  </aside>
+
+  <div id="curios" aria-label="Curios"></div>
+  <div id="boosters" aria-label="Boosters"></div>
+  <div id="words" aria-hidden="true"></div>
+  <div id="banner" role="status" hidden></div>
+  <div id="coach" role="status" hidden><span></span><button id="skip" aria-label="Skip tutorial">Skip</button></div>
+  <div id="flash"></div>
+  <div id="overlay"><div id="card"></div></div>
+
+  <dialog id="guide" aria-label="Guide"></dialog>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

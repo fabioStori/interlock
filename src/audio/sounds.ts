@@ -1,0 +1,80 @@
+// Synthesised sounds with a little random variation, so repeats never sound identical.
+let ctx: AudioContext | null = null;
+let bus: DynamicsCompressorNode | null = null;
+let volume = 0.6;
+export const setVolume = (v: number): void => { volume = v; };
+
+/** Browsers only allow audio after a user gesture. */
+export function unlockAudio(): void {
+  if (!ctx) {
+    ctx = new AudioContext();
+    bus = ctx.createDynamicsCompressor(); // cascades stack many notes
+    bus.connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended') void ctx.resume();
+}
+
+const vary = (v: number, amount = 0.06) => v * (1 + (Math.random() - 0.5) * 2 * amount);
+const SCALE = [0, 2, 4, 7, 9];
+/** Nth note of a major pentatonic scale: any two sound good together. */
+const note = (n: number, base = 330) => base * 2 ** ((SCALE[n % 5]! + 12 * Math.floor(n / 5)) / 12);
+
+function tone(freq: number, at: number, length: number, gain: number, type: OscillatorType = 'sine', slide = 1): void {
+  if (!ctx || volume === 0) return;
+  const t = ctx.currentTime + at, osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  if (slide !== 1) osc.frequency.exponentialRampToValueAtTime(freq * slide, t + length);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain * volume, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  osc.connect(g).connect(bus!);
+  osc.start(t);
+  osc.stop(t + length + 0.02);
+}
+
+function knock(freq: number, length: number, gain: number): void {
+  if (!ctx || volume === 0) return;
+  const n = Math.floor(ctx.sampleRate * length), buffer = ctx.createBuffer(1, n, ctx.sampleRate), d = buffer.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+  const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = buffer;
+  filter.type = 'bandpass';
+  filter.frequency.value = vary(freq, 0.12);
+  filter.Q.value = 1.4;
+  g.gain.value = gain * volume;
+  src.connect(filter).connect(g).connect(bus!);
+  src.start();
+}
+
+export const sounds = {
+  pick: () => knock(2100, 0.04, 0.5),
+  drop: () => knock(420, 0.06, 0.4),
+  /** Pitch climbs with the chain. */
+  join: (combo: number) => {
+    const n = Math.min(combo, 12);
+    knock(2600, 0.03, 0.6);
+    tone(note(n), 0, 0.13, 0.14, 'triangle');
+    tone(note(n + 2), 0.05, 0.18, 0.1, 'triangle');
+  },
+  slam: (size: number, combo: number) => {
+    knock(200, 0.14, 1.1);
+    tone(vary(95), 0, 0.2, 0.3 + size * 0.04, 'sine', 0.6);
+    for (let i = 0; i < Math.min(4, size + 1); i++) tone(note(Math.min(combo, 12) + i * 2), 0.03 + i * 0.045, 0.22, 0.1, 'triangle');
+  },
+  tick: (i: number) => tone(note(Math.min(i, 14), 440), 0, 0.08, 0.07, 'square'),
+  mistake: () => { knock(140, 0.2, 1); tone(155, 0, 0.28, 0.14, 'sawtooth', 0.6); tone(164, 0, 0.28, 0.1, 'sawtooth', 0.6); },
+  special: () => [0, 4, 7, 9].forEach((n, i) => tone(note(n, 523), i * 0.05, 0.25, 0.07)),
+  blast: (kind: string) => {
+    if (kind === 'bomb') { knock(90, 0.5, 2); tone(120, 0, 0.5, 0.35, 'sine', 0.3); }
+    else if (kind === 'prism') for (let i = 0; i < 8; i++) tone(note(i, 392), i * 0.04, 0.3, 0.08, 'triangle');
+    else tone(300, 0, 0.35, 0.12, 'sawtooth', 5);
+  },
+  target: () => [0, 2, 4, 5, 7].forEach((n, i) => tone(note(n, 392), i * 0.08, 0.5, 0.13, 'triangle')),
+  complete: () => [261.6, 329.6, 392, 523.3, 659.3].forEach((f, i) => tone(f, i * 0.07, 1.2, 0.12, 'triangle')),
+  cash: () => { tone(988, 0, 0.1, 0.08, 'square'); tone(1319, 0.08, 0.25, 0.08, 'square'); },
+  deny: () => tone(180, 0, 0.12, 0.1, 'square'),
+  clock: () => knock(1500, 0.03, 0.5),
+  lose: () => [392, 349, 311, 247].forEach((f, i) => tone(f, i * 0.16, 0.5, 0.12, 'triangle')),
+  boost: () => tone(400, 0, 0.3, 0.14, 'triangle', 2.5),
+};

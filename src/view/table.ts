@@ -1,0 +1,586 @@
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { insidePolygon, makeCut, type Cut } from '../core/cut';
+import type { Cluster } from '../core/clusters';
+import { FAMILY_COLORS } from '../core/items';
+import type { Subject } from '../core/marks';
+import { sideOf, type GameEvent, type Round, type Special } from '../core/round';
+import { LOOKS, type TableLook } from './looks';
+import { sounds, unlockAudio } from '../audio/sounds';
+import { buildAtlas, PAD, type Atlas } from './atlas';
+import type { Fx } from './fx';
+import type { Picture } from './picture';
+
+const CELL = 100; // world units per cell
+/** One colour and one icon per Eye, so colour is never the only signal. */
+export const EYE_COLORS: Record<Subject, number> = { face: 0xff2f86, tree: 0x2fd45b };
+
+interface PieceView {
+  sprite: Sprite; shadow: Sprite; flash: Sprite; dab: Graphics | null; mark: Graphics | null; rim: Container | null;
+  /** Visual lag behind the true position; decays to 0 once `wait` runs out. */
+  ox: number; oy: number; wait: number; glow: number;
+}
+interface ClusterView { root: Container; shadows: Container; pieces: Container; lift: number; tilt: number }
+interface Held { cluster: Cluster; dx: number; dy: number; lastX: number; fromX: number; fromY: number }
+
+const SPECIAL_NAMES: Record<Special, string> = { row: 'Comet!', col: 'Comet!', bomb: 'Bomb!', prism: 'Prism!' };
+const BLAST_COLORS: Record<Special, number> = { row: 0xffe14a, col: 0xffe14a, bomb: 0xff5a36, prism: 0xe86bff };
+const PIGMENTS = ['vermilion', 'cadmium', 'viridian', 'cobalt'];
+
+export class TableView {
+  insets = { left: 0, right: 0, top: 0, bottom: 0 };
+  onEvents: (events: GameEvent[]) => void = () => {};
+  onGrab: () => void = () => {};
+  look: TableLook = LOOKS.theatre.table;
+  blocked = false;
+  round!: Round;
+  private readonly app: Application;
+  private readonly fx: Fx;
+  private readonly world = new Container();
+  private readonly boardLayer = new Container();
+  private readonly lockedLayer = new Container();
+  private readonly looseLayer = new Container();
+  private cut!: Cut;
+  private atlas: Atlas | null = null;
+  private picture!: Picture;
+  private pieces: PieceView[] = [];
+  private views = new Map<number, ClusterView>();
+  private finished: Sprite | null = null;
+  private cover: Graphics | null = null; // blank cells of later sections, and the edge of the one in play
+  private places: Graphics | null = null; // where lit pieces go
+  private patches: Graphics | null = null;
+  /** Eyes switched on, at most two. */
+  lit: Subject[] = [];
+  private side = 2.5;
+  private revealing = false;
+  /** The finished painting lies on the canvas until the first move. */
+  private preview = false;
+  onPreviewEnd: () => void = () => {};
+  /** Pieces the tutorial makes glow. */
+  hint: number[] = [];
+  private textures: Texture[] = [];
+  private held: Held | null = null;
+  private pointerId: number | null = null;
+  private timers: { at: number; run: () => void }[] = [];
+  private time = 0;
+  private origin = { x: 0, y: 0 };
+  private top = 0.75; // table space above and below the canvas, in cells
+
+  constructor(app: Application, fx: Fx) {
+    this.app = app;
+    this.fx = fx;
+    this.world.addChild(this.boardLayer, this.lockedLayer, this.looseLayer, fx.layer);
+    app.stage.addChild(this.world);
+    app.stage.eventMode = 'none';
+    const el = app.canvas;
+    el.addEventListener('pointerdown', (e) => this.down(e));
+    el.addEventListener('pointermove', (e) => this.moved(e));
+    el.addEventListener('pointerup', (e) => this.up(e));
+    el.addEventListener('pointercancel', (e) => this.up(e));
+    app.renderer.on('resize', () => this.resetCamera());
+  }
+
+  /** Shows the round's current board. `sketch` is the strength of the grey underdrawing. */
+  load(round: Round, picture: Picture, sketch: number): void {
+    this.clear();
+    this.round = round;
+    this.picture = picture;
+    const { rows, cols, seed } = round.board;
+    this.side = sideOf(cols);
+    this.cut = makeCut(rows, cols, seed, round.layout);
+    this.top = Math.max(0.75, (Math.ceil(round.mods.capacity / 2) * 1.2 + 0.6 - rows) / 2);
+    this.atlas = buildAtlas(this.cut, picture.canvas);
+    this.drawBoard(sketch);
+    this.preview = sketch > 0; // The Fog hides it
+    this.finished!.alpha = this.preview ? 1 : 0;
+    const dabs = round.spec.curios.some((c) => PIGMENTS.includes(c));
+    for (const p of round.layout.cells) {
+      const make = (t: Texture, res: number) => { const s = new Sprite(t); s.scale.set(CELL / res); return s; };
+      const shadow = make(this.atlas.shadows[p]!, Math.round(this.atlas.scale / 4)), flash = make(this.atlas.pieces[p]!, this.atlas.scale);
+      shadow.alpha = 0.5;
+      flash.blendMode = 'add';
+      flash.visible = false;
+      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, dab: dabs ? this.makeDab(round.board.families[p]!) : null, mark: null, rim: null, ox: 0, oy: 0, wait: 0, glow: 0 };
+      this.attach(round.table.clusterOf(p), p);
+    }
+    this.resetCamera();
+    this.syncLevel();
+    this.syncEyes();
+    this.pourIn(this.pieces.map((_, p) => p).filter((p) => round.isLoose(p)));
+  }
+
+  resetCamera(): void {
+    if (!this.cut) return;
+    const { width, height } = this.app.screen, i = this.insets, aw = width - i.left - i.right, ah = height - i.top - i.bottom;
+    const s = Math.min(aw / ((this.cut.cols + this.side * 2) * CELL), ah / ((this.cut.rows + this.top * 2) * CELL));
+    this.world.scale.set(s);
+    this.origin = { x: i.left + (aw - this.cut.cols * CELL * s) / 2, y: i.top + (ah - this.cut.rows * CELL * s) / 2 };
+    this.world.position.set(this.origin.x, this.origin.y);
+  }
+
+  /** Runs a rule change, then animates every piece from where it was to where it is now. */
+  apply(act: () => GameEvent[] | null): GameEvent[] | null {
+    this.endPreview();
+    const before = this.pieces.map((v, p) => {
+      const c = this.round.table.clusterOf(p);
+      return { x: c.x * CELL + v.ox, y: c.y * CELL + v.oy, id: c.id, boxed: this.round.hidden(p) };
+    });
+    const events = act();
+    if (!events) return null;
+    for (const c of this.round.loose()) if (c !== this.held?.cluster) this.keepOnTable(c);
+    const h = this.held?.cluster;
+    if (h && (h.locked || !this.round.table.clusters.has(h.id) || this.round.hidden(h.members[0]!))) this.release();
+    const { rows, cols } = this.round.board, fresh: number[] = [];
+    this.pieces.forEach((v, p) => {
+      const c = this.round.table.clusterOf(p), b = before[p]!;
+      if (b.id !== c.id) this.attach(c, p);
+      if (this.round.hidden(p)) { v.ox = v.oy = 0; return; }
+      if (b.boxed && !c.locked) { v.ox = v.oy = 0; fresh.push(p); return; }
+      // A piece blasted straight from the box flies up from below the canvas.
+      const sx = b.boxed ? (cols / 2 - 0.5 - (p % cols)) * CELL : b.x, sy = b.boxed ? (rows + 2 - Math.floor(p / cols)) * CELL : b.y;
+      v.ox = this.fx.reduced ? 0 : sx - c.x * CELL;
+      v.oy = this.fx.reduced ? 0 : sy - c.y * CELL;
+    });
+    for (const [id, v] of this.views)
+      if (!this.round.table.clusters.has(id)) { v.root.destroy({ children: true }); this.views.delete(id); }
+    for (const c of this.round.table.clusters.values()) {
+      const root = this.views.get(c.id)!.root;
+      if (c.locked && root.parent !== this.lockedLayer) this.lockedLayer.addChild(root);
+    }
+    this.pourIn(fresh, 0.1);
+    this.syncMarks();
+    this.syncLevel();
+    this.syncEyes();
+    this.show(events);
+    this.onEvents(events);
+    return events;
+  }
+
+  /** Lets go of whatever is held, without judging it. */
+  release(): void {
+    this.held = null;
+    this.pointerId = null;
+    this.app.canvas.style.cursor = 'default';
+  }
+
+  after(seconds: number, run: () => void): void { this.timers.push({ at: this.time + seconds, run }); }
+
+  /** Fades the seams so the painting shows whole. */
+  reveal(): void {
+    this.revealing = true;
+    if (this.places) this.places.visible = false;
+    if (this.patches) this.world.addChild(this.patches, this.fx.layer); // the holes stay grey
+    this.fx.confetti(0, 0, this.cut.cols * CELL, this.cut.rows * CELL, this.picture.colors);
+  }
+
+  private endPreview(): void {
+    if (!this.preview) return;
+    this.preview = false;
+    this.onPreviewEnd();
+  }
+
+  /** The canvas on screen. */
+  get canvasRect(): { x: number; y: number; w: number; h: number } {
+    return { ...this.toScreen(0, 0), w: this.cut.cols * this.cellPx, h: this.cut.rows * this.cellPx };
+  }
+
+  /** Screen centre of a piece, or of its place on the canvas. */
+  screen(p: number, home = false): { x: number; y: number } {
+    const c = home ? { x: 0, y: 0 } : this.round.table.clusterOf(p);
+    return this.toScreen(c.x + (p % this.cut.cols) + 0.5, c.y + Math.floor(p / this.cut.cols) + 0.5);
+  }
+  get cellPx(): number { return CELL * this.world.scale.x; }
+
+  // ---- showing what happened
+
+  private show(events: GameEvent[]): void {
+    const { fx, round } = this;
+    for (const e of events) {
+      if (e.type === 'join') {
+        sounds.join(round.combo);
+        for (const p of e.pieces) this.pieces[p]!.glow = 0.6;
+        const c = round.table.clusterOf(e.pieces[0]!), mid = this.middle(e.pieces);
+        fx.splash((c.x + mid[0]) * CELL, (c.y + mid[1]) * CELL, 0xffe9a8, 8, 0.6);
+        const at = this.toScreen(c.x + mid[0], c.y + mid[1]);
+        fx.word(`+${e.chips}`, at.x, at.y - 6, 'chips');
+        if (e.grade) fx.word(this.look.cheers[e.grade], at.x, at.y - 44, e.grade);
+      } else if (e.type === 'slam') this.showSlam(e);
+      else if (e.type === 'mistake') {
+        sounds.mistake();
+        fx.shake(9);
+        const at = this.screen(e.piece);
+        fx.word(e.forgiven ? 'Saved by the net' : e.potLost ? `Oops! −${e.seconds}s, pot lost` : `Oops! −${e.seconds}s`, at.x, at.y - 30, 'oops');
+      } else if (e.type === 'special') {
+        const at = this.screen(e.piece);
+        this.pieces[e.piece]!.glow = 1;
+        this.after(0.25, () => { sounds.special(); fx.word(SPECIAL_NAMES[e.kind], at.x, at.y - 34, 'special'); });
+      }
+    }
+  }
+
+  private showSlam(e: Extract<GameEvent, { type: 'slam' }>): void {
+    const { fx, round } = this, reach = round.mods.bombReach, cross = round.mods.crossComets > 0, families = round.board.families;
+    sounds.slam(e.size, round.combo);
+    const blasted = new Map<number, number>(); // piece -> when it flies in
+    let start = 0.04;
+    for (const b of e.blasts) {
+      start = Math.max(start + 0.12, (blasted.get(b.piece) ?? 0) + 0.12);
+      b.targets.forEach((q, i) => blasted.set(q, start + 0.06 + i * 0.045));
+      this.after(start, () => {
+        const [x, y] = this.home(b.piece), w = this.cut.cols * CELL, h = this.cut.rows * CELL, color = BLAST_COLORS[b.kind];
+        sounds.blast(b.kind);
+        if (b.kind === 'row' || (b.kind === 'col' && cross)) fx.beam(-20, y, w + 20, y, color);
+        if (b.kind === 'col' || (b.kind === 'row' && cross)) fx.beam(x, -20, x, h + 20, color);
+        if (b.kind === 'bomb') for (const r of [60, 110, 160]) fx.ring(x, y, r * reach, color);
+        if (b.kind === 'prism') for (const q of b.targets) fx.beam(x, y, ...this.home(q), FAMILY_COLORS[families[q]!]!, 12);
+        fx.splash(x, y, color, 24, 1.4);
+        fx.shake(b.kind === 'bomb' ? 14 : 8);
+      });
+    }
+    e.pieces.forEach((p, i) => {
+      const auto = blasted.get(p);
+      this.pieces[p]!.wait = auto ?? 0;
+      this.after(auto === undefined ? 0.03 + i * 0.03 : auto + 0.12, () => {
+        this.pieces[p]!.glow = 1;
+        fx.splash(...this.home(p), this.picture.colors[p]!, 10, 0.9);
+        if (auto !== undefined) sounds.tick(round.combo + i);
+      });
+    });
+    fx.shake(2 + e.size * 1.6);
+    const lead = e.pieces.filter((p) => !blasted.has(p)), mid = this.middle(lead), at = this.toScreen(mid[0], mid[1]);
+    if (e.grade) fx.word(this.look.cheers[e.grade], at.x, Math.min(at.y - 50, this.toScreen(0, -0.35).y), e.grade); // above the canvas, off the landing spots
+    this.after(blasted.size ? Math.min(0.9, start + 0.3) : 0.05, () =>
+      fx.word(`+${e.gained.toLocaleString('en')}`, at.x, at.y, e.gained > round.spec.target * 0.25 ? 'score huge' : e.gained > round.spec.target * 0.1 ? 'score big' : 'score'));
+  }
+
+  private home(p: number): [number, number] { return [((p % this.cut.cols) + 0.5) * CELL, (Math.floor(p / this.cut.cols) + 0.5) * CELL]; }
+  private middle(list: number[]): [number, number] {
+    const n = list.length, c = this.cut.cols;
+    return [list.reduce((a, p) => a + (p % c) + 0.5, 0) / n, list.reduce((a, p) => a + Math.floor(p / c) + 0.5, 0) / n];
+  }
+  private toScreen(x: number, y: number): { x: number; y: number } {
+    const s = this.world.scale.x;
+    return { x: this.origin.x + x * CELL * s, y: this.origin.y + y * CELL * s };
+  }
+
+  private pourIn(list: number[], base = 0.05): void {
+    if (this.fx.reduced) return;
+    const { rows, cols } = this.round.board;
+    list.forEach((p, i) => {
+      const v = this.pieces[p]!, c = this.round.table.clusterOf(p);
+      v.ox = (cols / 2 - 0.5 - (p % cols) - c.x) * CELL;
+      v.oy = (rows + 2 - Math.floor(p / cols) - c.y) * CELL;
+      v.wait = base + i * 0.04;
+    });
+  }
+
+  private syncMarks(): void {
+    this.pieces.forEach((v, p) => {
+      const kind = this.round.specials.get(p);
+      if (!kind && v.mark) { v.mark.destroy(); v.mark = null; }
+      if (kind && !v.mark) {
+        v.mark = this.makeMark(kind);
+        v.sprite.parent!.addChild(v.mark);
+      }
+      if (v.dab && this.round.table.clusterOf(p).locked) { v.dab.destroy(); v.dab = null; }
+    });
+  }
+
+  private drawBoard(sketch: number): void {
+    const w = this.cut.cols * CELL, h = this.cut.rows * CELL, tall = h + this.top * 2 * CELL - 28;
+    const { look } = this, { cells } = this.round.layout, { cols } = this.cut;
+    const tray = (x: number) => new Graphics().roundRect(x, -this.top * CELL + 14, (this.side - 0.38) * CELL, tall, 26).fill({ color: look.tray, alpha: look.trayAlpha }).stroke({ width: 2, color: look.trayLine, alpha: 0.25 });
+    this.boardLayer.addChild(tray(-this.side * CELL + 6), tray(w + 0.38 * CELL - 6));
+    // The frame is a stack of outlines around all cells, so it follows any shape.
+    const g = new Graphics(), ring = (grow: number, color: number, alpha = 1, dy = 0) => {
+      for (const p of cells) g.rect((p % cols) * CELL - grow, Math.floor(p / cols) * CELL - grow + dy, CELL + grow * 2, CELL + grow * 2);
+      g.fill({ color, alpha });
+    };
+    if (cells.length === this.cut.rows * cols) g.roundRect(-26, -18, w + 52, h + 52, 8).fill({ color: 0, alpha: 0.35 });
+    else ring(22, 0x0d0a12, 1, 12);
+    for (const [grow, color] of look.frame) ring(grow, color);
+    ring(0, look.canvas);
+    this.boardLayer.addChild(g);
+    const add = (src: HTMLCanvasElement, alpha: number, to: Container) => {
+      const t = Texture.from(src), s = new Sprite(t);
+      this.textures.push(t);
+      s.width = w;
+      s.height = h;
+      s.alpha = alpha;
+      to.addChild(s);
+      return s;
+    };
+    add(this.picture.sketch, sketch, this.boardLayer);
+    const weave = new Graphics();
+    for (const p of cells) {
+      const x0 = (p % cols) * CELL, y0 = Math.floor(p / cols) * CELL;
+      for (let t = 0; t < CELL; t += 5) weave.moveTo(x0 + t, y0).lineTo(x0 + t, y0 + CELL).moveTo(x0, y0 + t).lineTo(x0 + CELL, y0 + t);
+    }
+    this.boardLayer.addChild(weave.stroke({ width: 1, color: 0x6b5a38, alpha: 0.13 }));
+    this.boardLayer.addChild((this.cover = new Graphics()), (this.places = new Graphics()));
+    this.finished = add(this.picture.canvas, 0, this.world);
+    this.world.addChildAt((this.patches = new Graphics()), this.world.getChildIndex(this.looseLayer));
+    this.world.addChild(this.fx.layer);
+  }
+
+  /** Shape as well as hue, so colour families never rely on colour vision. */
+  private makeDab(family: number): Graphics {
+    const g = new Graphics(), sides = [3, 4, 5, 6, 0][family]!;
+    if (sides) g.regularPoly(0, 0, 10, sides); else g.circle(0, 0, 8);
+    return g.fill(FAMILY_COLORS[family]!).stroke({ width: 2.5, color: 0x15102b });
+  }
+
+  private makeMark(kind: Special): Graphics {
+    const g = new Graphics();
+    if (kind === 'bomb') return g.star(0, 0, 10, 30, 21).fill(0xff5a36).stroke({ width: 4, color: 0xfff1c9 }).circle(0, 0, 12).fill(0x2a1030);
+    if (kind === 'prism') {
+      for (let i = 0; i < 5; i++) g.moveTo(0, 0).arc(0, 0, 27, (i / 5) * 6.2832, ((i + 1) / 5) * 6.2832).lineTo(0, 0).fill(FAMILY_COLORS[i]!);
+      return g.circle(0, 0, 27).stroke({ width: 4, color: 0xffffff });
+    }
+    g.poly([-46, 0, -24, -18, -24, -8, 24, -8, 24, -18, 46, 0, 24, 18, 24, 8, -24, 8, -24, 18]).fill(0xffe14a).stroke({ width: 4, color: 0x2a1030 });
+    if (kind === 'col') g.rotation = Math.PI / 2;
+    return g;
+  }
+
+  private attach(cluster: Cluster, p: number): void {
+    let v = this.views.get(cluster.id);
+    if (!v) {
+      v = { root: new Container(), shadows: new Container(), pieces: new Container(), lift: 0, tilt: 0 };
+      v.root.addChild(v.shadows, v.pieces);
+      (cluster.locked ? this.lockedLayer : this.looseLayer).addChild(v.root);
+      this.views.set(cluster.id, v);
+    }
+    const piece = this.pieces[p]!;
+    v.shadows.addChild(piece.shadow);
+    v.pieces.addChild(piece.sprite, piece.flash);
+    if (piece.dab) v.pieces.addChild(piece.dab);
+    if (piece.rim) v.pieces.addChild(piece.rim);
+    if (piece.mark) v.pieces.addChild(piece.mark);
+  }
+
+  private level = -1;
+  private patchCount = -1;
+  /** Blanks the sections still to come, outlines the one in play, greys what the workshop filled in. */
+  private syncLevel(): void {
+    const { round, cover, patches } = this, { cols } = this.cut;
+    if (cover && round.level !== this.level) {
+      this.level = round.level;
+      cover.clear();
+      if (round.spec.levels) {
+        for (const p of round.waiting) cover.rect((p % cols) * CELL - 0.5, Math.floor(p / cols) * CELL - 0.5, CELL + 1, CELL + 1);
+        if (round.waiting.size) cover.fill(this.look.blank);
+        const edges = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]] as const;
+        if (round.active.size < round.layout.cells.length)
+          for (const p of round.active) {
+            const x = p % cols, y = Math.floor(p / cols), around = [y > 0 ? p - cols : -1, x < cols - 1 ? p + 1 : -1, p + cols, x > 0 ? p - 1 : -1];
+            edges.forEach(([a, b, c, d], i) => { if (!round.active.has(around[i]!)) cover.moveTo((x + a) * CELL, (y + b) * CELL).lineTo((x + c) * CELL, (y + d) * CELL); });
+          }
+        cover.stroke({ width: 5, color: this.look.section, cap: 'round' });
+      }
+    }
+    if (patches && round.patched.length !== this.patchCount) {
+      this.patchCount = round.patched.length;
+      patches.clear();
+      for (const p of round.patched) patches.poly(this.cut.polygons[p]!.flatMap(([x, y]) => [x * CELL, y * CELL])).fill(0x9b968f).stroke({ width: 3, color: 0x5f5a55 });
+    }
+  }
+
+  /** Rims on lit pieces; dashed outlines on every place in play still waiting for one. */
+  private syncEyes(): void {
+    const { round, places } = this, { cols } = this.cut, marks = round.board.marks ?? {};
+    if (!places) return;
+    places.clear();
+    this.lit.forEach((s, k) => {
+      const inset = 7 + k * 9, size = CELL - inset * 2;
+      for (const p of marks[s] ?? []) {
+        if (!round.active.has(p) || round.table.clusterOf(p).locked || !round.layout.has(p)) continue;
+        const x = (p % cols) * CELL + inset, y = Math.floor(p / cols) * CELL + inset;
+        for (let t = 0; t < size; t += 20) {
+          const e = Math.min(size, t + 12);
+          places.moveTo(x + t, y).lineTo(x + e, y).moveTo(x + t, y + size).lineTo(x + e, y + size).moveTo(x, y + t).lineTo(x, y + e).moveTo(x + size, y + t).lineTo(x + size, y + e);
+        }
+      }
+      places.stroke({ width: 6, color: EYE_COLORS[s], cap: 'round' });
+    });
+    this.pieces.forEach((v, p) => {
+      const on = this.lit.filter((s) => marks[s]?.includes(p) && round.isLoose(p)), key = on.join();
+      if ((v.rim?.label ?? '') === key) return;
+      v.rim?.destroy({ children: true });
+      v.rim = null;
+      if (!on.length) return;
+      const rim = (v.rim = new Container({ label: key })), c = p % cols, r = Math.floor(p / cols);
+      const line = this.cut.polygons[p]!.flatMap(([x, y]) => [(x - c) * CELL, (y - r) * CELL]);
+      on.forEach((s, k) => rim.addChild(new Graphics().poly(line).stroke({ width: 9 - k * 5, color: EYE_COLORS[s], join: 'round' })));
+      on.forEach((s, k) => { const b = eyeIcon(s); b.position.set(84 - k * 30, 16); rim.addChild(b); });
+      this.views.get(round.table.clusterOf(p).id)!.pieces.addChild(rim);
+    });
+  }
+  setEyes(list: Subject[]): void {
+    this.lit = list;
+    if (this.round && this.atlas) this.syncEyes();
+  }
+
+  // ---- input
+
+  private toWorld(e: PointerEvent): { x: number; y: number } {
+    const b = this.app.canvas.getBoundingClientRect(), s = this.world.scale.x; // ignores shake, so aim stays steady
+    return { x: (e.clientX - b.left - this.origin.x) / s, y: (e.clientY - b.top - this.origin.y) / s };
+  }
+
+  private hit(x: number, y: number): Cluster | null {
+    const order = this.looseLayer.children, cols = this.cut.cols;
+    let best: Cluster | null = null, bestIndex = -1, near: Cluster | null = null, nearD = 0.62;
+    for (const c of this.round.loose()) {
+      const index = order.indexOf(this.views.get(c.id)!.root), px = x / CELL - c.x, py = y / CELL - c.y;
+      for (const p of c.members) {
+        const d = Math.hypot(px - (p % cols) - 0.5, py - Math.floor(p / cols) - 0.5);
+        if (d < nearD) { nearD = d; near = c; }
+        if (index > bestIndex && insidePolygon(this.cut.polygons[p]!, px, py)) { best = c; bestIndex = index; }
+      }
+    }
+    return best ?? near; // a near miss still grabs, so fast play feels reliable
+  }
+
+  private down(e: PointerEvent): void {
+    unlockAudio();
+    if (!this.round || this.pointerId !== null || e.button !== 0 || this.blocked || this.round.over) return;
+    const w = this.toWorld(e), cluster = this.hit(w.x, w.y);
+    if (!cluster) return;
+    this.pointerId = e.pointerId;
+    this.app.canvas.setPointerCapture(e.pointerId);
+    for (const p of cluster.members) { const v = this.pieces[p]!; v.ox = v.oy = v.wait = 0; }
+    this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, lastX: cluster.x * CELL, fromX: cluster.x, fromY: cluster.y };
+    this.looseLayer.addChild(this.views.get(cluster.id)!.root); // bring to front
+    this.app.canvas.style.cursor = 'grabbing';
+    sounds.pick();
+    this.endPreview();
+    this.onGrab();
+  }
+
+  private moved(e: PointerEvent): void {
+    if (!this.round || (this.pointerId !== null && e.pointerId !== this.pointerId)) return;
+    const w = this.toWorld(e);
+    if (!this.held) {
+      this.app.canvas.style.cursor = !this.blocked && this.hit(w.x, w.y) ? 'grab' : 'default';
+      return;
+    }
+    const { cluster, dx, dy } = this.held;
+    this.round.table.move(cluster, w.x / CELL - dx, w.y / CELL - dy);
+    this.place(cluster); // position is exact and immediate; only tilt, lift and shadow are sprung
+  }
+
+  private up(e: PointerEvent): void {
+    if (e.pointerId !== this.pointerId) return;
+    const held = this.held;
+    this.release();
+    if (!held || this.round.over || this.blocked) return;
+    const { cluster, fromX, fromY } = held;
+    this.apply(() => {
+      const events = this.round.drop(cluster);
+      if (events.some((x) => x.type === 'mistake' || x.type === 'back')) this.round.table.move(cluster, fromX, fromY); // bounces back
+      if (!events.length || events[0]!.type === 'back') sounds.drop();
+      return events;
+    });
+  }
+
+  /** Joins and drops may reach past the table edge; the whole cluster is brought back in. */
+  private keepOnTable(c: Cluster): void {
+    const { rows, cols } = this.cut, xs = c.members.map((p) => p % cols), ys = c.members.map((p) => Math.floor(p / cols));
+    const fit = (v: number, a: number, b: number, lo: number, hi: number) => Math.max(lo + 0.12 - a, Math.min(hi - 1.12 - b, v));
+    this.round.table.move(c, fit(c.x, Math.min(...xs), Math.max(...xs), -this.side, cols + this.side), fit(c.y, Math.min(...ys), Math.max(...ys), -this.top, rows + this.top));
+  }
+
+  // ---- frame
+
+  private place(cluster: Cluster): void {
+    const v = this.views.get(cluster.id)!, held = this.held?.cluster === cluster;
+    // Scale and tilt about the pointer so the grabbed spot stays under it.
+    const px = held ? this.held!.dx * CELL : 0, py = held ? this.held!.dy * CELL : 0;
+    v.root.pivot.set(px, py);
+    v.root.position.set(cluster.x * CELL + px, cluster.y * CELL + py);
+    const depth = cluster.locked ? 1 : 4 + v.lift * 10;
+    v.root.scale.set(1 + (held ? v.lift * 0.05 : 0));
+    v.root.rotation = held ? v.tilt : 0;
+    v.shadows.position.set(depth * 0.5, depth);
+    for (const p of cluster.members) {
+      const view = this.pieces[p]!, x = (p % this.cut.cols - PAD) * CELL + view.ox, y = (Math.floor(p / this.cut.cols) - PAD) * CELL + view.oy;
+      view.sprite.position.set(x, y);
+      view.shadow.position.set(x, y);
+      view.flash.position.set(x, y);
+      const cx = x + (PAD + 0.5) * CELL, cy = y + (PAD + 0.5) * CELL;
+      view.mark?.position.set(cx, cy);
+      view.rim?.position.set(x + PAD * CELL, y + PAD * CELL);
+      view.dab?.position.set(cx - 32, cy - 32);
+    }
+  }
+
+  update(dt: number): void {
+    this.time += dt;
+    const due = this.timers.filter((t) => t.at <= this.time);
+    this.timers = this.timers.filter((t) => t.at > this.time);
+    for (const t of due) t.run();
+    this.fx.update(dt);
+    if (!this.round || !this.atlas) return;
+    this.world.position.set(this.origin.x + this.fx.shakeX, this.origin.y + this.fx.shakeY);
+    const decay = Math.exp(-dt * 16), ease = 1 - Math.exp(-dt * 26), pulse = this.fx.reduced ? 1 : 1 + Math.sin(this.time * 7) * 0.09;
+    const boxed = new Set([...this.round.box, ...this.round.waiting]);
+    for (const c of this.round.table.clusters.values()) {
+      const v = this.views.get(c.id);
+      if (!v) continue;
+      v.root.visible = !boxed.has(c.members[0]!);
+      if (!v.root.visible) continue;
+      const held = this.held?.cluster === c;
+      v.lift += ((held ? 1 : 0) - v.lift) * ease;
+      if (held) {
+        const x = c.x * CELL, speed = (x - this.held!.lastX) / Math.max(dt, 0.001);
+        this.held!.lastX = x;
+        const target = this.fx.reduced ? 0 : Math.max(-0.12, Math.min(0.12, speed * 0.00008));
+        v.tilt += (target - v.tilt) * ease;
+      } else v.tilt = 0;
+      for (const p of c.members) {
+        const piece = this.pieces[p]!;
+        if (piece.wait > 0) piece.wait -= dt;
+        else {
+          piece.ox = Math.abs(piece.ox) < 0.05 ? 0 : piece.ox * decay;
+          piece.oy = Math.abs(piece.oy) < 0.05 ? 0 : piece.oy * decay;
+        }
+        piece.glow = Math.max(0, piece.glow - dt * 3.2);
+        if (!held && this.hint.includes(p)) {
+          piece.glow = Math.max(piece.glow, this.fx.reduced ? 0.5 : 0.36 + Math.sin(this.time * 9) * 0.14);
+          if (!this.fx.reduced && Math.abs(piece.oy) < 12) piece.oy = -Math.abs(Math.sin(this.time * 4.5)) * 11; // a hop shows on any painting
+        }
+        piece.flash.visible = piece.glow > 0;
+        piece.flash.alpha = piece.glow;
+        piece.mark?.scale.set(pulse);
+      }
+      this.place(c);
+    }
+    if (this.finished && this.revealing) this.finished.alpha = Math.min(1, this.finished.alpha + dt * 3);
+    else if (this.finished && !this.preview) this.finished.alpha = Math.max(0, this.finished.alpha - dt * 5);
+  }
+
+  private clear(): void {
+    this.release();
+    this.timers = [];
+    this.hint = [];
+    this.revealing = false;
+    this.finished?.destroy();
+    this.finished = null;
+    for (const v of this.views.values()) v.root.destroy({ children: true });
+    this.views.clear();
+    this.pieces = [];
+    this.patches?.destroy();
+    this.patches = this.cover = this.places = null;
+    this.level = this.patchCount = -1;
+    this.boardLayer.removeChildren().forEach((c) => c.destroy());
+    for (const t of this.textures) t.destroy(true);
+    this.textures = [];
+    this.atlas?.destroy();
+    this.atlas = null;
+  }
+}
+
+function eyeIcon(s: Subject): Graphics {
+  const g = new Graphics().circle(0, 0, 15).fill(EYE_COLORS[s]).stroke({ width: 3, color: 0x15102b });
+  if (s === 'tree') return g.poly([0, -10, 9, 4, -9, 4]).fill(0x15102b).rect(-2, 4, 4, 6).fill(0x15102b);
+  return g.circle(-5, -4, 2.4).circle(5, -4, 2.4).fill(0x15102b).moveTo(-7, 3).quadraticCurveTo(0, 11, 7, 3).stroke({ width: 3, color: 0x15102b });
+}

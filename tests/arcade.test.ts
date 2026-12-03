@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import { Round, type GameEvent, type RoundSpec } from '../src/core/round';
+import { ROUNDS, Run } from '../src/core/run';
+import { BOOSTERS, CURIOS } from '../src/core/items';
+
+const make = (over: Partial<RoundSpec> = {}, rows = 3, cols = 4): Round => {
+  const n = rows * cols;
+  const r = new Round({ board: { rows, cols, seed: 5, families: Array.from({ length: n }, (_, p) => p % 5) }, time: 60, target: 1e9, curios: [], boss: null, memo: {}, ...over });
+  r.running = true;
+  return r;
+};
+const looseOf = (r: Round) => r.loose().flatMap((c) => c.members);
+const place = (r: Round, p: number, x: number, y: number) => { const c = r.table.clusterOf(p); r.table.move(c, x, y); return r.drop(c); };
+const home = (r: Round, p: number) => place(r, p, 0.1, 0);
+const kind = <T extends GameEvent['type']>(events: GameEvent[], type: T) => events.find((e) => e.type === type) as Extract<GameEvent, { type: T }> | undefined;
+/** Joins piece b to piece a on the table. */
+const join = (r: Round, a: number, b: number) => { const c = r.table.clusterOf(a); return place(r, b, c.x, c.y); };
+/** Unpacks the whole box so any piece can be used. */
+const unpack = (r: Round) => { r.box.forEach((p, i) => r.table.move(r.table.clusterOf(p), 30 + i * 9, 30)); r.box = []; };
+
+describe('a round', () => {
+  it('scores chips × mult, and faster fits score more', () => {
+    const quick = make(), slow = make();
+    const a = kind(home(quick, looseOf(quick)[0]!), 'slam')!;
+    slow.tick(5);
+    const b = kind(home(slow, looseOf(slow)[0]!), 'slam')!;
+    expect(a.grade).toBe('masterstroke');
+    expect(b.grade).toBe('');
+    expect(a.gained).toBe((10 + 30) * 1.5);
+    expect(b.gained).toBe(10 * 1.5);
+    expect(quick.score).toBe(a.gained);
+  });
+
+  it('banks the pot on a slam, multiplied by the cluster size', () => {
+    const r = make();
+    unpack(r);
+    join(r, 0, 1);
+    join(r, 0, 4);
+    expect(r.pot).toBe(2 * 10 + 2 * 30);
+    const s = kind(home(r, 0), 'slam')!;
+    expect(s.size).toBe(3);
+    expect(s.mult).toBe(1 + 3 * 0.5 + 2);
+    expect(s.pot).toBe(80);
+    expect(r.pot).toBe(0);
+  });
+
+  it('a wrong drop on the canvas burns the pot, halves the chain and costs 3 seconds', () => {
+    const r = make();
+    unpack(r);
+    join(r, 0, 1);
+    for (const p of [5, 6, 7]) home(r, p);
+    join(r, 8, 9);
+    const combo = r.combo, e = kind(place(r, 2, -1, 1), 'mistake')!;
+    expect(e).toMatchObject({ seconds: 3, potLost: 40, forgiven: false });
+    expect(r.combo).toBe(Math.floor(combo / 2));
+    expect(r.pot).toBe(0);
+    expect(r.clock).toBe(57);
+  });
+
+  it('only judges drops near the canvas or another piece', () => {
+    const r = make();
+    unpack(r);
+    expect(place(r, 3, 60, -40)).toEqual([]);
+    // Piece 11 pushed against piece 0's right side, where piece 1 belongs.
+    const c = r.table.clusterOf(0);
+    expect(kind(place(r, 11, c.x + 1 - 3, c.y - 2), 'mistake')).toBeDefined();
+  });
+
+  it('a mistake cannot be used to dodge the clock', () => {
+    const r = make({ time: 2 });
+    place(r, looseOf(r)[0]!, 0, 1.2 - Math.floor(looseOf(r)[0]! / 4) * 0.6);
+    r.clock = Math.min(r.clock, 0);
+    expect(kind(r.tick(0.01), 'end')).toEqual({ type: 'end', won: false });
+  });
+
+  it('the chain cools with time', () => {
+    const r = make();
+    home(r, looseOf(r)[0]!);
+    home(r, looseOf(r)[0]!);
+    expect(r.combo).toBe(2);
+    for (let i = 0; i < 70; i++) r.tick(0.1);
+    expect(r.combo).toBeLessThan(2);
+  });
+
+  it('a 2×2 slam earns a bomb, and bombs set off the pieces around them, chaining', () => {
+    const r = make({}, 4, 5);
+    unpack(r);
+    for (const p of [1, 5, 6]) join(r, 0, p);
+    expect(kind(home(r, 0), 'special')?.kind).toBe('bomb');
+    r.specials.clear();
+    r.specials.set(12, 'bomb');
+    r.specials.set(13, 'row');
+    const s = kind(home(r, 12), 'slam')!;
+    expect(s.blasts.map((b) => b.kind)).toEqual(['bomb', 'row']);
+    for (const p of [7, 8, 11, 13, 16, 17, 18, 10, 14]) expect(r.table.clusterOf(p).locked).toBe(true);
+    for (const p of [12, 13]) expect(r.specials.has(p)).toBe(false);
+  });
+
+  it('five pieces earn a prism, and five links of chain a comet', () => {
+    const r = make({}, 4, 5);
+    unpack(r);
+    for (const p of [1, 2, 3, 4]) join(r, 0, p);
+    const e = home(r, 0);
+    expect(e.filter((x) => x.type === 'special').map((x) => (x as any).kind)).toEqual(['prism', expect.stringMatching(/row|col/)]);
+  });
+
+  it('finishing pays a bonus, doubled when flawless; the target then ends the round', () => {
+    const r = make({ target: 1 });
+    let last: GameEvent[] = [];
+    while (!r.complete) last = home(r, looseOf(r)[0]!);
+    expect(kind(last, 'painting')).toMatchObject({ flawless: true, bonus: Math.round(120 * r.mult * 2) });
+    expect(kind(last, 'end')).toEqual({ type: 'end', won: true });
+  });
+
+  it('finishing below target continues with a fresh painting', () => {
+    const r = make();
+    while (!r.complete) home(r, looseOf(r)[0]!);
+    expect(r.complete).toBe(true);
+    expect(r.over).toBe(false);
+    r.loadBoard(r.board);
+    expect(r.complete).toBe(false);
+    expect(looseOf(r).length).toBe(8);
+  });
+
+  it('bosses: the miser voids single slams and the critic costs 8 seconds', () => {
+    const m = make({ boss: 'miser' });
+    home(m, looseOf(m)[0]!);
+    expect(m.score).toBe(0);
+    const c = make({ boss: 'critic' });
+    unpack(c);
+    expect(kind(place(c, 0, 1, 1), 'mistake')!.seconds).toBe(8);
+  });
+
+  it('curios apply left to right', () => {
+    const mult = (curios: string[]) => { const r = make({ curios }); return kind(home(r, looseOf(r)[0]!), 'slam')!.mult; };
+    expect(mult(['solo', 'encore'])).toBe((1.5 + 6) * 2);
+    expect(mult(['encore', 'solo'])).toBe(1.5 * 2 + 6);
+  });
+});
+
+describe('boosters', () => {
+  it('each works on a fresh table, and none leaves the round broken', () => {
+    for (const { id } of BOOSTERS) for (let seed = 0; seed < 25; seed++) {
+      const r = make({ board: { rows: 4, cols: 5, seed, families: Array.from({ length: 20 }, (_, p) => p % 5) } });
+      r.use(id);
+      for (let i = 0; i < 20 && !r.complete; i++) home(r, looseOf(r)[0]!);
+      expect(r.complete, `${id} ${seed}`).toBe(true);
+    }
+  });
+  it('do what they say', () => {
+    const r = make();
+    r.use('hourglass');
+    expect(r.clock).toBe(72);
+    r.use('ice');
+    r.tick(1);
+    expect(r.clock).toBe(72);
+    expect(kind(r.use('knife')!, 'slam')!.pieces.length).toBe(2);
+    expect(r.use('wand')!.length).toBe(2);
+  });
+});
+
+describe('random play', () => {
+  it('never loses a piece or wedges, with every curio and boss', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      let s = seed;
+      const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647;
+      const r = make({ board: { rows: 4, cols: 5, seed, families: Array.from({ length: 20 }, () => Math.floor(rnd() * 5)) }, time: 1e6, curios: [0, 1, 2, 3, 4].map(() => CURIOS[Math.floor(rnd() * CURIOS.length)]!.id), boss: [null, 'fog', 'miser', 'draft', 'critic'][seed % 5]! });
+      for (let i = 0; i < 400 && !r.complete; i++) {
+        const l = r.loose();
+        expect(l.length).toBeGreaterThan(0);
+        const c = l[Math.floor(rnd() * l.length)]!, roll = rnd();
+        if (roll < 0.35) r.table.move(c, rnd() * 0.4, 0);
+        else if (roll < 0.6) { const o = l[Math.floor(rnd() * l.length)]!; r.table.move(c, o.x, o.y); }
+        else if (roll < 0.95) r.table.move(c, rnd() * 10 - 5, rnd() * 8 - 4);
+        else { r.use(BOOSTERS[Math.floor(rnd() * 6)]!.id); continue; }
+        r.drop(c);
+        r.tick(0.5);
+        const members = [...r.table.clusters.values()].flatMap((x) => x.members).sort((a, b) => a - b);
+        expect(members).toEqual(Array.from({ length: 20 }, (_, p) => p));
+        expect(Number.isFinite(r.score)).toBe(true);
+        for (const p of r.specials.keys()) expect(r.table.clusterOf(p).locked).toBe(false);
+      }
+      expect(r.complete, `seed ${seed}`).toBe(true);
+    }
+  });
+});
+
+describe('a run', () => {
+  it('has nine rising rounds with a boss every third, then endless', () => {
+    const run = new Run(3);
+    expect(ROUNDS.map((x) => x.boss)).toEqual([false, false, true, false, false, true, false, false, true]);
+    expect(ROUNDS.every((x, i) => !i || x.target > ROUNDS[i - 1]!.target)).toBe(true);
+    expect(run.plan(9).target).toBeGreaterThan(run.plan(8).target);
+    expect(new Set([2, 5, 8].map((i) => run.boss(i)!.id)).size).toBe(3);
+  });
+  it('shops only within means and slots, and never offers an owned curio', () => {
+    const run = new Run(3);
+    run.coins = 100;
+    for (let i = 0; i < 30; i++) {
+      run.openShop();
+      for (const o of run.offers) {
+        if (o.kind === 'curio') expect(run.curios).not.toContain(o.id);
+        run.buy(o);
+      }
+    }
+    expect(run.curios.length).toBeLessThanOrEqual(5);
+    expect(new Set(run.curios).size).toBe(run.curios.length);
+    expect(run.boosters.length).toBe(3);
+    run.coins = 0;
+    run.openShop();
+    expect(run.buy(run.offers[0]!)).toBe(false);
+    expect(run.reroll()).toBe(false);
+  });
+});

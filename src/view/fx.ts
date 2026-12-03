@@ -1,0 +1,104 @@
+// Paint splashes, beams, screen shake and floating words.
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+
+interface Dot { s: Sprite; vx: number; vy: number; life: number; max: number; size: number; spin: number }
+
+function blobTexture(): Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.ellipse(16, 16, 14, 11, 0.4, 0, Math.PI * 2);
+  g.fill();
+  return Texture.from(c);
+}
+
+export class Fx {
+  readonly layer = new Container();
+  reduced = false;
+  shakeX = 0;
+  shakeY = 0;
+  private readonly words: HTMLElement;
+  private readonly blob = blobTexture();
+  private dots: Dot[] = [];
+  private pool: Sprite[] = [];
+  private beams: { g: Graphics; life: number; max: number }[] = [];
+  private shakePower = 0;
+
+  constructor(words: HTMLElement) { this.words = words; }
+
+  splash(x: number, y: number, color: number, count: number, power = 1): void {
+    if (this.reduced) count = Math.ceil(count / 4);
+    for (let i = 0; i < count && this.dots.length < 600; i++) {
+      const s = this.pool.pop() ?? new Sprite(this.blob), a = Math.random() * Math.PI * 2, v = (120 + Math.random() * 420) * power;
+      s.anchor.set(0.5);
+      s.tint = Math.random() < 0.15 ? 0xffffff : color;
+      s.position.set(x, y);
+      s.rotation = a;
+      this.layer.addChild(s);
+      const max = 0.35 + Math.random() * 0.45;
+      this.dots.push({ s, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: max, max, size: 0.25 + Math.random() * 0.75 * power, spin: (Math.random() - 0.5) * 12 });
+    }
+  }
+
+  confetti(x: number, y: number, w: number, h: number, colors: number[]): void {
+    for (let i = 0; i < 26; i++) this.splash(x + Math.random() * w, y + Math.random() * h, colors[Math.floor(Math.random() * colors.length)]!, 10, 1.4);
+  }
+
+  ring(x: number, y: number, radius: number, color: number): void {
+    const g = new Graphics().circle(0, 0, radius).stroke({ width: 14, color });
+    g.position.set(x, y);
+    this.add(g, 0.35);
+  }
+
+  beam(x1: number, y1: number, x2: number, y2: number, color: number, width = 26): void {
+    this.add(new Graphics().moveTo(x1, y1).lineTo(x2, y2).stroke({ width, color, cap: 'round' }).moveTo(x1, y1).lineTo(x2, y2).stroke({ width: width * 0.4, color: 0xffffff, cap: 'round' }), 0.4);
+  }
+
+  private add(g: Graphics, max: number): void {
+    g.blendMode = 'add';
+    this.layer.addChild(g);
+    this.beams.push({ g, life: max, max });
+  }
+
+  shake(power: number): void { if (!this.reduced) this.shakePower = Math.min(14, Math.max(this.shakePower, power)); }
+
+  /** A floating word at a screen position. `kind` is a CSS class. */
+  word(text: string, x: number, y: number, kind = ''): void {
+    if (this.words.childElementCount > 40) this.words.firstElementChild?.remove();
+    const el = document.createElement('div');
+    el.className = `word ${kind}`;
+    el.textContent = text;
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(y)}px`;
+    el.style.setProperty('--tilt', `${(Math.random() - 0.5) * 14}deg`);
+    el.addEventListener('animationend', () => el.remove());
+    this.words.append(el);
+  }
+
+  update(dt: number): void {
+    this.shakePower *= Math.exp(-dt * 9);
+    this.shakeX = (Math.random() - 0.5) * 2 * this.shakePower;
+    this.shakeY = (Math.random() - 0.5) * 2 * this.shakePower;
+    const drag = Math.exp(-dt * 2.5);
+    this.dots = this.dots.filter((d) => {
+      d.life -= dt;
+      if (d.life <= 0) { d.s.removeFromParent(); this.pool.push(d.s); return false; }
+      d.vy += 700 * dt;
+      d.vx *= drag;
+      d.vy *= drag;
+      d.s.x += d.vx * dt;
+      d.s.y += d.vy * dt;
+      d.s.rotation += d.spin * dt;
+      d.s.scale.set(d.size * Math.min(1, (d.life / d.max) * 1.6));
+      return true;
+    });
+    this.beams = this.beams.filter((b) => {
+      b.life -= dt;
+      if (b.life <= 0) { b.g.destroy(); return false; }
+      b.g.alpha = b.life / b.max;
+      return true;
+    });
+  }
+}
