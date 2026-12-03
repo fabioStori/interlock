@@ -17,7 +17,7 @@ label { display: block; font-size: 12px; opacity: .8; }
 small { font-weight: 400; font-size: 13px; }
 
 button { font: inherit; color: var(--btn-text); background: var(--btn); border: var(--line, 0); border-radius: var(--radius); padding: 9px 16px; cursor: pointer; box-shadow: var(--edge); transition: transform .06s, filter .1s; }
-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+@media (hover: hover) { button:hover { filter: brightness(1.08); transform: translateY(-1px); } }
 button:active { transform: translateY(3px); box-shadow: none; }
 button:disabled { filter: grayscale(.8) brightness(.75); cursor: not-allowed; transform: none; }
 button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus, #fff); outline-offset: 2px; }
@@ -86,7 +86,9 @@ body.right #hud { left: auto; right: 14px; }
 .chip .icon { font-size: 21px; }
 .chip.empty { min-width: 46px; background: none; box-shadow: none; border: 2px dashed var(--slot); padding: 0; }
 .chip .tip { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px); width: 190px; background: var(--tip); color: var(--tip-text); border-radius: 8px; padding: 8px 10px; font-weight: 400; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .1s; z-index: 5; text-align: center; }
-.chip:hover .tip, .chip:focus-visible .tip { opacity: 1; }
+.chip:focus-visible .tip, .chip.peek .tip { opacity: 1; }
+@media (hover: hover) { .chip:hover .tip { opacity: 1; } }
+.tip .who { display: none; }
 .chip.fire { animation: fire .35s; }
 .chip.eye { cursor: pointer; }
 .chip.eye[aria-pressed="false"] { opacity: .55; }
@@ -307,8 +309,6 @@ body:is([data-step="2"], [data-step="3"]) #ticket { outline: 4px solid var(--hin
 body.title #stage { visibility: hidden; }
 body.title #overlay:not(.solid) { background: none; }
 
-#card .phone { display: none; }
-@media (pointer: coarse), (max-width: 800px) { #card .phone { display: block; font-weight: 700; } }
 .foot { font-size: 13px; }
 .foot :is(.link, a) { all: unset; cursor: pointer; text-decoration: underline; margin: 0 8px; color: inherit; }
 .foot :is(.link, a):focus-visible { outline: 2px solid currentColor; }

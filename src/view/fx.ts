@@ -3,6 +3,9 @@ import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 
 interface Dot { s: Sprite; vx: number; vy: number; life: number; max: number; size: number; spin: number }
 
+/** Half the width of a letter, by kind of word, on a phone. */
+const WIDE: Record<string, number> = { masterstroke: 9, special: 8, 'score big': 10, 'score huge': 13 };
+
 function blobTexture(): Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 32;
@@ -70,7 +73,8 @@ export class Fx {
     const el = document.createElement('div');
     el.className = `word ${kind}`;
     el.textContent = text;
-    el.style.left = `${Math.round(x)}px`;
+    const half = Math.min(innerWidth / 2, text.length * (WIDE[kind] ?? 7)); // near enough to stay on a narrow screen
+    el.style.left = `${Math.round(innerWidth < 700 ? Math.max(half, Math.min(innerWidth - half, x)) : x)}px`;
     el.style.top = `${Math.round(y)}px`;
     el.style.setProperty('--tilt', `${(Math.random() - 0.5) * 14}deg`);
     el.addEventListener('animationend', () => el.remove());

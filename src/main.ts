@@ -6,6 +6,7 @@ import { adviceFor, esc, galleryHtml, looksHtml, num, payRows, plural, shopHtml,
 import { Coach } from './coach';
 import { CustomUi } from './custom-ui';
 import { fromQuery } from './core/custom';
+import { phone, say, short, touch, watch } from './device';
 import { guideHtml, readyHtml, turnTo, type Page } from './guide';
 import { STANDARD, type Art } from './core/campaign';
 import { booster, curio, type ShelfId } from './core/items';
@@ -41,6 +42,14 @@ async function main(): Promise<void> {
 
   /** The table fills what the plaque, the cards and the column beside it leave free. */
   function fit(): void {
+    if (phone()) {
+      const box = (id: string) => $(id).getBoundingClientRect(), top = Math.max(box('reference').bottom, box('clock-box').bottom), bottom = Math.min(box('chain').top, box('ticket').top);
+      document.body.style.setProperty('--bar', `${Math.round(top)}px`);
+      document.body.style.setProperty('--low', `${Math.round(innerHeight - bottom)}px`);
+      view.insets = { left: 0, right: 0, top, bottom: innerHeight - bottom };
+      view.resetCamera();
+      return;
+    }
     const chain = $('chain'), low = [...(coach ? [$('coach')] : [$('curios'), $('boosters')]), ...(getComputedStyle(chain).position === 'fixed' ? [chain] : [])].map((e) => e.getBoundingClientRect().top);
     view.insets = { left: $('curios').getBoundingClientRect().left, right: innerWidth - $('boosters').getBoundingClientRect().right, top: $('plaque').getBoundingClientRect().bottom + 2, bottom: innerHeight - Math.min(...low) + 4 };
     view.resetCamera();
@@ -53,6 +62,9 @@ async function main(): Promise<void> {
   drawCards();
   const asked = ask.text('look');
   dress(isLook(asked) ? asked : wardrobe().look);
+  watch(() => { view.shape(phone(), short()); fit(); });
+  view.shape(phone(), short());
+  fit();
   app.renderer.on('resize', fit);
   document.fonts.addEventListener('loadingdone', fit);
 
@@ -113,7 +125,7 @@ async function main(): Promise<void> {
     syncEyes();
     view.blocked = false;
     playing = true;
-    if (ownedEyes().length) view.after(3, () => tip('eyes', 'An <b>Eye</b> lights up pieces and the places they go. Press <kbd>E</kbd> to turn it off and on.'));
+    if (ownedEyes().length) view.after(3, () => tip('eyes', `An <b>Eye</b> lights up pieces and the places they go. ${say('Press <kbd>E</kbd>', 'Tap it')} to turn it off and on.`));
   }
   const startRound = (practice = false) => once(async () => {
     mode = practice ? 'practice' : 'arcade';
@@ -262,7 +274,7 @@ async function main(): Promise<void> {
     }
     setText('clock', clockless && r.frozen <= 0 ? '∞' : r.frozen > 0 ? `❄ ${r.frozen.toFixed(1)}` : r.clock < 10 ? r.clock.toFixed(1) : String(Math.ceil(r.clock)));
     $('clock-box').classList.toggle('low', !clockless && r.running && r.clock < 10 && r.frozen <= 0);
-    if (!clockless && r.running && r.clock < 15 && run.boosters.length) tip('booster', 'Short of time? Use a <b>booster</b>: click it, or press <kbd>1</kbd>.');
+    if (!clockless && r.running && r.clock < 15 && run.boosters.length) tip('booster', `Short of time? Use a <b>booster</b>: ${say('click it, or press <kbd>1</kbd>', 'tap it')}.`);
     $('clock-box').classList.toggle('ice', r.frozen > 0);
     const sec = Math.ceil(r.clock);
     if (sec !== lastSecond) {
@@ -298,12 +310,12 @@ async function main(): Promise<void> {
     $('curios').innerHTML = Array.from({ length: CURIO_SLOTS }, (_, i) => {
       const c = run.curios[i] ? curio(run.curios[i]!) : null;
       if (!c) return '<div class="chip empty" title="Room for a curio"></div>';
-      const body = `<span class="icon">${c.icon}</span>${esc(c.name)}<span class="tip">${textOf(c, mode !== 'arcade')}${c.eye ? ' (E)' : ''}</span>`;
+      const body = `<span class="icon">${c.icon}</span><span class="name">${esc(c.name)}</span><span class="tip"><b class="who">${esc(c.name)}</b>${textOf(c, mode !== 'arcade')}${c.eye ? say(' (E)', '') : ''}</span>`;
       return c.eye ? `<button class="chip eye" data-id="${c.id}" data-eye="${c.eye}" aria-pressed="${!eyesOff.has(c.eye)}" style="--eye:#${EYE_COLORS[c.eye].toString(16)}">${body}</button>` : `<div class="chip" tabindex="0" data-id="${c.id}">${body}</div>`;
     }).join('');
     $('boosters').innerHTML = Array.from({ length: BOOSTER_SLOTS }, (_, i) => {
       const b = run.boosters[i] ? booster(run.boosters[i]!) : null;
-      return b ? `<button class="chip" data-slot="${i}"><span class="icon">${b.icon}</span>${esc(b.name)} <kbd>${i + 1}</kbd><span class="tip">${esc(b.text)}</span></button>` : '<div class="chip empty" title="Room for a booster"></div>';
+      return b ? `<button class="chip" data-slot="${i}"><span class="icon">${b.icon}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)}</b>${esc(b.text)}</span></button>` : '<div class="chip empty" title="Room for a booster"></div>';
     }).join('');
   }
   const ownedEyes = () => run.curios.flatMap((id) => curio(id).eye ?? []);
@@ -317,7 +329,7 @@ async function main(): Promise<void> {
   }
   $('curios').onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-eye]');
-    if (b) flipEyes([b.dataset.eye as Subject]);
+    if (b && !held) flipEyes([b.dataset.eye as Subject]);
   };
   function useBooster(i: number): void {
     const id = run.boosters[i];
@@ -330,8 +342,27 @@ async function main(): Promise<void> {
   }
   $('boosters').onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]');
-    if (b) { useBooster(+b.dataset.slot!); (document.activeElement as HTMLElement | null)?.blur(); }
+    if (b && !held) { useBooster(+b.dataset.slot!); (document.activeElement as HTMLElement | null)?.blur(); }
   };
+  // A finger cannot hover: tapping a curio, or holding any card, shows what it does until the next touch.
+  let held = false, holdTimer = 0, wasBig = false;
+  $('reference').onclick = () => { if (!wasBig && phone()) $('reference').classList.add('big'); };
+  addEventListener('pointerdown', (e) => {
+    clearTimeout(holdTimer);
+    held = false;
+    for (const c of document.querySelectorAll('.chip.peek')) c.classList.remove('peek');
+    const t = e.target as HTMLElement;
+    wasBig = $('reference').classList.contains('big');
+    $('reference').classList.remove('big');
+    const chip = e.pointerType === 'mouse' ? null : t.closest<HTMLElement>('.chip:not(.empty)');
+    if (!chip) return;
+    const show = () => chip.classList.add('peek');
+    if (chip.matches('div')) show(); else holdTimer = window.setTimeout(() => { held = true; show(); }, 320);
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { clearTimeout(holdTimer); }, true);
+  // Holding a finger down must not open the browser's menu over the table.
+  addEventListener('contextmenu', (e) => { if (touch() && !(e.target as HTMLElement).closest('input, select, a, #guide')) e.preventDefault(); });
+
   function cashIn(): void {
     if (round && playing && !paused && !view.blocked) for (const e of round.cashIn()) if (e.type === 'end') endRound(e.won);
   }
@@ -416,7 +447,6 @@ async function main(): Promise<void> {
         <button class="mode" id="go"><b>Arcade</b><span>${ROUNDS.length} quick rounds. One miss ends it</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
       <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button></div>
-      <p class="phone">Interlock is made for a mouse. It plays best on a computer.</p>
       ${best ? `<p>Best arcade run: ${num(best)}</p>` : ''}
       <p class="foot"><button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p>`);
     $('log').onclick = async () => {
@@ -524,11 +554,19 @@ async function main(): Promise<void> {
     if (!playing || paused) return;
     paused = true;
     view.release();
-    card(`<h2>Paused</h2>${aimOf()}<div class="row"><button class="quiet" id="quit">${mode === 'campaign' ? 'Save and quit' : 'Quit'}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>`, true); // opaque, so pausing gives no free look
+    card(`<h2>Paused</h2>${aimOf()}<div class="row"><button class="quiet" id="quit">${mode === 'campaign' ? 'Save and quit' : 'Quit'}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
     $('go').onclick = resume;
     $('quit').onclick = mode === 'campaign' ? camp.quit : title;
     $('go').focus();
   }
+  /** On a small screen the column's buttons are in the pause card. */
+  const settings = () => (phone() || short() ? `<div class="row keep">${['sound', 'motion'].map((id) => `<button class="quiet" data-press="${id}" aria-pressed="${$(id).getAttribute('aria-pressed')}">${$(id).textContent}</button>`).join('')}</div>` : '');
+  $('card').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-press]');
+    if (!b) return;
+    $(b.dataset.press!).click();
+    b.setAttribute('aria-pressed', $(b.dataset.press!).getAttribute('aria-pressed')!);
+  });
   function resume(): void { paused = false; closeCard(); }
   $('pause').onclick = () => { $('pause').blur(); pause(); };
   // The guide stops the clock, and hides the table so that reading gives no free look.

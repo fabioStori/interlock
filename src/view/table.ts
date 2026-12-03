@@ -11,6 +11,7 @@ import type { Fx } from './fx';
 import type { Picture } from './picture';
 
 const CELL = 100; // world units per cell
+const FINGER = 46; // how far above a finger a held piece floats, in px
 /** One colour and one icon per Eye, so colour is never the only signal. */
 export const EYE_COLORS: Record<Subject, number> = { face: 0xff2f86, tree: 0x2fd45b };
 
@@ -20,7 +21,7 @@ interface PieceView {
   ox: number; oy: number; wait: number; glow: number;
 }
 interface ClusterView { root: Container; shadows: Container; pieces: Container; lift: number; tilt: number }
-interface Held { cluster: Cluster; dx: number; dy: number; lastX: number; fromX: number; fromY: number }
+interface Held { cluster: Cluster; dx: number; dy: number; lastX: number; fromX: number; fromY: number; /** How far above the finger it may rise, in cells, and where the finger came down. */ rise: number; risen: number; downX: number; downY: number }
 
 const SPECIAL_NAMES: Record<Special, string> = { row: 'Comet!', col: 'Comet!', bomb: 'Bomb!', prism: 'Prism!' };
 const BLAST_COLORS: Record<Special, number> = { row: 0xffe14a, col: 0xffe14a, bomb: 0xff5a36, prism: 0xe86bff };
@@ -51,6 +52,11 @@ export class TableView {
   /** Eyes switched on, at most two. */
   lit: Subject[] = [];
   private side = 2.5;
+  private trays = new Graphics();
+  /** The layout for an upright phone: loose pieces above and below the canvas. */
+  private tall = false;
+  /** Little height to spare. */
+  private tight = false;
   private revealing = false;
   /** The finished painting lies on the canvas until the first move. */
   private preview = false;
@@ -79,7 +85,7 @@ export class TableView {
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.moved(e));
     el.addEventListener('pointerup', (e) => this.up(e));
-    el.addEventListener('pointercancel', (e) => this.up(e));
+    el.addEventListener('pointercancel', (e) => this.drop(e));
     app.renderer.on('resize', () => this.resetCamera());
   }
 
@@ -89,9 +95,8 @@ export class TableView {
     this.round = round;
     this.picture = picture;
     const { rows, cols, seed } = round.board;
-    this.side = sideOf(cols);
+    if (round.tall !== this.tall) round.arrange(this.tall);
     this.cut = makeCut(rows, cols, seed, round.layout);
-    this.top = Math.max(0.75, (Math.ceil(round.mods.capacity / 2) * 1.2 + 0.6 - rows) / 2);
     this.atlas = buildAtlas(this.cut, picture.canvas);
     this.drawBoard(sketch);
     this.preview = sketch > 0; // The Fog hides it
@@ -114,11 +119,27 @@ export class TableView {
 
   resetCamera(): void {
     if (!this.cut) return;
-    const { width, height } = this.app.screen, i = this.insets, aw = width - i.left - i.right, ah = height - i.top - i.bottom;
-    const s = Math.min(aw / ((this.cut.cols + this.side * 2) * CELL), ah / ((this.cut.rows + this.top * 2) * CELL));
+    const { width, height } = this.app.screen, { rows, cols } = this.cut, i = this.insets, aw = width - i.left - i.right, ah = height - i.top - i.bottom;
+    const room = Math.ceil(this.round.mods.capacity / 2) * 1.2 + 0.4; // what a line of slots takes
+    this.side = this.tall ? Math.max(0.35, (room - cols) / 2) : sideOf(cols);
+    this.top = this.tall ? 1.75 : Math.max(this.tight ? 0.4 : 0.75, (room + 0.2 - rows) / 2);
+    const s = Math.min(aw / ((cols + this.side * 2) * CELL), ah / ((rows + this.top * 2) * CELL));
+    if (this.tall) { this.side = (aw / (s * CELL) - cols) / 2; this.top = Math.min(3, (ah / (s * CELL) - rows) / 2); } // what is left over is table too
+    this.drawTrays();
     this.world.scale.set(s);
     this.origin = { x: i.left + (aw - this.cut.cols * CELL * s) / 2, y: i.top + (ah - this.cut.rows * CELL * s) / 2 };
     this.world.position.set(this.origin.x, this.origin.y);
+    for (const c of this.round.loose()) if (c !== this.held?.cluster) this.keepOnTable(c); // the table may have shrunk
+  }
+
+  /** Follows the shape of the screen. Pieces already out are laid out to suit. */
+  shape(tall: boolean, tight: boolean): void {
+    const turned = tall !== this.tall;
+    this.tall = tall;
+    this.tight = tight;
+    if (!this.round || !this.atlas) return;
+    if (turned) { this.release(); this.round.arrange(tall); for (const v of this.pieces) if (v) v.ox = v.oy = v.wait = 0; }
+    this.resetCamera();
   }
 
   /** Runs a rule change, then animates every piece from where it was to where it is now. */
@@ -295,10 +316,8 @@ export class TableView {
   }
 
   private drawBoard(sketch: number): void {
-    const w = this.cut.cols * CELL, h = this.cut.rows * CELL, tall = h + this.top * 2 * CELL - 28;
-    const { look } = this, { cells } = this.round.layout, { cols } = this.cut;
-    const tray = (x: number) => new Graphics().roundRect(x, -this.top * CELL + 14, (this.side - 0.38) * CELL, tall, 26).fill({ color: look.tray, alpha: look.trayAlpha }).stroke({ width: 2, color: look.trayLine, alpha: 0.25 });
-    this.boardLayer.addChild(tray(-this.side * CELL + 6), tray(w + 0.38 * CELL - 6));
+    const w = this.cut.cols * CELL, h = this.cut.rows * CELL, { look } = this, { cells } = this.round.layout, { cols } = this.cut;
+    this.boardLayer.addChild((this.trays = new Graphics()));
     // The frame is a stack of outlines around all cells, so it follows any shape.
     const g = new Graphics(), ring = (grow: number, color: number, alpha = 1, dy = 0) => {
       for (const p of cells) g.rect((p % cols) * CELL - grow, Math.floor(p / cols) * CELL - grow + dy, CELL + grow * 2, CELL + grow * 2);
@@ -331,6 +350,14 @@ export class TableView {
     this.world.addChild(this.ghost);
     this.world.addChildAt((this.patches = new Graphics()), this.world.getChildIndex(this.looseLayer));
     this.world.addChild(this.fx.layer);
+  }
+
+  private drawTrays(): void {
+    const { look, tall } = this, w = this.cut.cols * CELL, h = this.cut.rows * CELL, side = this.side * CELL, top = this.top * CELL, gap = 0.38 * CELL;
+    const [x, y, tw, th] = tall ? [14 - side, 6 - top, w + side * 2 - 28, top - gap] : [6 - side, 14 - top, side - gap, h + top * 2 - 28];
+    this.trays.clear();
+    for (const [a, b] of tall ? [[x, y], [x, h + gap - 6]] : [[x, y], [w + gap - 6, y]])
+      this.trays.roundRect(a!, b!, tw, th, 26).fill({ color: look.tray, alpha: look.trayAlpha }).stroke({ width: 2, color: look.trayLine, alpha: 0.25 });
   }
 
   private drawGhost(): void {
@@ -457,9 +484,9 @@ export class TableView {
     return { x: (e.clientX - b.left - this.origin.x) / s, y: (e.clientY - b.top - this.origin.y) / s };
   }
 
-  private hit(x: number, y: number): Cluster | null {
+  private hit(x: number, y: number, reach = 0.62): Cluster | null {
     const order = this.looseLayer.children, cols = this.cut.cols;
-    let best: Cluster | null = null, bestIndex = -1, near: Cluster | null = null, nearD = 0.62;
+    let best: Cluster | null = null, bestIndex = -1, near: Cluster | null = null, nearD = reach;
     for (const c of this.round.loose()) {
       const index = order.indexOf(this.views.get(c.id)!.root), px = x / CELL - c.x, py = y / CELL - c.y;
       for (const p of c.members) {
@@ -474,12 +501,12 @@ export class TableView {
   private down(e: PointerEvent): void {
     unlockAudio();
     if (!this.round || this.pointerId !== null || e.button !== 0 || this.blocked || this.round.over) return;
-    const w = this.toWorld(e), cluster = this.hit(w.x, w.y);
+    const w = this.toWorld(e), cluster = this.hit(w.x, w.y, e.pointerType === 'touch' ? 0.8 : undefined);
     if (!cluster) return;
     this.pointerId = e.pointerId;
     this.app.canvas.setPointerCapture(e.pointerId);
     for (const p of cluster.members) { const v = this.pieces[p]!; v.ox = v.oy = v.wait = 0; }
-    this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, lastX: cluster.x * CELL, fromX: cluster.x, fromY: cluster.y };
+    this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, lastX: cluster.x * CELL, fromX: cluster.x, fromY: cluster.y, rise: e.pointerType === 'touch' ? FINGER / this.cellPx : 0, risen: 0, downX: e.clientX, downY: e.clientY };
     this.looseLayer.addChild(this.views.get(cluster.id)!.root); // bring to front
     this.app.canvas.style.cursor = 'grabbing';
     sounds.pick();
@@ -494,8 +521,10 @@ export class TableView {
       this.app.canvas.style.cursor = !this.blocked && this.hit(w.x, w.y) ? 'grab' : 'default';
       return;
     }
-    const { cluster, dx, dy } = this.held;
-    this.round.table.move(cluster, w.x / CELL - dx, w.y / CELL - dy);
+    const { cluster, dx, dy, rise, downX, downY } = this.held;
+    // A finger hides what it holds, so the piece rises above it over the first stretch of a drag.
+    this.held.risen = Math.max(this.held.risen, Math.min(1, Math.max(0, Math.hypot(e.clientX - downX, e.clientY - downY) - 6) / 34));
+    this.round.table.move(cluster, w.x / CELL - dx, w.y / CELL - dy - rise * this.held.risen);
     this.place(cluster); // position is exact and immediate; only tilt, lift and shadow are sprung
   }
 
@@ -511,6 +540,14 @@ export class TableView {
       if (!events.length || events[0]!.type === 'back') sounds.drop();
       return events;
     });
+  }
+
+  /** The system took the finger away: that was no move, so nothing is judged. */
+  private drop(e: PointerEvent): void {
+    if (e.pointerId !== this.pointerId) return;
+    const held = this.held;
+    this.release();
+    if (held && !this.round.over) this.round.table.move(held.cluster, held.fromX, held.fromY);
   }
 
   /** Joins and drops may reach past the table edge; the whole cluster is brought back in. */

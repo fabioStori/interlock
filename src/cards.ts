@@ -6,6 +6,7 @@ import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
 import type { Round } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Run } from './core/run';
+import { say } from './device';
 import type { Frame } from './store';
 import { LOOK_ORDER, LOOKS, unlocked, type LookId } from './view/looks';
 
@@ -130,7 +131,7 @@ export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId |
 export const tipHtml = (text: string): string => `<p class="callout"><b>Tip:</b> ${text}</p>`;
 /** The one thing that would have helped most. */
 export function adviceFor(r: Round, run: Run): string | null {
-  if (run.boosters.length) return `You still had ${plural(run.boosters.length, 'booster')}. Use them: press <kbd>1</kbd> as soon as a level turns tight.`;
+  if (run.boosters.length) return `You still had ${plural(run.boosters.length, 'booster')}. Use them: ${say('press <kbd>1</kbd>', 'tap one')} as soon as a level turns tight.`;
   if (r.mistakes >= 4) return `${plural(r.mistakes, 'mistake')} cost you time, the pot and the chain. Not sure about a piece? Park it on clear table, which is free.`;
   if (r.slams >= 6 && r.joins * 2 < r.slams) return 'Most of your slams were single pieces. Join two or three beside the canvas first: the pot and the size both raise the score.';
   if (r.bestCombo < 8) return `Your longest chain was ${r.bestCombo}. Each link adds +0.5 to the multiplier, so keep fitting pieces without a pause.`;

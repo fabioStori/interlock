@@ -427,20 +427,43 @@ export class Round {
     while (this.box.length && this.loose().reduce((a, c) => a + c.members.length, 0) < this.mods.capacity) this.dealPiece(this.box.shift()!);
   }
 
-  /** One column of slots on each side of the canvas, with an inner one for when those are covered. */
+  /** Loose pieces lie above and below the canvas instead of beside it. Only where they lie changes, never which come or when. */
+  tall = false;
+  /** For a screen turned round: lays the loose pieces out again. Joined ones stay together. */
+  arrange(tall: boolean): void {
+    this.tall = tall;
+    const { rows, cols } = this.board, loose = this.loose(), single = loose.filter((c) => c.members.length === 1);
+    for (const c of single) this.table.move(c, 1000, 1000);
+    for (const c of loose) {
+      if (c.members.length === 1) continue;
+      const xs = c.members.map((p) => p % cols), ys = c.members.map((p) => Math.floor(p / cols)), [left, right, high, low] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const before = tall ? c.x + (left + right) / 2 < (cols - 1) / 2 : c.y + (high + low) / 2 < (rows - 1) / 2; // left goes up, right goes down, and back
+      const mid = tall ? (cols - left - right - 1) / 2 : (rows - high - low - 1) / 2;
+      if (tall) this.table.move(c, mid, before ? -1.3 - low : rows + 0.3 - high);
+      else this.table.move(c, before ? -1.3 - right : cols + 0.3 - left, mid);
+    }
+    for (const c of single) { const [x, y] = this.slot(c.members[0]!); this.table.move(c, x, y); }
+  }
+
   private dealPiece(p: number): void {
+    const [x, y] = this.slot(p), j = () => (this.rng() - 0.5) * 0.1;
+    this.table.move(this.table.clusterOf(p), x + j(), y + j());
+  }
+
+  /** One column of slots on each side of the canvas (or a row above and below), with inner ones for when those are covered. */
+  private slot(p: number): [number, number] {
     const { rows, cols } = this.board, side = sideOf(cols), taken: [number, number][] = [];
     for (const c of this.loose()) for (const q of c.members) if (q !== p) taken.push([c.x + (q % cols), c.y + Math.floor(q / cols)]);
-    const down = Math.ceil(this.mods.capacity / 2), span = Math.max(1.2 * (down - 1), rows - 1);
+    const n = Math.ceil(this.mods.capacity / 2), along = (this.tall ? cols : rows) - 1, span = Math.max(1.2 * (n - 1), along);
+    const lanes = this.tall ? [[-1.35, 0], [rows + 0.35, 0], [-2.4, 0.7], [rows + 1.4, 0.7]] as const : [[0.3 - side, 0], [cols + side - 1.3, 0], [-1.15, 0.7], [cols + 0.15, 0.7]] as const;
     let best: [number, number] = [0, 0], bestD = -9;
-    for (const [x, cost] of [[0.3 - side, 0], [cols + side - 1.3, 0], [-1.15, 0.7], [cols + 0.15, 0.7]] as const)
-      for (let j = 0; j < down; j++) {
-        const y = (rows - 1) / 2 - span / 2 + (span * j) / (down - 1);
+    for (const [lane, cost] of lanes)
+      for (let j = 0; j < n; j++) {
+        const at = along / 2 - span / 2 + (span * j) / (n - 1), [x, y] = this.tall ? [at, lane] : [lane, at];
         const d = Math.min(1.3, ...taken.map(([a, b]) => Math.hypot(a - x, b - y))) - cost;
         if (d > bestD + 0.01) { bestD = d; best = [x, y]; }
       }
-    const c = this.table.clusterOf(p), j = () => (this.rng() - 0.5) * 0.1;
-    this.table.move(c, best[0] + j() - (p % cols), best[1] + j() - Math.floor(p / cols));
+    return [best[0] - (p % cols), best[1] - Math.floor(p / cols)];
   }
 
   private shuffle<T>(a: T[]): void {

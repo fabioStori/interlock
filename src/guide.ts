@@ -5,6 +5,7 @@ import { PACE, SPARES, STANDARD, type Art } from './core/campaign';
 import { ALL_BOSSES, BOARDS } from './core/custom';
 import { BOOSTERS, booster, BOSSES, curio, SHELVES, VILLAINS, type ShelfId } from './core/items';
 import { ROUNDS } from './core/run';
+import { say } from './device';
 import { LOOK_ORDER } from './view/looks';
 
 const SNAPSHOT = '3 December 2026';
@@ -20,8 +21,8 @@ export const readyHtml = (go: string, withTitle: boolean): string => `<h2>The ru
   <ul><li><b>Reach the goal</b> before the clock runs out. The clock starts with your first piece.</li>
   <li><b>Be quick.</b> Every fit adds to the chain, which raises your multiplier. Stop, and it cools.</li>
   <li><b>Be right.</b> A wrong drop costs the pot, half the chain and 3 seconds. Parking a piece on clear table is free.</li>
-  <li><b>Use your boosters.</b> Each works once: click it, or press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>.</li>
-  <li><b>Forgot a rule?</b> Press <kbd>G</kbd> for the guide. It stops the clock.</li></ul>
+  <li><b>Use your boosters.</b> Each works once: ${say('click it, or press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>', 'tap it. Hold it to read what it does')}.</li>
+  <li><b>Forgot a rule?</b> ${say('Press <kbd>G</kbd> for the guide', 'Tap <b>Pause</b>, then <b>Guide</b>')}. It stops the clock.</li></ul>
   <div class="row">${withTitle ? '<button class="quiet" id="home">Title</button>' : ''}<button class="big-btn" id="go">${go}</button></div>`;
 
 const svg = (body: string) => `<svg viewBox="-50 -50 100 100" aria-hidden="true">${body}</svg>`;
