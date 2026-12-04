@@ -160,7 +160,7 @@ export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string): 
 
 /** The pause card's account of where things stand. */
 export function standingHtml(c: Campaign, r: Round): string {
-  return `<p><b>Painting ${c.index + 1} of ${STANDARD.length}, level ${r.level + 1} of ${r.spec.levels!.length}.</b> ${r.targetHit ? 'The goal is reached: finish the painting for a gold frame.' : `${num(r.score)} of ${num(r.spec.target)} points so far.`}</p>
+  return `<p><b>Painting ${c.index + 1} of ${STANDARD.length}, level ${r.level + 1} of ${r.spec.levels!.length}.</b> ${r.targetHit ? 'The goal is reached.' : `${num(r.score)} of ${num(r.spec.target)} points so far.`}</p>
     ${routeHtml(c)}${studiesHtml(c)}<p>${r.targetHit ? '' : missText(c)}</p><p>${sparesLine(c)}</p><p>Quitting saves the campaign. A level you leave starts again from its beginning.</p>`;
 }
 
@@ -173,7 +173,7 @@ export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: s
   const spare = !o.spare ? '' : `<p class="callout"><b>A spare canvas covers this one.</b> ${o.again ? 'You get another go at the last painting' : `You go on to painting ${c.nextIndex + 1}, without the reward`}. ${c.studyOffer.length ? '<b>Choose a study in the shop: it helps until you reach a goal.</b> ' : ''}${c.spares ? `Left: ${sparesHtml(c)}` : 'That was the last one: the next missed goal ends the campaign.'}</p>`;
   return `<h2>${head}</h2>${routeHtml(c)}<figure class="hung ${o.gold ? 'gold' : 'patched'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>${wall}
     <p><b>${num(o.score)}</b> of ${num(goal)}${o.gold ? '' : '. Missed pieces stay grey'}</p>${spare}${advice ? tipHtml(advice) : ''}
-    ${payRows([[boss ? 'Boss' : 'Painting', p.base], ['On pace', p.pace], ['Time left', p.time], ['Every piece placed', p.whole], ['No mistakes', p.clean]])}
+    ${payRows([[boss ? 'Boss' : 'Painting', p.base], ['On pace', p.pace], ['Time left', p.time], ['Nothing left grey', p.whole], ['No mistakes', p.clean]])}
     ${o.reward ? `<p>Reward: <b>${rewardText(o.reward)}</b>${o.reward.kind === 'curios' ? ', waiting in the shop' : ''}</p>` : ''}
     ${unlock ? unlockHtml(unlock) : ''}
     <div class="row"><button class="big-btn" id="go">To the shop</button></div>`;
@@ -338,7 +338,7 @@ export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, ba
   const told = COLLECTIONS.filter((c) => c.notes && notesOf(c)), all = COLLECTIONS.filter((c) => c.notes).length;
   const notes = `<h3>Notes <small>beat bosses in themed campaigns to read more</small></h3>${told.length ? told.map((c) => `<details class="label note"><summary><b>${esc(c.name)}</b> ${notesOf(c)} of ${c.notes!.length}</summary>${c.notes!.slice(0, notesOf(c)).map((x) => `<p>${esc(x)}</p>`).join('')}</details>`).join('') : `<p>${all} themed campaigns have three notes each to find.</p>`}`;
   const n = art.filter((a) => hung[a.id]).length, gold = art.filter((a) => hung[a.id] === 'gold').length;
-  return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames. Reach a goal in the campaign to hang a painting; place every piece in time for gold. Open a hung painting to read its label.</p>
+  return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Open a hung painting to read its label.</p>
     <div class="wall">${art.map((a) => (hung[a.id] ? `<button class="plainbtn" data-label="${a.id}"><figure class="hung ${hung[a.id]}"><img src="${base}${a.file}" alt="" loading="lazy"><figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>` : '<figure class="hung empty"><span>?</span></figure>')).join('')}</div>
     ${notes}<div class="row"><button class="big-btn" id="home">Back</button></div>`;
 }

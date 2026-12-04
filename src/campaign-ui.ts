@@ -180,7 +180,7 @@ export class CampaignUi {
     const round = new Round({
       board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks: c.marks(x), ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike,
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, studies: c.studies, boss: boss?.id ?? null, memo: c.run.memo,
-      levels, ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
+      levels, settle: true, ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
     this.round = round;
     this.picture = picture;
@@ -191,15 +191,18 @@ export class CampaignUi {
       note: () => [`Level ${round.level + 1} of ${levels.length} · ${sparesText(c.spares)}`, boss?.text].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
     });
-    this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : `Reach ${num(round.spec.target)} over ${levels.length} levels\nThe clock starts with your first piece`, 2.6, true);
+    if (round.targetHit) { // it was left while it completed itself
+      this.host.view.blocked = true;
+      this.host.view.after(0.6, () => this.host.view.apply(() => round.settleUp()));
+    } else this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : `Reach ${num(round.spec.target)} over ${levels.length} levels\nThe clock starts with your first piece`, 2.6, true);
   }
 
   /** How the goal stands as a level begins. */
   private opening = (): string => {
     const r = this.round!, goal = r.spec.target, pace = r.spec.levels![r.level]!.pace;
     return [
-      r.targetHit ? 'Goal reached. Finish it for gold' : `${num(goal - r.score)} to go`,
-      ...(!r.targetHit && pace && r.score < pace ? [`${num(pace)} by the end of this level pays $1`] : []),
+      `${num(goal - r.score)} to go`,
+      ...(pace && r.score < pace ? [`${num(pace)} by the end of this level pays $1`] : []),
       ...(r.lastLevel && r.spec.chainCap !== undefined ? ['The flow stops at ×3'] : []),
     ].join('\n');
   };
@@ -216,19 +219,20 @@ export class CampaignUi {
   }
 
   onEnd(): void {
-    const { view } = this.host, r = this.round!, c = this.c!;
+    const { view } = this.host, r = this.round!, c = this.c!, painted = c.art[c.canvas!.art]!;
     this.host.stop();
-    paintingOver(view, r, () => {
-      const boss = c.boss(), painted = c.art[c.canvas!.art]!, goal = r.spec.target, o = c.finish(r);
+    if (r.settled) { c.resume = r.resumePoint(); this.save(); } // the win is kept, whatever happens meanwhile
+    paintingOver(this.host, r, painted, () => {
+      if (this.round !== r) return;
+      const boss = c.boss(), goal = r.spec.target, o = c.finish(r);
       const unlock = o.met && boss ? bossDown() : null;
       if (o.met) hang(painted.id, o.gold ? 'gold' : 'patched');
       const theme = collection(c.collection), note = o.met && boss ? earnNote(theme) : null;
       const told = (o.met ? wallLabel(painted, o.gold) : '') + (note ? noteHtml(theme, notesOf(theme), note) : '');
       this.save();
       logPainting({ painting: c.index + 1, id: painted.id, boss: boss?.id ?? null, canvas: c.canvas?.shape, split: c.canvas?.split, goal, score: r.score, met: o.met, spares: c.spares, gold: o.gold, patched: r.patched.length, mistakes: r.mistakes, joins: r.joins, slams: r.slams, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...c.run.curios], boosters: [...c.run.boosters] });
-      if (o.met) { sounds.target(); view.reveal(); }
       const advice = o.met ? null : adviceFor(r, c.run);
-      view.after(o.met ? 1.9 : 0.3, () => this.result(o, painted, goal, unlock, o.met && boss ? boss.name : null, advice, told));
+      view.after(0.3, () => this.result(o, painted, goal, unlock, o.met && boss ? boss.name : null, advice, told));
     });
   }
 

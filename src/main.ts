@@ -7,6 +7,7 @@ import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, payRows, plural
 import { Coach } from './coach';
 import { CustomUi } from './custom-ui';
 import { fromQuery } from './core/custom';
+import { settling } from './levels';
 import { sortable } from './drag';
 import { phone, say, short, touch, watch } from './device';
 import { pips, tile } from './icons';
@@ -184,11 +185,12 @@ async function main(): Promise<void> {
         if (!e.forgiven) { replay($('flash'), 'on'); tip('mistake', 'A wrong place costs the palette, half the flow and time. <b>Not sure? Drop it on clear table</b>, which is free.'); }
       } else if (e.type === 'special') tip('special', 'A <b>bonus piece</b>! Place the piece with the mark to set it off.');
       else if (e.type === 'target') {
-        if (mode !== 'arcade' && closing) continue; // told with the level
+        if (mode !== 'arcade' && closing) continue; // told with the level, or as it completes itself
         sounds.target();
-        if (mode === 'arcade') { $('cash').hidden = false; banner('Goal reached!', 'Keep going for coins, or sign it', 1.4, true); } else banner('Goal reached!', 'Finish the painting for gold', 1.4, true);
+        if (mode === 'arcade') { $('cash').hidden = false; banner('Goal reached!', 'Keep going for coins, or sign it', 1.4, true); } else banner('Goal reached!', 'Keep going for a better score', 1.4, true);
       }
       else if (e.type === 'painting') finishPainting(e);
+      else if (e.type === 'settled') settling(host, e);
       else if (e.type === 'level') (mode === 'custom' ? own : camp).onLevel(e);
       else if (e.type === 'end') { if (mode === 'custom') own.onEnd(); else if (mode === 'campaign') camp.onEnd(); else endRound(e.won); }
     }
@@ -307,7 +309,7 @@ async function main(): Promise<void> {
     const n = round?.spec.levels?.length ?? 0;
     $('levels').hidden = n < 2;
     $('round-note').textContent = noteOf();
-    $('levels').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < round!.level ? 'past' : i === round!.level ? 'now' : ''}"></i>`).join('');
+    $('levels').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${round!.settled || i < round!.level ? 'past' : i === round!.level ? 'now' : ''}"></i>`).join('');
     $('levels').title = n ? `Level ${round!.level + 1} of ${n}` : '';
     for (const u of document.querySelectorAll('#plaque u')) u.remove();
     for (const l of round?.spec.levels ?? []) if (l.pace) $('progress').insertAdjacentHTML('afterend', `<u style="left:${Math.min(100, (l.pace / round!.spec.target) * 100)}%"></u>`);
@@ -364,6 +366,7 @@ async function main(): Promise<void> {
   let held = false, holdTimer = 0, wasBig = false;
   $('reference').onclick = () => { if (!wasBig && phone()) $('reference').classList.add('big'); };
   addEventListener('pointerdown', (e) => {
+    view.hurry();
     clearTimeout(holdTimer);
     held = false;
     for (const c of document.querySelectorAll('.chip.peek')) c.classList.remove('peek');
@@ -651,6 +654,7 @@ async function main(): Promise<void> {
     if (e.repeat || ((e.target as HTMLElement).closest?.('input, select') && e.key !== 'Escape')) return;
     if (e.key === 'g' || e.key === 'G') { if (guide.open) guide.close(); else openGuide(); return; }
     if (guide.open) return; // Escape closes it by itself
+    view.hurry();
     if (e.key === 'Escape' || e.key === 'p') { if (paused) resume(); else pause(); }
     else if (e.key >= '1' && e.key <= '9') useBooster(+e.key - 1);
     else if (e.key === 'e' || e.key === 'E') flipEyes(ownedEyes());

@@ -89,6 +89,7 @@ export class CustomUi {
     const round = new Round({
       board: { rows, cols, seed, looks: picture.looks, layout, marks: marksOn(art, layout), cut: c.cut },
       time: 0, target: c.goal || Infinity, curios: run.curios, alike: c.alike, boss: boss?.id ?? null, memo: run.memo, levels,
+      settle: !this.day, // a daily challenge goes on, for a better score
     });
     Object.assign(this, { round, picture, art });
     host.show(run, 'custom');
@@ -106,11 +107,11 @@ export class CustomUi {
   onEnd(): void {
     const { host } = this, r = this.round!, { day } = this;
     host.stop();
-    paintingOver(host.view, r, () => {
+    paintingOver(host, r, this.art!, () => {
+      if (this.round !== r) return;
       const met = Number.isFinite(r.spec.target) ? r.targetHit : !r.patched.length;
-      if (met) { sounds.target(); host.view.reveal(); }
       const best = day ? this.logged(day, r.score, met) : false;
-      host.view.after(met ? 1.9 : 0.3, () => {
+      host.view.after(0.3, () => {
         if (day) return this.dailyOver(day, met, best);
         host.card(customResultHtml(r, this.art!, snapshot(this.picture!, r), met));
         $('home').onclick = () => host.title();

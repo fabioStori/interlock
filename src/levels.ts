@@ -1,7 +1,8 @@
 // What happens around the levels of a painting, the same in the campaign and in custom games.
 import { sounds } from './audio/sounds';
 import { num } from './cards';
-import type { LevelEnd, Round } from './core/round';
+import type { Art } from './core/campaign';
+import type { LevelEnd, Round, Settled } from './core/round';
 import type { Picture } from './view/picture';
 import type { TableView } from './view/table';
 
@@ -38,10 +39,22 @@ export function levelOver({ view, banner, drawLevels }: Stage, r: Round, e: Leve
   view.after(3, () => { if (same() && !r.between) r.running = true; });
 }
 
-/** The painting is over: the holes are patched, then the result may be told. */
-export function paintingOver(view: TableView, r: Round, then: () => void): void {
-  view.after(1, () => view.apply(() => r.patch()));
-  view.after(1.7, then);
+/** The painting is over: the holes are patched, a painting that is won is varnished, then the result may be told. */
+export function paintingOver({ view, banner }: Stage, r: Round, art: Art, then: () => void): void {
+  view.after(r.settled ? view.gliding : 1, () => {
+    view.apply(() => r.patch());
+    const met = Number.isFinite(r.spec.target) ? r.targetHit : !r.patched.length;
+    if (!met) { view.after(0.7, then); return; }
+    const varnish = () => { banner(art.title, `${art.artist}, ${art.date}`, 3, true); view.unveil(() => view.after(0.5, then)); };
+    if (r.settled) varnish(); else view.after(0.6, varnish);
+  });
+}
+
+/** The goal is reached: what is left places itself. */
+export function settling({ banner, drawLevels }: Stage, e: Settled): void {
+  drawLevels();
+  sounds.target();
+  banner('Goal reached!', [...(e.bonus ? [`Level +${num(e.bonus)}`] : []), ...(e.paid && e.seconds > 1 ? [`${e.seconds} seconds left +${num(e.paid)}`] : [])].join('\n'), 2, true);
 }
 
 /** The painting as it was left, grey patches and all. */

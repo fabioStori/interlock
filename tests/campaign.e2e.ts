@@ -92,7 +92,7 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
 });
 
 test('save and quit comes back at the start of the level', async ({ page }) => {
-  const errors = await open(page, '?seed=5&target=3000');
+  const errors = await open(page, '?seed=5&target=90000');
   await page.click('#campaign');
   await page.click('#go');
   await page.click('[data-door="1"]');
@@ -113,6 +113,7 @@ test('save and quit comes back at the start of the level', async ({ page }) => {
   expect([s.level, s.score, s.running]).toEqual([1, at, false]);
   await page.waitForTimeout(800);
   await shot(page, 'c4-continued');
+  await page.evaluate(() => { (window as any).__game.round.spec.target = 1; });
   await painting(page);
   await page.click('#go');
   await page.waitForSelector('[data-shelf]');
@@ -123,6 +124,45 @@ test('save and quit comes back at the start of the level', async ({ page }) => {
   await page.click('#campaign');
   expect(await page.locator('#card h2').textContent()).toContain('Shop');
   expect(await page.locator('[data-buy]').allTextContents()).toEqual(shelf); // the open shelf stays open
+  expect(errors).toEqual([]);
+});
+
+test('past the goal the painting completes itself, and a win is kept when it is left meanwhile', async ({ page }) => {
+  const errors = await open(page, '?seed=5&target=90000');
+  await page.click('#campaign');
+  await page.click('#go');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await level(page);
+  await page.waitForFunction(() => (window as any).__game.round.level === 1);
+  await started(page);
+  await page.evaluate(() => { const r = (window as any).__game.round; r.spec.target = r.score + 1; });
+  const win = async () => { await slam(page); const at = await page.evaluate(() => { const { round: r, view: v } = (window as any).__game; return { settled: r.settled, loose: r.loose().length, gliding: v.gliding }; }); expect(at).toMatchObject({ settled: true, loose: 0 }); expect(at.gliding).toBeGreaterThan(1); };
+  await win();
+  expect(await page.locator('#banner').textContent()).toContain('Goal reached!');
+  expect(await page.locator('#levels .past').count()).toBe(3);
+  await page.waitForTimeout(1200);
+  await shot(page, 'c4b-gliding');
+  const score = (await state(page)).score, save = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!));
+  expect(save.resume.score).toBe(score);
+  await page.waitForFunction(() => (window as any).__game.view.varnish);
+  await page.waitForTimeout(1500);
+  await shot(page, 'c4c-varnish');
+  // Left before the result: the goal comes from the address here, so it is lowered to what was reached.
+  await page.goto('/?seed=5&target=3000');
+  await page.waitForFunction(() => '__game' in window);
+  await page.click('#campaign');
+  await page.waitForFunction(() => (window as any).__game.round?.settled);
+  await page.waitForTimeout(1000);
+  await page.mouse.click(640, 400); // makes it quicker
+  await page.waitForSelector('#card h2 ~ .row #go', { state: 'visible', timeout: 4000 });
+  expect((await state(page)).score).toBe(score);
+  expect(await page.locator('#card h2').textContent()).toBe('Painting finished!');
+  expect(await page.locator('.hung.gold').count()).toBe(1);
+  await page.waitForTimeout(600);
+  await shot(page, 'c4d-result');
+  await page.click('#go');
+  await page.waitForSelector('[data-shelf]');
   expect(errors).toEqual([]);
 });
 

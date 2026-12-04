@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Application, Container, Graphics, RendererType, Sprite, Text, Texture } from 'pixi.js';
 import { insidePolygon, makeCut, type Cut } from '../core/cut';
 import type { Cluster } from '../core/clusters';
 import { curio, valueOf, type Eye } from '../core/items';
@@ -8,6 +8,7 @@ import { sounds, unlockAudio } from '../audio/sounds';
 import { buildAtlas, PAD, type Atlas } from './atlas';
 import type { Fx } from './fx';
 import type { Picture } from './picture';
+import { Varnish } from './varnish';
 
 const CELL = 100; // world units per cell
 const FINGER = 46; // how far above a finger a held piece floats, in px
@@ -15,13 +16,18 @@ const FINGER = 46; // how far above a finger a held piece floats, in px
 export const EYE_COLORS: Record<Eye, number> = { face: 0xff2f86, tree: 0x2fd45b, edge: 0xffc21f, colour: 0xa56bff };
 /** How far marks and effects fade while a piece is held. */
 const DIM = 0.16;
+/** How high a piece is lifted as it glides. */
+const GLIDE_LIFT = 0.07;
 const RAINBOW = [0xff5a4f, 0xffd23f, 0x2fc878, 0x3f8cff, 0x9a63ff];
 
 interface PieceView {
   sprite: Sprite; shadow: Sprite; flash: Sprite; mark: Graphics | null; rim: Container | null; tag: Container | null;
   /** Visual lag behind the true position; decays to 0 once `wait` runs out. */
   ox: number; oy: number; wait: number; glow: number;
+  /** On its own way home, once the painting completes itself. */
+  glide: Glide | null;
 }
+interface Glide { x: number; y: number; bend: number; t: number; seconds: number; fades: boolean; landed: () => void }
 interface ClusterView { root: Container; shadows: Container; pieces: Container; lift: number; tilt: number }
 interface Held { cluster: Cluster; dx: number; dy: number; lastX: number; fromX: number; fromY: number; /** How far above the finger it may rise, in cells, and where the finger came down. */ rise: number; risen: number; downX: number; downY: number }
 
@@ -67,6 +73,16 @@ export class TableView {
   private revealing = false;
   /** The finished painting lies on the canvas until the first move. */
   private preview = false;
+  /** Seconds until the last gliding piece is home. */
+  gliding = 0;
+  /** Where the varnish starts, in cells. */
+  private heart: [number, number] | null = null;
+  private varnish: Varnish | null = null;
+  private unveiled: (() => void) | null = null;
+  /** The painting is completing itself; a tap makes it quicker. */
+  private ending = false;
+  private endingFor = 0;
+  private hurried = false;
   onPreviewEnd: () => void = () => {};
   /** Pieces the tutorial makes glow. */
   hint: number[] = [];
@@ -114,7 +130,7 @@ export class TableView {
       shadow.alpha = 0.5;
       flash.blendMode = 'add';
       flash.visible = false;
-      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, ox: 0, oy: 0, wait: 0, glow: 0 };
+      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, ox: 0, oy: 0, wait: 0, glow: 0, glide: null };
       this.attach(round.table.clusterOf(p), p);
     }
     this.resetCamera();
@@ -162,13 +178,14 @@ export class TableView {
     for (const c of this.round.loose()) if (c !== this.held?.cluster) this.keepOnTable(c);
     const h = this.held?.cluster;
     if (h && (h.locked || !this.round.table.clusters.has(h.id) || this.round.hidden(h.members[0]!))) this.release();
-    const { rows, cols } = this.round.board, fresh: number[] = [];
+    const { rows, cols } = this.round.board, fresh: number[] = [], boxed: boolean[] = [];
     this.pieces.forEach((v, p) => {
       const c = this.round.table.clusterOf(p), b = before[p]!;
       if (b.id !== c.id) this.attach(c, p);
       if (this.round.hidden(p)) { v.ox = v.oy = 0; return; }
       if (b.boxed && !c.locked) { v.ox = v.oy = 0; fresh.push(p); return; }
       // A piece blasted straight from the box flies up from below the canvas.
+      if (this.round.settled) boxed[p] = b.boxed;
       const sx = b.boxed ? (cols / 2 - 0.5 - (p % cols)) * CELL : b.x, sy = b.boxed ? (rows + 2 - Math.floor(p / cols)) * CELL : b.y;
       v.ox = this.fx.reduced ? 0 : sx - c.x * CELL;
       v.oy = this.fx.reduced ? 0 : sy - c.y * CELL;
@@ -184,6 +201,7 @@ export class TableView {
     this.syncLevel();
     this.syncEyes();
     this.show(events);
+    for (const e of events) if (e.type === 'settled') this.glideHome(e.pieces, e.from, boxed);
     this.onEvents(events);
     return events;
   }
@@ -203,6 +221,66 @@ export class TableView {
     for (const g of [this.places, this.numbers, this.guesses]) if (g) g.visible = false;
     if (this.patches) this.world.addChild(this.patches, this.fx.layer); // the holes stay grey
     this.fx.confetti(0, 0, this.cut.cols * CELL, this.cut.rows * CELL, this.picture.colors);
+  }
+
+  /** Varnish spreads over the painting, its paint stirs once, and then it is done. */
+  unveil(then: () => void): void {
+    const { cols, rows } = this.cut;
+    this.ending = true;
+    for (const g of [this.places, this.numbers, this.guesses]) if (g) g.visible = false;
+    sounds.varnish();
+    this.unveiled = then;
+    if (this.fx.reduced || this.app.renderer.type !== RendererType.WEBGL || !this.finished) {
+      this.revealing = true;
+      if (this.patches) this.world.addChild(this.patches, this.fx.layer);
+      this.after(1, () => this.rest());
+      return;
+    }
+    const [x, y] = this.heart ?? [cols / 2, rows / 2], v = (this.varnish = new Varnish(this.finished.texture, cols, rows, CELL, x, y));
+    const m = this.canvasMask(1, 1);
+    if (m) { v.mesh.addChild(m); v.mesh.mask = m; }
+    this.world.addChild(v.mesh);
+    if (this.patches) this.world.addChild(this.patches); // the holes stay grey
+    this.world.addChild(this.fx.layer);
+  }
+  private rest(): void {
+    const then = this.unveiled;
+    this.unveiled = null;
+    if (this.finished) { this.revealing = true; this.finished.alpha = 1; }
+    this.ending = false;
+    this.varnish?.mesh.destroy({ children: true });
+    this.varnish = null;
+    then?.();
+  }
+  /** Makes a painting that completes itself hurry up. */
+  hurry(): void { if (this.ending && this.endingFor > 0.8) this.hurried = true; }
+
+  /** Every piece that is left rises and glides home, the nearest to the last one placed first. */
+  private glideHome(list: number[], from: number, boxed: boolean[]): void {
+    const { cols, rows } = this.cut;
+    this.ending = true;
+    const [hx, hy] = (this.heart = from >= 0 ? [(from % cols) + 0.5, Math.floor(from / cols) + 0.5] : [cols / 2, rows / 2]);
+    this.gliding = 0.7;
+    if (this.fx.reduced) { for (const p of list) this.pieces[p]!.glow = 0.4; return; }
+    const at = (p: number) => Math.hypot((p % cols) + 0.5 - hx, Math.floor(p / cols) + 0.5 - hy);
+    const order = [...list].sort((a, b) => at(a) - at(b) || a - b), gap = Math.min(0.09, 1.7 / Math.max(1, order.length));
+    order.forEach((p, i) => {
+      const v = this.pieces[p]!, c = Math.floor(p / cols), r = p % cols;
+      let x = v.ox, y = v.oy;
+      if (boxed[p]) {
+        // Out of the box they rise from the trays, on the side they are closest to.
+        if (this.tall) { x = (Math.random() - 0.5) * CELL * 1.5; y = (c < rows / 2 ? -1.3 - c : rows + 0.3 - c) * CELL; } else { x = (r < cols / 2 ? -1.6 - r : cols + 0.6 - r) * CELL; y = (Math.random() - 0.5) * CELL * 1.5; }
+      }
+      v.ox = x;
+      v.oy = y;
+      v.wait = 0.35 + i * gap;
+      const reach = Math.hypot(x, y), seconds = 0.62 + Math.min(0.38, (reach / CELL) * 0.045), bend = (i % 2 ? 1 : -1) * Math.min(0.16, 30 / Math.max(60, reach));
+      v.glide = { x, y, bend, t: 0, seconds, fades: boxed[p]!, landed: () => { v.glow = 0.28; if (i % Math.ceil(order.length / 18) === 0) sounds.settle((i / order.length) * 14); } };
+      this.gliding = Math.max(this.gliding, v.wait + seconds + 0.25);
+      // The later a piece lands, the higher it flies.
+      const to = v.sprite.parent!;
+      to.addChild(v.sprite, v.flash);
+    });
   }
 
   private endPreview(): void {
@@ -377,14 +455,8 @@ export class TableView {
       s.height = h;
       s.alpha = alpha;
       to.addChild(s);
-      // Nothing is painted where there are no cells.
-      if (cells.length < this.cut.rows * cols) {
-        const m = new Graphics();
-        for (const p of cells) m.rect((p % cols) * CELL, Math.floor(p / cols) * CELL, CELL, CELL);
-        s.addChild(m.fill(0xffffff));
-        m.scale.set(1 / s.scale.x, 1 / s.scale.y);
-        s.mask = m;
-      }
+      const m = this.canvasMask(1 / s.scale.x, 1 / s.scale.y);
+      if (m) { s.addChild(m); s.mask = m; }
       return s;
     };
     add(this.picture.sketch, sketch, this.boardLayer);
@@ -400,6 +472,16 @@ export class TableView {
     this.world.addChild(this.ghost);
     this.world.addChildAt((this.patches = new Graphics()), this.world.getChildIndex(this.looseLayer));
     this.world.addChild(this.fx.layer);
+  }
+
+  /** Nothing is painted where there are no cells. Full boards need no mask. */
+  private canvasMask(sx: number, sy: number): Graphics | null {
+    const { cells } = this.round.layout, { cols, rows } = this.cut;
+    if (cells.length === rows * cols) return null;
+    const m = new Graphics();
+    for (const p of cells) m.rect((p % cols) * CELL, Math.floor(p / cols) * CELL, CELL, CELL);
+    m.fill(0xffffff).scale.set(sx, sy);
+    return m;
   }
 
   private drawTrays(): void {
@@ -640,6 +722,14 @@ export class TableView {
       const view = this.pieces[p]!, x = (p % this.cut.cols - PAD) * CELL + view.ox, y = (Math.floor(p / this.cut.cols) - PAD) * CELL + view.oy;
       view.sprite.position.set(x, y);
       view.shadow.position.set(x, y);
+      if (view.glide) {
+        const g = view.glide, up = Math.sin(Math.PI * g.t) * GLIDE_LIFT, half = (PAD + 0.5) * CELL * up, seen = g.fades ? Math.min(1, g.t * 5) : 1;
+        view.sprite.scale.set((CELL / this.atlas!.scale) * (1 + up));
+        view.sprite.position.set(x - half, y - half);
+        view.shadow.position.set(x + up * 60, y + up * 160);
+        view.sprite.alpha = seen;
+        view.shadow.alpha = 0.5 * seen;
+      }
       view.flash.position.set(x, y);
       const cx = x + (PAD + 0.5) * CELL, cy = y + (PAD + 0.5) * CELL;
       view.mark?.position.set(cx, cy);
@@ -650,6 +740,7 @@ export class TableView {
   }
 
   update(dt: number): void {
+    if (this.ending) { this.endingFor += dt; if (this.hurried) dt *= 4; }
     this.time += dt;
     const due = this.timers.filter((t) => t.at <= this.time);
     this.timers = this.timers.filter((t) => t.at > this.time);
@@ -675,6 +766,7 @@ export class TableView {
       for (const p of c.members) {
         const piece = this.pieces[p]!;
         if (piece.wait > 0) piece.wait -= dt;
+        else if (piece.glide) this.glideOn(piece, dt);
         else {
           piece.ox = Math.abs(piece.ox) < 0.05 ? 0 : piece.ox * decay;
           piece.oy = Math.abs(piece.oy) < 0.05 ? 0 : piece.oy * decay;
@@ -693,6 +785,9 @@ export class TableView {
     this.drawGhost();
     this.syncGuesses();
     this.clearView(ease);
+    if (this.round.settled && this.cover) this.cover.alpha = this.fx.reduced ? 0 : Math.max(0, this.cover.alpha - dt * 1.6); // the parts still to come open up
+    if (this.round.settled && this.trays) this.trays.alpha = Math.max(0, this.trays.alpha - dt * 0.6);
+    if (this.varnish?.update(dt)) this.rest();
     if (this.finished && this.revealing) this.finished.alpha = Math.min(1, this.finished.alpha + dt * 3);
     else if (this.finished && !this.preview) this.finished.alpha = Math.max(0, this.finished.alpha - dt * 5);
   }
@@ -714,8 +809,27 @@ export class TableView {
     });
   }
 
+  private glideOn(v: PieceView, dt: number): void {
+    const g = v.glide!;
+    g.t = Math.min(1, g.t + dt / g.seconds);
+    const k = g.t < 0.5 ? 4 * g.t ** 3 : 1 - (2 - 2 * g.t) ** 3 / 2, arc = Math.sin(Math.PI * k) * g.bend;
+    v.ox = g.x * (1 - k) - g.y * arc;
+    v.oy = g.y * (1 - k) + g.x * arc;
+    if (g.t < 1) return;
+    v.ox = v.oy = 0;
+    v.glide = null;
+    v.sprite.scale.set(CELL / this.atlas!.scale);
+    v.sprite.alpha = 1;
+    v.shadow.alpha = 0.5;
+    g.landed();
+  }
+
   private clear(): void {
     this.release();
+    this.varnish?.mesh.destroy({ children: true });
+    this.varnish = this.unveiled = this.heart = null;
+    this.ending = this.hurried = false;
+    this.endingFor = this.gliding = 0;
     this.timers = [];
     this.hint = [];
     this.ghost?.destroy();

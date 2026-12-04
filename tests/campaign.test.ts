@@ -133,6 +133,52 @@ describe('levels', () => {
     expect(r.cashIn()).toEqual([]);
   });
 
+  it('completes itself once the goal is reached', () => {
+    const r = make({ target: 1, settle: true }), out = place(r, 0);
+    expect(out.map((e) => e.type).slice(-3)).toEqual(['target', 'settled', 'end']);
+    const e = kind(out, 'settled')!;
+    expect(e).toMatchObject({ from: 0, bonus: 0, seconds: 40, paid: 40 * SECOND_POINTS });
+    expect(e.pieces).toHaveLength(11);
+    expect([r.over, r.targetHit, r.paces, r.secondsLeft, r.patched.length]).toEqual([true, true, 2, 120, 0]);
+    expect(r.layout.cells.every((p) => r.table.clusterOf(p).locked)).toBe(true);
+    expect([r.loose(), r.box, r.waiting.size, r.patch(), r.tick(9)]).toEqual([[], [], 0, [], []]);
+  });
+
+  it('completes itself when the bonus for a level or the seconds left reach the goal', () => {
+    const probe = make(), e = (() => { let out: GameEvent[] = []; for (let i = 0; i < 4; i++) { if (i === 3) probe.score = 0; out = place(probe, [0, 1, 4, 5][i]!); } return kind(out, 'level')!; })(), last = probe.score - e.bonus - e.paid;
+    for (const target of [last + e.bonus, last + e.bonus + e.paid]) {
+      const r = make({ target, settle: true });
+      for (const p of [0, 1, 4]) place(r, p);
+      r.score = 0;
+      r.targetHit = false;
+      expect(r.over).toBe(false);
+      const out = place(r, 5);
+      expect(kind(out, 'level')).toBeUndefined();
+      expect(kind(out, 'settled')).toMatchObject({ bonus: e.bonus, paid: e.paid });
+      expect([r.score, r.over]).toEqual([last + e.bonus + e.paid, true]);
+    }
+  });
+
+  it('keeps the pieces that were left grey when it completes itself', () => {
+    const r = make({ target: 1e6, settle: true });
+    place(r, 0); r.tick(60); r.patch(); r.nextLevel();
+    r.score = 1e6;
+    expect(kind(place(r, 2), 'settled')!.pieces).toHaveLength(7);
+    expect(r.patched).toHaveLength(3);
+  });
+
+  it('completes itself without paying again when it is picked up after the goal', () => {
+    const r = make({ target: 1, settle: true });
+    place(r, 0);
+    const again = make({ target: 1, settle: true, resume: structuredClone(r.resumePoint()) });
+    expect(again.targetHit).toBe(true);
+    const e = kind(again.settleUp(), 'settled')!;
+    expect(e).toMatchObject({ paid: 0, from: -1 });
+    expect([again.over, again.score, again.paces]).toEqual([true, r.score, r.paces]);
+    expect(again.settleUp()).toEqual([]);
+    expect(make({ settle: true }).settleUp()).toEqual([]);
+  });
+
   it('gives the same time to every level from Spare Minute', () => {
     const r = make({ curios: ['clock'] });
     expect(r.clock).toBe(52);

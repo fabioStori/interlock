@@ -28,7 +28,11 @@ export type GameEvent =
   | { type: 'primed'; pieces: number[]; alike: number; chips: number }
   /** Painted in by a supply. */
   | { type: 'gesso'; pieces: number[]; chips: number }
+  /** The goal is reached, so the rest of the painting completes itself. */
+  | Settled
   | { type: 'end'; won: boolean };
+/** `pieces` are the ones that place themselves. `bonus` is for the level, when it was finished whole. */
+export interface Settled { type: 'settled'; pieces: number[]; from: number; bonus: number; seconds: number; paid: number }
 /** A section is finished or out of time. */
 export interface LevelEnd { type: 'level'; index: number; last: boolean; missing: number; bonus: number; flawless: boolean; seconds: number; paid: number; pace: boolean }
 
@@ -46,6 +50,8 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   /** Longest chain that counts on the last level. */
   chainCap?: number;
   resume?: Resume;
+  /** Reaching the goal ends a painting in levels: what is left places itself. */
+  settle?: boolean;
   /** Off: no look-alikes are painted in. */
   alike?: boolean;
 }
@@ -93,6 +99,8 @@ export class Round {
   score = 0; pot = 0; combo = 0; heat = 0; clock: number; frozen = 0;
   sinceFit = 0; slams = 0; joins = 0; mistakes = 0; paintings = 0; mistakesThisPainting = 0; bestSlam = 0; bestCombo = 0;
   running = false; over = false; targetHit = false;
+  /** The painting completed itself. */
+  settled = false;
   private levelMistakes = 0;
   /** Mistakes a supply has made free on this section. */
   private pardons = 0;
@@ -222,7 +230,9 @@ export class Round {
     const missing = [...this.active].filter((p) => !this.table.clusterOf(p).locked).length, done = missing === 0;
     const flawless = this.mistakesThisPainting === 0, bonus = done ? Math.round(this.pieces * 10 * this.mult * (flawless ? 2 : 1)) : 0;
     const seconds = done ? Math.floor(this.clock) : 0, paid = seconds * SECOND_POINTS, mark = this.spec.levels![this.level]!.pace;
-    this.score += bonus + paid;
+    this.score += bonus;
+    if (this.spec.settle && this.score + paid >= this.spec.target) return this.settle(bonus);
+    this.score += paid;
     this.secondsLeft += seconds;
     const pace = mark !== undefined && this.score >= mark, out: GameEvent[] = [];
     if (pace) this.paces++;
@@ -234,6 +244,32 @@ export class Round {
     if (this.lastLevel) out.push(this.finish());
     return out;
   }
+
+  /** A painting whose goal was already reached when it was picked up again completes itself, and pays nothing more. */
+  settleUp(): GameEvent[] { return this.spec.settle && this.spec.levels && this.targetHit && !this.over ? this.settle(0, false) : []; }
+
+  /** Wins the painting here and now. What is still to come counts as finished, and its time as saved. */
+  private settle(bonus = 0, pays = true): GameEvent[] {
+    const levels = this.spec.levels!.slice(this.level), from = this.lastPlaced;
+    const seconds = pays ? Math.floor(this.clock) : 0, paid = seconds * SECOND_POINTS;
+    this.score += paid;
+    if (pays) {
+      this.secondsLeft += levels.slice(1).reduce((a, l) => a + l.time + this.mods.time, seconds);
+      for (const l of levels) { this.wholeDone(); if (l.pace !== undefined) this.paces++; }
+    }
+    const out = this.checkTarget(), pieces = this.layout.cells.filter((p) => !this.table.clusterOf(p).locked);
+    this.box = [];
+    this.waiting = new Set();
+    this.specials.clear();
+    this.numbers.clear();
+    for (const p of pieces) this.lockHome(p);
+    this.active = new Set(this.layout.cells);
+    this.pot = 0;
+    this.settled = true;
+    out.push({ type: 'settled', pieces, from, bonus, seconds, paid }, this.finish());
+    return out;
+  }
+  private lastPlaced = -1;
 
   private wholeDone(): void { for (const id of this.spec.curios) { const c = curio(id); c.done?.(this.spec.memo, valueOf(c, this.spec.polish?.[id])); } }
 
@@ -402,6 +438,7 @@ export class Round {
       for (const p of list) { wasLocked.add(p); placed.push(p); this.numbers.delete(p); }
     };
     for (const c of clusters) lock(c);
+    this.lastPlaced = placed[0] ?? -1;
     const blasts: Blast[] = [];
     for (let i = 0; i < placed.length; i++) {
       const p = placed[i]!, kind = this.specials.get(p);
@@ -450,8 +487,9 @@ export class Round {
       out.push({ type: 'painting', bonus, flawless });
     }
     out.push(...this.checkTarget());
+    if (this.complete && this.spec.levels) { out.push(...this.endLevel()); return out; }
+    if (this.targetHit && this.spec.settle && this.spec.levels) { out.push(...this.settle()); return out; }
     if (this.complete) {
-      if (this.spec.levels) { out.push(...this.endLevel()); return out; }
       if (this.targetHit) out.push(this.finish());
       return out;
     }
