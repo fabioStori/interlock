@@ -64,14 +64,14 @@ export class CustomUi {
     run.curios = [...c.curios];
     run.boosters = [...c.boosters];
     const round = new Round({
-      board: { rows, cols, seed, families: picture.families, layout, marks: marksOn(art, layout) },
+      board: { rows, cols, seed, looks: picture.looks, layout, marks: marksOn(art, layout) },
       time: 0, target: c.goal || Infinity, curios: run.curios, boss: boss?.id ?? null, memo: run.memo, levels,
     });
     Object.assign(this, { round, picture, art });
     host.show(run, 'custom');
     const level = () => (levels.length > 1 ? `Level ${round.level + 1} of ${levels.length}` : '');
     host.begin({
-      round, run, info: art, picture, sketch: boss?.rules.sketch ?? 0.45, name: boss?.name ?? 'Custom', boss: !!boss, clockless: !c.secs,
+      round, run, info: art, picture, sketch: 0.45, name: boss?.name ?? 'Custom', boss: !!boss, clockless: !c.secs,
       note: () => [level() || SPLITS[0]![1], boss?.text].filter(Boolean).join('\n'),
       aim: () => `<p>${c.goal ? `Reach <b>${num(c.goal)}</b> points. ${num(round.score)} so far.` : 'Place every piece.'}${c.secs ? '' : ' There is no clock.'}</p>`,
     });

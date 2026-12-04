@@ -125,7 +125,7 @@ test('save and quit comes back at the start of the level', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('time runs out: grey patches, three spare canvases, then the end and a keepsake', async ({ page }) => {
+test('time runs out: grey patches, three spare canvases with a study each, then the end and the paintbox', async ({ page }) => {
   const errors = await open(page, '?seed=9&time=1&curios=glue,hot&auto=campaign');
   for (let n = 0; n < 4; n++) {
     await page.waitForSelector('[data-door]');
@@ -144,7 +144,14 @@ test('time runs out: grey patches, three spare canvases, then the end and a keep
       expect(await page.locator('.route .missed').count()).toBe(n + 1);
       if (!n) await shot(page, 'c5-patched');
       await page.click('#go');
+      await expect(page.locator('#go')).toBeDisabled(); // not before a study is chosen
+      await expect(page.locator('[data-study]')).toHaveCount(3);
+      await page.waitForTimeout(400);
+      await shot(page, `c5-study-${n}`);
+      await page.locator('[data-study]:not([data-study=pose])').first().click(); // not the one that adds time
+      await expect(page.locator('.zone.help .held')).toHaveCount(n + 1);
       await page.click('#go');
+      await expect(page.locator('#card')).toContainText(/Your stud(y|ies)/);
     }
   }
   expect(await page.locator('#card h2').textContent()).toContain('short');
@@ -156,9 +163,48 @@ test('time runs out: grey patches, three spare canvases, then the end and a keep
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
-  expect(await page.locator('#card').textContent()).toContain('Strong Glue');
+  await page.click('#go');
+  expect(await page.locator('.budget').textContent()).toContain('5 of 5');
+  await page.waitForTimeout(400);
+  await shot(page, 'c6b-paintbox');
+  await page.click('[data-pack=glue]');
+  expect(await page.locator('.budget').textContent()).toContain('0 of 5');
   await page.click('#go');
   expect(await page.evaluate(() => { const { run, camp } = (window as any).__game; return [run.curios, camp.c.spares]; })).toEqual([['glue'], 3]);
+  expect(errors).toEqual([]);
+});
+
+test('the shop: tools in another order by mouse and by key, polish, the counter', async ({ page }) => {
+  const errors = await open(page, '?seed=7&target=3000&curios=glue,solo,hot&boosters=ice&auto=campaign');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await painting(page);
+  await page.evaluate(() => { (window as any).__game.run.coins = 60; });
+  await page.click('#go');
+  const order = () => page.evaluate(() => (window as any).__game.run.curios.join());
+  expect(await order()).toBe('glue,solo,hot');
+  await page.waitForTimeout(500); // the card is still opening
+  const a = (await page.locator('[data-tool="0"] .grab').boundingBox())!, b = (await page.locator('[data-tool="2"]').boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  await page.waitForTimeout(150);
+  await shot(page, 'c3b-dragging');
+  await page.mouse.up();
+  expect(await order()).toBe('solo,hot,glue');
+  await page.focus('[data-tool="2"]');
+  await page.keyboard.press('ArrowLeft');
+  expect(await order()).toBe('solo,glue,hot');
+  expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.tool)).toBe('1');
+  await page.click('[data-polish=solo]');
+  expect(await page.evaluate(() => (window as any).__game.run.level('solo'))).toBe(2);
+  for (const id of ['sitting', 'lift']) { await page.click(`[data-counter=${id}]`); await expect(page.locator(`[data-counter=${id}]`)).toBeDisabled(); }
+  await page.click('[data-counter=spare]'); // more than once, dearer each time
+  expect(await page.evaluate(() => (window as any).__game.camp.c.spares)).toBe(4);
+  await page.waitForTimeout(400);
+  await shot(page, 'c3c-polished');
+  await page.click('#go');
+  await expect(page.locator('.door img')).toHaveCount(2); // a look under both cloths
   expect(errors).toEqual([]);
 });
 

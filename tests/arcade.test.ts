@@ -3,10 +3,14 @@ import { Round, type GameEvent, type RoundSpec } from '../src/core/round';
 import { ROUNDS, Run } from '../src/core/run';
 import { BOOSTERS, CURIOS, CURIO_SHELVES, SHELVES } from '../src/core/items';
 import { FIZZLE } from '../src/core/round';
+import { KEEP, PAINTED, spareLooks } from '../src/core/alike';
+import { EYES, LEVELS, STUDIES, curio, fill } from '../src/core/items';
+
+/** Every piece has one of a few looks, so many of them are alike. */
+const looks = (n: number, seed: number) => Array.from({ length: n }, (_, p) => Array.from({ length: 48 }, (_, i) => ((p * 7 + seed) % 4) * 30 + (i % 3)));
 
 const make = (over: Partial<RoundSpec> = {}, rows = 3, cols = 4): Round => {
-  const n = rows * cols;
-  const r = new Round({ board: { rows, cols, seed: 5, families: Array.from({ length: n }, (_, p) => p % 5) }, time: 60, target: 1e9, curios: [], boss: null, memo: {}, ...over });
+  const r = new Round({ board: { rows, cols, seed: 5 }, time: 60, target: 1e9, curios: [], boss: null, memo: {}, ...over });
   r.running = true;
   return r;
 };
@@ -97,12 +101,11 @@ describe('a round', () => {
     for (const p of [12, 13]) expect(r.specials.has(p)).toBe(false);
   });
 
-  it('five pieces earn a prism, and five links of chain a comet', () => {
+  it('every fourth join or placement earns a Stroke, and five pieces a Swatch', () => {
     const r = make({}, 4, 5);
     unpack(r);
-    for (const p of [1, 2, 3, 4]) join(r, 0, p);
-    const e = home(r, 0);
-    expect(e.filter((x) => x.type === 'special').map((x) => (x as any).kind)).toEqual(['prism', expect.stringMatching(/row|col/)]);
+    const all = [1, 2, 3, 4].flatMap((p) => join(r, 0, p)).concat(home(r, 0));
+    expect(all.filter((x) => x.type === 'special').map((x) => (x as any).kind)).toEqual([expect.stringMatching(/row|col/), 'prism']);
   });
 
   it('finishing pays a bonus, doubled when flawless; the target then ends the round', () => {
@@ -164,13 +167,13 @@ describe('specials', () => {
     expect(r.specials.size).toBe(0);
     expect(r.pot).toBe(FIZZLE);
   });
-  it('the broom is gone', () => { expect(BOOSTERS.map((b) => b.id)).toEqual(['knife', 'hourglass', 'ice', 'magnet', 'wand']); });
+  it('there are six supplies', () => { expect(BOOSTERS.map((b) => b.id)).toEqual(['knife', 'hourglass', 'ice', 'magnet', 'wand', 'numbers']); });
 });
 
 describe('boosters', () => {
   it('each works on a fresh table, and none leaves the round broken', () => {
     for (const { id } of BOOSTERS) for (let seed = 0; seed < 25; seed++) {
-      const r = make({ board: { rows: 4, cols: 5, seed, families: Array.from({ length: 20 }, (_, p) => p % 5) } });
+      const r = make({ board: { rows: 4, cols: 5, seed } });
       r.use(id);
       for (let i = 0; i < 20 && !r.complete; i++) home(r, looseOf(r)[0]!);
       expect(r.complete, `${id} ${seed}`).toBe(true);
@@ -193,7 +196,7 @@ describe('random play', () => {
     for (let seed = 1; seed <= 150; seed++) {
       let s = seed;
       const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647;
-      const r = make({ board: { rows: 4, cols: 5, seed, families: Array.from({ length: 20 }, () => Math.floor(rnd() * 5)) }, time: 1e6, curios: [0, 1, 2, 3, 4].map(() => CURIOS[Math.floor(rnd() * CURIOS.length)]!.id), boss: [null, 'fog', 'miser', 'draft', 'critic'][seed % 5]! });
+      const r = make({ board: { rows: 4, cols: 5, seed, looks: looks(20, seed) }, time: 1e6, curios: [0, 1, 2, 3, 4].map(() => CURIOS[Math.floor(rnd() * CURIOS.length)]!.id), boss: [null, 'hoarder', 'miser', 'draft', 'critic'][seed % 5]! });
       for (let i = 0; i < 400 && !r.complete; i++) {
         const l = r.loose();
         expect(l.length).toBeGreaterThan(0);
@@ -253,12 +256,11 @@ describe('a run', () => {
       const [a, b] = run.shelves;
       expect(a).not.toBe(b);
       expect(run.shelves.some((s) => CURIO_SHELVES.includes(s))).toBe(true);
-      expect(run.shelves).not.toContain('subjects'); // the campaign's only
       boosters.add(run.shelves.includes('boosters'));
       const other = run.shelves[1]!;
       expect(run.open(a!)).toBe(true);
       expect(run.offers.length).toBeGreaterThan(1);
-      for (const o of run.offers) { expect(SHELVES[a!].ids).toContain(o.id); expect(o.kind).toBe(a === 'boosters' ? 'booster' : 'curio'); }
+      for (const o of run.offers) { expect(SHELVES[a!].ids).toContain(o.id); if (o.kind === 'curio') expect(curio(o.id).subject).toBeUndefined(); /* those are the campaign's */ expect(o.kind).toBe(a === 'boosters' ? 'booster' : 'curio'); }
       expect(run.open(other)).toBe(false); // the other one is gone
       run.coins = 9;
       run.reroll();
@@ -270,5 +272,80 @@ describe('a run', () => {
     const all = CURIO_SHELVES.flatMap((s) => SHELVES[s].ids);
     for (const c of CURIOS) expect(all.filter((id) => id === c.id).length, c.id).toBe(1);
     for (let seed = 1; seed < 60; seed++) expect(new Run(seed).boss(2)!.hard).toBeFalsy();
+  });
+});
+
+describe('tools', () => {
+  it('say something at every level, with nothing left to fill in', () => {
+    for (const c of [...CURIOS, ...EYES]) for (let l = 1; l <= LEVELS; l++) for (const t of [c.text, c.badge]) expect(fill(t, c, l), c.id).not.toMatch(/[{}|]|undefined|NaN/);
+    for (const s of STUDIES) for (let l = 1; l <= 3; l++) expect(fill(s.text, s, l)).not.toMatch(/[{}|]|undefined|NaN/);
+  });
+  it('are polished twice, for more each time, and lose it when sold', () => {
+    const run = new Run(3);
+    run.curios = ['glue', 'solo'];
+    run.coins = 13;
+    expect([run.polishUp('hot'), run.polishUp('glue'), run.polishUp('glue'), run.polishUp('glue')]).toEqual([false, true, true, false]);
+    expect([run.coins, run.level('glue'), run.level('solo')]).toEqual([0, 3, 1]);
+    const mult = (polish: Record<string, number>) => { const r = make({ curios: ['solo'], polish }); return kind(home(r, looseOf(r)[0]!), 'slam')!.mult; };
+    expect([mult({}), mult({ solo: 2 }), mult({ solo: 3 })]).toEqual([7.5, 10.5, 14.5]);
+    run.sell('curio', 0);
+    expect([run.curios, run.level('glue')]).toEqual([['solo'], 1]);
+    expect(run.coins).toBeGreaterThan(0);
+  });
+  it('can be put in any order', () => {
+    const run = new Run(3);
+    run.curios = ['a', 'b', 'c', 'd'];
+    run.moveCurio(0, 2);
+    expect(run.curios).toEqual(['b', 'c', 'a', 'd']);
+    run.moveCurio(3, 0);
+    expect(run.curios).toEqual(['d', 'b', 'c', 'a']);
+  });
+});
+
+describe('look-alikes', () => {
+  it('leave a few of each look, and never too much of a level painted in', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const cells = Array.from({ length: 40 }, (_, p) => p), out = spareLooks(looks(40, seed), cells, seed);
+      expect(out.length).toBe(Math.floor(40 * PAINTED));
+      expect(new Set(out).size).toBe(out.length);
+      expect(spareLooks(looks(40, seed), cells, seed)).toEqual(out);
+      expect(spareLooks(looks(12, seed), cells.slice(0, 4 * KEEP), seed)).toEqual([]);
+    }
+  });
+  it('are in place from the start, and pay into the palette', () => {
+    const r = make({ board: { rows: 4, cols: 6, seed: 3, looks: looks(24, 1) } }, 4, 6);
+    expect(r.primed.length).toBe(Math.floor(24 * PAINTED));
+    for (const p of r.primed) expect(r.table.clusterOf(p).locked).toBe(true);
+    expect(r.pot).toBe(r.primed.length * r.primedPay);
+    expect(r.primedPay).toBeGreaterThan(0);
+  });
+});
+
+describe('numbers', () => {
+  it('are one to a piece, whatever was placed in between', () => {
+    const r = make();
+    r.use('numbers');
+    const all = [...r.numbers.values()];
+    expect(all.length).toBeGreaterThan(0);
+    home(r, looseOf(r)[0]!);
+    r.use('numbers');
+    expect(new Set(r.numbers.values()).size).toBe(r.numbers.size);
+    for (const p of looseOf(r)) expect(r.numbers.has(p)).toBe(true);
+  });
+});
+
+describe('studies', () => {
+  it('do what they say, and more when more are held', () => {
+    const under = make({ studies: ['underpainting'] }), two = make({ studies: ['underpainting', 'pose'] });
+    expect([under.primed.length, two.primed.length]).toEqual([2, 4]);
+    expect(under.pot).toBe(200);
+    expect(make({ studies: ['pose'] }).clock).toBe(75);
+    expect(two.clock).toBe(85);
+    expect(make({ studies: ['grid'] }).numbers.size).toBe(4);
+    expect(make({ studies: ['trial'] }).specials.size).toBe(2);
+    const g = make({ studies: ['gesture'] });
+    expect(g.combo).toBe(4);
+    for (let i = 0; i < 200; i++) g.tick(0.1);
+    expect(g.combo).toBe(4);
   });
 });

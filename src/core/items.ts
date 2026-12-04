@@ -1,117 +1,163 @@
 import type { Subject } from './marks.ts';
 
-// Content as data: curios (passive), boosters (one use), bosses. Hooks run left to right, so order matters.
-export const FAMILIES = ['Red', 'Gold', 'Green', 'Blue', 'Shade'] as const;
-export const FAMILY_COLORS = [0xff4b3a, 0xffc21a, 0x1fc98b, 0x3b7bff, 0xb9a6d9];
+// Content as data: tools (always on), supplies (one use), bosses. Tools work left to right, so order matters.
+// Names in the code and on screen: curio = tool, booster = supply, chips = paint, pot = palette, mult = multiplier,
+// slam = placement, combo = flow, special = bonus piece, bomb = Splash, row and col = Stroke, prism = Swatch.
 
 export interface Mods {
   capacity: number; time: number; heat: number; speed: number; freeMistakes: number;
   mistakeTime: number; bombReach: number; crossComets: number; chainCombo: number; specialChips: number; clearCoins: number;
+  /** Joins and placements for each Stroke. */
+  strokeEvery: number;
+  /** Placements this large make a Splash (0: only blocks do), and how many. */
+  splashFrom: number; splashes: number;
+  /** Placements this large make a Swatch, and how many. */
+  swatchFrom: number; swatches: number;
+  /** Bonus pieces at the start of each level. */
+  startBonus: number;
+  /** Bonus pieces set off for each new one, and Masterstrokes for each Splash; 0 for never. */
+  wheelEvery: number; steadyEvery: number;
+  /** Studies: percent of each level painted in, pieces numbered as they are dealt, and the least the flow falls to. */
+  prepaint: number; numbered: number; flowFloor: number;
 }
 export const baseMods = (): Mods => ({
   capacity: 8, time: 0, heat: 4.5, speed: 1, freeMistakes: 0,
   mistakeTime: 3, bombReach: 1, crossComets: 0, chainCombo: 0, specialChips: 0, clearCoins: 0,
+  strokeEvery: 4, splashFrom: 0, splashes: 1, swatchFrom: 5, swatches: 1, startBonus: 0, wheelEvery: 0, steadyEvery: 0,
+  prepaint: 0, numbered: 0, flowFloor: 0,
 });
 
-/** What a slam looked like, for curios to score. */
+/** What a placement looked like, for tools to score. */
 export interface SlamContext {
-  size: number; block: boolean; line: boolean; placed: number[]; families: number[]; corners: number; borders: number;
+  size: number; block: boolean; line: boolean; placed: number[]; corners: number; borders: number;
   /** Placed pieces that show each subject. */
   marks: Record<Subject, number>;
+  /** Bonus pieces still on the table. */
+  waiting: number;
   combo: number; detonations: number; slamIndex: number; memo: Record<string, number>;
 }
 export interface Tally { chips: number; mult: number }
+/** Lights pieces and places: a subject, the border, or places that look like the held piece. */
+export type Eye = Subject | 'edge' | 'colour';
 
 export interface Curio {
-  id: string; name: string; icon: string; price: number; text: string;
-  mods?: Partial<Mods>;
-  /** Lights the pieces and places of a subject. */
-  eye?: Subject;
+  id: string; name: string; price: number;
+  /** Values at level 1, 2 and 3. */
+  v: readonly [number, number, number];
+  /** {} is the value; {a|b|c} is picked by level. */
+  text: string;
+  /** The effect in a few characters, for the icon. */
+  badge: string;
+  mods?: (v: number, level: number) => Partial<Mods>;
+  eye?: Eye;
   /** Needs paintings that show this subject. */
   subject?: Subject;
-  slam?: (c: SlamContext, t: Tally) => void;
+  slam?: (c: SlamContext, t: Tally, v: number) => void;
 }
 
-const pigment = (f: number, id: string, name: string, icon: string): Curio => ({
-  id, name, icon, price: 5, text: `+1 mult for each ${FAMILIES[f]!.toLowerCase()} piece placed`,
-  slam: (c, t) => { t.mult += c.families.filter((x) => x === f).length; },
-});
-
 export const CURIOS: Curio[] = [
-  pigment(0, 'vermilion', 'Vermilion', '🔴'), pigment(1, 'cadmium', 'Cadmium', '🟡'),
-  pigment(2, 'viridian', 'Viridian', '🟢'), pigment(3, 'cobalt', 'Cobalt', '🔵'),
-  { id: 'corner', name: 'Brass Corner', icon: '📐', price: 4, text: 'Corner pieces: +60 chips', slam: (c, t) => { t.chips += 60 * c.corners; } },
-  { id: 'frame', name: 'Gilt Frame', icon: '🖼️', price: 4, text: 'Border pieces: +15 chips', slam: (c, t) => { t.chips += 15 * c.borders; } },
-  { id: 'glue', name: 'Strong Glue', icon: '🧴', price: 5, text: 'Slams of 2 or more: +4 mult', slam: (c, t) => { if (c.size >= 2) t.mult += 4; } },
-  { id: 'block', name: 'Block Print', icon: '🧱', price: 7, text: 'Slams holding a 2×2 block: ×3 mult', slam: (c, t) => { if (c.block) t.mult *= 3; } },
-  { id: 'ribbon', name: 'Ribbon', icon: '🎀', price: 6, text: 'Straight slams of 3 or more: ×2.5 mult', slam: (c, t) => { if (c.line && c.size >= 3) t.mult *= 2.5; } },
-  { id: 'hot', name: 'Hot Streak', icon: '🔥', price: 7, text: 'Chain of 8 or more: ×1.5 mult', slam: (c, t) => { if (c.combo >= 8) t.mult *= 1.5; } },
-  { id: 'solo', name: 'Soloist', icon: '🎻', price: 5, text: 'Single-piece slams: +6 mult', slam: (c, t) => { if (c.size === 1) t.mult += 6; } },
-  { id: 'encore', name: 'Encore', icon: '👏', price: 6, text: 'First 3 slams each round: ×2 mult', slam: (c, t) => { if (c.slamIndex < 3) t.mult *= 2; } },
-  { id: 'thread', name: 'Loose Thread', icon: '🧵', price: 6, text: 'Each Pair slam gives +0.5 mult for the run (up to +10)',
-    slam: (c, t) => { if (c.size === 2) c.memo.thread = Math.min(10, (c.memo.thread ?? 0) + 0.5); t.mult += c.memo.thread ?? 0; } },
-  { id: 'quick', name: 'Quick Hands', icon: '⚡', price: 5, text: 'Speed bonuses are doubled', mods: { speed: 1 } },
-  { id: 'candle', name: 'Slow Candle', icon: '🕯️', price: 5, text: 'The chain takes 1.5s longer to cool', mods: { heat: 1.5 } },
-  { id: 'table', name: 'Long Table', icon: '🍽️', price: 5, text: 'Hold 2 more pieces', mods: { capacity: 2 } },
-  { id: 'net', name: 'Safety Net', icon: '🕸️', price: 4, text: 'First 2 mistakes each round are free', mods: { freeMistakes: 2 } },
-  { id: 'clock', name: 'Spare Minute', icon: '⏱️', price: 5, text: 'Rounds last 12s longer', mods: { time: 12 } },
-  { id: 'powder', name: 'Powder Keg', icon: '💣', price: 7, text: 'Bombs reach 2 cells', mods: { bombReach: 1 } },
-  { id: 'star', name: 'Stargazer', icon: '🌠', price: 6, text: 'Comets clear row and column; specials: +10 chips a piece', mods: { crossComets: 1, specialChips: 10 } },
-  { id: 'chain', name: 'Chain Reaction', icon: '⛓️', price: 6, text: 'Every piece a special places adds +1 chain', mods: { chainCombo: 1 } },
-  { id: 'spark', name: 'Sparkler', icon: '🎇', price: 5, text: 'Pieces placed by specials: +20 chips', mods: { specialChips: 20 } },
-  { id: 'gamble', name: 'Daredevil', icon: '🎲', price: 6, text: '+5 mult, but mistakes cost twice the time', mods: { mistakeTime: 3 }, slam: (_c, t) => { t.mult += 5; } },
-  { id: 'patron', name: 'Patron', icon: '💰', price: 4, text: '+$2 for each finished painting', mods: { clearCoins: 2 } },
+  { id: 'corner', name: 'Brass Corner', price: 4, v: [60, 100, 160], badge: '+{}', text: 'Each corner piece placed: +{} paint', slam: (c, t, v) => { t.chips += v * c.corners; } },
+  { id: 'frame', name: 'Gilt Frame', price: 4, v: [15, 25, 40], badge: '+{}', text: 'Each border piece placed: +{} paint', slam: (c, t, v) => { t.chips += v * c.borders; } },
+  { id: 'glue', name: 'Strong Glue', price: 5, v: [4, 6, 9], badge: '+{}', text: 'Placing 2 or more pieces: +{} multiplier', slam: (c, t, v) => { if (c.size >= 2) t.mult += v; } },
+  { id: 'block', name: 'Block Print', price: 7, v: [3, 3.5, 4.5], badge: '×{}', text: 'Placing a 2×2 block: ×{} multiplier', slam: (c, t, v) => { if (c.block) t.mult *= v; } },
+  { id: 'ribbon', name: 'Panorama', price: 6, v: [2.5, 3, 4], badge: '×{}', text: 'Placing 3 or more in a straight line: ×{} multiplier', slam: (c, t, v) => { if (c.line && c.size >= 3) t.mult *= v; } },
+  { id: 'hot', name: 'Wet on Wet', price: 7, v: [1.5, 1.8, 2.2], badge: '×{}', text: 'Flow of 8 or more: ×{} multiplier', slam: (c, t, v) => { if (c.combo >= 8) t.mult *= v; } },
+  { id: 'solo', name: 'Pointillist', price: 5, v: [6, 9, 13], badge: '+{}', text: 'Placing a single piece: +{} multiplier', slam: (c, t, v) => { if (c.size === 1) t.mult += v; } },
+  { id: 'encore', name: 'First Coat', price: 6, v: [2, 2.5, 3.2], badge: '×{}', text: 'First 3 placements each round: ×{} multiplier', slam: (c, t, v) => { if (c.slamIndex < 3) t.mult *= v; } },
+  { id: 'thread', name: 'Diptych', price: 6, v: [0.5, 1, 1.5], badge: '+{}…', text: 'Each pair you place adds +{} multiplier for good (up to +{10|14|20})',
+    slam: (c, t, v) => { if (c.size === 2) c.memo.thread = Math.max(c.memo.thread ?? 0, Math.min(v === 0.5 ? 10 : v === 1 ? 14 : 20, (c.memo.thread ?? 0) + v)); t.mult += c.memo.thread ?? 0; } },
+  { id: 'quick', name: 'Quick Sketch', price: 5, v: [1, 2, 3], badge: '×{2|3|4}', text: 'Speed bonuses are {doubled|tripled|four times as big}', mods: (v) => ({ speed: v }) },
+  { id: 'candle', name: 'Linseed Oil', price: 5, v: [1.5, 2.5, 4], badge: '+{}s', text: 'Flow takes {}s longer to dry', mods: (v) => ({ heat: v }) },
+  { id: 'table', name: 'Long Table', price: 5, v: [2, 3, 4], badge: '+{}', text: 'Hold {} more pieces', mods: (v) => ({ capacity: v }) },
+  { id: 'net', name: 'Masking Tape', price: 4, v: [2, 3, 5], badge: '{}', text: 'First {} mistakes each round are free', mods: (v) => ({ freeMistakes: v }) },
+  { id: 'clock', name: 'North Light', price: 5, v: [12, 18, 26], badge: '+{}s', text: 'Rounds last {}s longer', mods: (v) => ({ time: v }) },
+  { id: 'fine', name: 'Fine Brush', price: 6, v: [1, 2, 2], badge: 'every {3|2|2}', text: 'A Stroke every {3|2|2} joins or placements{||, and bonus pieces earn +15 paint a piece}', mods: (v, l) => ({ strokeEvery: -v, specialChips: l > 2 ? 15 : 0 }) },
+  { id: 'splatter', name: 'Splatter', price: 6, v: [3, 3, 2], badge: '{}+', text: 'Placing {} or more pieces makes {a Splash|2 Splashes|2 Splashes}', mods: (v, l) => ({ splashFrom: v, splashes: l > 1 ? 1 : 0 }) },
+  { id: 'swatches', name: 'Swatch Book', price: 7, v: [1, 2, 2], badge: '{4|3|3}+', text: 'Placing {4|3|3} or more pieces makes {a Swatch|a Swatch|2 Swatches}', mods: (v, l) => ({ swatchFrom: -v, swatches: l > 2 ? 1 : 0 }) },
+  { id: 'primed', name: 'Primed Canvas', price: 5, v: [1, 2, 3], badge: '+{}', text: 'Each round starts with {a bonus piece|2 bonus pieces|3 bonus pieces}', mods: (v) => ({ startBonus: v }) },
+  { id: 'wheel', name: 'Colour Wheel', price: 7, v: [3, 2, 1], badge: '1 in {}', text: '{Every 3rd|Every 2nd|Every} bonus piece you set off makes another', mods: (v) => ({ wheelEvery: v }) },
+  { id: 'steady', name: 'Steady Hand', price: 6, v: [4, 3, 2], badge: '1 in {}', text: 'Every {4th|3rd|2nd} Masterstroke makes a Splash', mods: (v) => ({ steadyEvery: v }) },
+  { id: 'powder', name: 'Paint Bucket', price: 7, v: [1, 2, 3], badge: 'reach {2|3|4}', text: 'Splashes reach {2|3|4} cells', mods: (v) => ({ bombReach: v }) },
+  { id: 'star', name: 'Crosshatching', price: 6, v: [10, 20, 35], badge: '+{}', text: 'Strokes fill row and column; bonus pieces earn +{} paint a piece', mods: (v) => ({ crossComets: 1, specialChips: v }) },
+  { id: 'chain', name: 'Drip Painting', price: 6, v: [1, 2, 3], badge: '+{}', text: 'Every piece a bonus piece places adds +{} flow', mods: (v) => ({ chainCombo: v }) },
+  { id: 'spark', name: 'Gold Leaf', price: 5, v: [20, 35, 60], badge: '+{}', text: 'Pieces placed by bonus pieces: +{} paint each', mods: (v) => ({ specialChips: v }) },
+  { id: 'stamp', name: 'Collector’s Stamp', price: 6, v: [1.5, 2.5, 4], badge: '+{}', text: '+{} multiplier for each bonus piece waiting on the table', slam: (c, t, v) => { t.mult += v * c.waiting; } },
+  { id: 'gamble', name: 'Bold Stroke', price: 6, v: [5, 8, 12], badge: '+{}', text: '+{} multiplier, but mistakes cost twice the time', mods: () => ({ mistakeTime: 3 }), slam: (_c, t, v) => { t.mult += v; } },
+  { id: 'patron', name: 'Patron', price: 4, v: [2, 3, 5], badge: '+${}', text: '+${} for each finished painting', mods: (v) => ({ clearCoins: v }) },
+  { id: 'edge-eye', name: 'Edge Eye', price: 5, v: [0, 15, 35], badge: '', text: 'Lights border pieces, and the border{|; they earn +15 paint|; they earn +35 paint}', eye: 'edge', slam: (c, t, v) => { t.chips += v * c.borders; } },
+  { id: 'colour-eye', name: 'Colour Eye', price: 7, v: [10, 7, 5], badge: '{}', text: 'Hold a piece: the {} places whose colours match it best light up', eye: 'colour' },
 ];
 
 /** Campaign only: these read the marks on the paintings. */
 export const EYES: Curio[] = [
-  { id: 'face-eye', name: 'Face Eye', icon: '🎭', price: 6, text: 'Lights pieces that show a face, and where faces go', eye: 'face', subject: 'face' },
-  { id: 'tree-eye', name: 'Tree Eye', icon: '🌳', price: 6, text: 'Lights pieces that show trees or plants, and where they go', eye: 'tree', subject: 'tree' },
-  { id: 'portraitist', name: 'Portraitist', icon: '👤', price: 5, text: 'Pieces that show a face: +2 mult each', subject: 'face', slam: (c, t) => { t.mult += 2 * c.marks.face; } },
-  { id: 'gardener', name: 'Head Gardener', icon: '🌿', price: 6, text: 'Slams of 3 or more, all trees or plants: ×2.5 mult', subject: 'tree', slam: (c, t) => { if (c.placed.length >= 3 && c.marks.tree === c.placed.length) t.mult *= 2.5; } },
+  { id: 'face-eye', name: 'Face Eye', price: 6, v: [0, 25, 60], badge: '', text: 'Lights pieces that show a face, and where faces go{|; they earn +25 paint|; they earn +60 paint}', eye: 'face', subject: 'face', slam: (c, t, v) => { t.chips += v * c.marks.face; } },
+  { id: 'tree-eye', name: 'Tree Eye', price: 6, v: [0, 15, 40], badge: '', text: 'Lights pieces that show trees or plants, and where they go{|; they earn +15 paint|; they earn +40 paint}', eye: 'tree', subject: 'tree', slam: (c, t, v) => { t.chips += v * c.marks.tree; } },
+  { id: 'portraitist', name: 'Portraitist', price: 5, v: [2, 3, 5], badge: '+{}', text: 'Each piece placed that shows a face: +{} multiplier', subject: 'face', slam: (c, t, v) => { t.mult += v * c.marks.face; } },
+  { id: 'gardener', name: 'Landscape Painter', price: 6, v: [2.5, 3, 4], badge: '×{}', text: 'Placing 3 or more, all trees or plants: ×{} multiplier', subject: 'tree', slam: (c, t, v) => { if (c.placed.length >= 3 && c.marks.tree === c.placed.length) t.mult *= v; } },
 ];
 
-export interface Booster { id: string; name: string; icon: string; price: number; text: string }
+export interface Booster { id: string; name: string; price: number; text: string; badge: string }
 export const BOOSTERS: Booster[] = [
-  { id: 'knife', name: 'Palette Knife', icon: '🔪', price: 3, text: 'Places 2 loose pieces for you' },
-  { id: 'hourglass', name: 'Hourglass', icon: '⏳', price: 3, text: '+12 seconds' },
-  { id: 'ice', name: 'Ice', icon: '🧊', price: 3, text: 'Clock and chain freeze for 8s' },
-  { id: 'magnet', name: 'Magnet', icon: '🧲', price: 3, text: 'Joins every matching loose piece' },
-  { id: 'wand', name: 'Spark Brush', icon: '🖌️', price: 4, text: 'Turns 2 loose pieces into specials' },
+  { id: 'knife', name: 'Palette Knife', price: 3, badge: '2', text: 'Places 2 loose pieces for you' },
+  { id: 'hourglass', name: 'Hourglass', price: 3, badge: '+12s', text: '+12 seconds' },
+  { id: 'ice', name: 'Varnish', price: 3, badge: '8s', text: 'Clock and flow stop for 8s' },
+  { id: 'magnet', name: 'Magnet', price: 3, badge: 'all', text: 'Joins every matching loose piece' },
+  { id: 'wand', name: 'Spark Brush', price: 4, badge: '2', text: 'Turns 2 loose pieces into bonus pieces' },
+  { id: 'numbers', name: 'Paint by Numbers', price: 4, badge: '1 2 3', text: 'Numbers every loose piece, and its place on the canvas' },
 ];
 
-/** What the shop sorts its goods into: five kinds of curio, and the boosters. */
-export type ShelfId = 'slams' | 'colours' | 'studio' | 'specials' | 'subjects' | 'boosters';
-export const SHELVES: Record<ShelfId, { name: string; icon: string; text: string; ids: readonly string[] }> = {
-  slams: { name: 'Slams', icon: '💥', text: 'Score more from how you slam', ids: ['corner', 'frame', 'glue', 'block', 'ribbon', 'solo', 'encore', 'thread', 'gamble'] },
-  colours: { name: 'Colours', icon: '🎨', text: 'Score more from one colour', ids: ['vermilion', 'cadmium', 'viridian', 'cobalt'] },
-  studio: { name: 'Studio', icon: '🕰️', text: 'More time, chain, room or coins', ids: ['hot', 'quick', 'candle', 'table', 'net', 'clock', 'patron'] },
-  specials: { name: 'Specials', icon: '🌠', text: 'Stronger bombs, comets and prisms', ids: ['powder', 'star', 'chain', 'spark'] },
-  subjects: { name: 'Subjects', icon: '👁️', text: 'Faces and trees, lit up or worth more', ids: ['face-eye', 'tree-eye', 'portraitist', 'gardener'] },
-  boosters: { name: 'Boosters', icon: '🧰', text: 'Tools for a tight spot', ids: BOOSTERS.map((b) => b.id) },
+/** Help after a missed goal, kept until a goal is reached. All of them grow with each goal missed in a row. */
+export interface Study { id: string; name: string; v: readonly [number, number, number]; text: string; badge: string; mods: (v: number) => Partial<Mods> }
+export const STUDIES: Study[] = [
+  { id: 'underpainting', name: 'Underpainting', v: [20, 30, 40], badge: '{}%', text: '{}% of the pieces on each level are painted in for you, and add 100 paint each', mods: (v) => ({ prepaint: v }) },
+  { id: 'grid', name: 'Transfer Grid', v: [4, 6, 9], badge: '1 2 3', text: 'The first {} pieces on each level show a number, as does their place', mods: (v) => ({ numbered: v }) },
+  { id: 'pose', name: 'Long Pose', v: [15, 25, 40], badge: '+{}s', text: 'Levels last {}s longer', mods: (v) => ({ time: v }) },
+  { id: 'trial', name: 'Colour Study', v: [2, 3, 4], badge: '+{}', text: 'Each level starts with {} bonus pieces', mods: (v) => ({ startBonus: v }) },
+  { id: 'gesture', name: 'Gesture Drawing', v: [4, 6, 8], badge: '{}', text: 'The flow starts each level at {}, and never falls below it', mods: (v) => ({ flowFloor: v }) },
+];
+export const study = (id: string): Study => STUDIES.find((s) => s.id === id)!;
+
+export const LEVELS = 3;
+/** What polishing to level 2, then 3, costs. */
+export const POLISH = [5, 8] as const;
+export const polishCost = (level: number): number | null => POLISH[level - 1] ?? null;
+/** A tool with its polish: what it is worth when sold. */
+export const worth = (c: { price: number }, level = 1): number => Math.floor((c.price + POLISH.slice(0, level - 1).reduce((a, b) => a + b, 0)) / 2);
+export const valueOf = (c: { v: Curio['v'] }, level = 1): number => c.v[Math.min(LEVELS, Math.max(1, level)) - 1]!;
+/** Fills a card's text or badge in for a level. */
+export const fill = (s: string, c: Curio | Booster | Study, level = 1): string =>
+  'v' in c ? s.replace(/\{([^}]*)\}/g, (_, x: string) => (x ? x.split('|')[Math.min(LEVELS, Math.max(1, level)) - 1] ?? '' : String(valueOf(c, level)))) : s;
+
+/** What the shop sorts its goods into: five kinds of tool, and the supplies. */
+export type ShelfId = 'slams' | 'studio' | 'makers' | 'specials' | 'subjects' | 'boosters';
+export const SHELVES: Record<ShelfId, { name: string; text: string; ids: readonly string[] }> = {
+  slams: { name: 'Placing', text: 'Score more from how you place', ids: ['corner', 'frame', 'glue', 'block', 'ribbon', 'solo', 'encore', 'thread', 'gamble'] },
+  studio: { name: 'Studio', text: 'More time, flow, room or coins', ids: ['hot', 'quick', 'candle', 'table', 'net', 'clock', 'patron'] },
+  makers: { name: 'More bonus pieces', text: 'Make bonus pieces more often', ids: ['fine', 'splatter', 'swatches', 'primed', 'wheel', 'steady'] },
+  specials: { name: 'Stronger bonus pieces', text: 'Splashes, Strokes and Swatches do more', ids: ['powder', 'star', 'chain', 'spark', 'stamp'] },
+  subjects: { name: 'Eyes', text: 'See where pieces go', ids: ['edge-eye', 'colour-eye', 'face-eye', 'tree-eye', 'portraitist', 'gardener'] },
+  boosters: { name: 'Supplies', text: 'One use each, for a tight spot', ids: BOOSTERS.map((b) => b.id) },
 };
 export const CURIO_SHELVES = (Object.keys(SHELVES) as ShelfId[]).filter((s) => s !== 'boosters');
+export const shelfOf = (id: string): ShelfId => (Object.keys(SHELVES) as ShelfId[]).find((s) => SHELVES[s].ids.includes(id))!;
 
 export interface BossRules {
-  /** Strength of the grey underdrawing. */
-  sketch?: number;
-  /** What single-piece slams are worth. */
+  /** What placing a single piece is worth. */
   solo?: number;
   /** At least this many seconds per mistake. */
   mistakeTime?: number;
-  /** Multiplies how long the chain stays warm. */
+  /** Multiplies how long the flow lasts. */
   heat?: number;
   /** Added to how many pieces can be held. */
   capacity?: number;
 }
 export interface Boss { id: string; name: string; text: string; rules: BossRules; /** Too much for a first boss. */ hard?: boolean }
 export const BOSSES: Boss[] = [
-  { id: 'fog', name: 'The Fog', text: 'The canvas sketch is hidden', rules: { sketch: 0 } },
-  { id: 'miser', name: 'The Miser', text: 'Single-piece slams score nothing', rules: { solo: 0 }, hard: true },
-  { id: 'draft', name: 'The Draft', text: 'The chain cools twice as fast', rules: { heat: 0.5 } },
+  { id: 'miser', name: 'The Miser', text: 'Placing a single piece scores nothing', rules: { solo: 0 }, hard: true },
+  { id: 'draft', name: 'The Draft', text: 'The flow dries twice as fast', rules: { heat: 0.5 } },
   { id: 'critic', name: 'The Critic', text: 'Every mistake costs 6 seconds', rules: { mistakeTime: 6 } },
 ];
-/** Campaign bosses. All but the first also stop the Chain at ×3 on the last level. */
+/** Campaign bosses. All but the first also stop the flow at ×3 on the last level. */
 export const VILLAINS: Boss[] = [...BOSSES.filter((b) => b.id !== 'draft'), { id: 'hoarder', name: 'The Hoarder', text: 'You can hold only 5 pieces', rules: { capacity: -3 } }];
 export const CHAIN_CAP = 4;
 /** The same bosses, never a hard one first. */
@@ -123,8 +169,13 @@ export function gentleFirst(list: readonly Boss[]): Boss[] {
 export const curio = (id: string): Curio => (CURIOS.find((c) => c.id === id) ?? EYES.find((c) => c.id === id))!;
 export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? null;
 export const booster = (id: string): Booster => BOOSTERS.find((b) => b.id === id)!;
-export function modsFor(ids: string[]): Mods {
+export function modsFor(ids: readonly string[], polish: Record<string, number> = {}, studies: readonly string[] = []): Mods {
   const m = baseMods();
-  for (const id of ids) for (const [k, v] of Object.entries(curio(id).mods ?? {})) m[k as keyof Mods] += v;
+  for (const id of ids) {
+    const c = curio(id), level = polish[id] ?? 1;
+    for (const [k, v] of Object.entries(c.mods?.(valueOf(c, level), level) ?? {})) m[k as keyof Mods] += v;
+  }
+  for (const id of studies) for (const [k, v] of Object.entries(study(id).mods(valueOf(study(id), studies.length)))) m[k as keyof Mods] += v;
+  m.strokeEvery = Math.max(1, m.strokeEvery);
   return m;
 }

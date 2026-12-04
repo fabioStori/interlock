@@ -1,14 +1,14 @@
 // Plays a campaign: choosing a canvas, the three levels, the result, the shop, and saving in between.
 import { sounds } from './audio/sounds';
-import { adviceFor, choiceHtml, esc, introHtml, num, overHtml, resultHtml, routeHtml, sparesHtml, sparesText, standingHtml } from './cards';
-import { Campaign, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
+import { adviceFor, choiceHtml, esc, introHtml, num, overHtml, packHtml, resultHtml, routeHtml, sparesHtml, sparesText, standingHtml, type Service } from './cards';
+import { Campaign, LIFT_PRICE, MOST_SPARES, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { curio, type ShelfId } from './core/items';
+import { EMPTY, keeps, readPack, type Pack } from './core/paintbox';
 import { Round, type LevelEnd } from './core/round';
-import type { Run } from './core/run';
-import { BOOSTER_SLOTS, CURIO_SLOTS } from './core/run';
+import { BOOSTER_SLOTS, CURIO_SLOTS, SITTING, SITTING_PRICE, type Run } from './core/run';
 import { levelOver, paintingOver, snapshot } from './levels';
 import * as ask from './params';
-import { bossDown, hang, keep, keepsake, logPainting, readSave, writeSave } from './store';
+import { bossDown, hang, keep, keepPack, lastPack, logPainting, paintbox, readSave, wardrobe, writeSave } from './store';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
 import type { LookId } from './view/looks';
@@ -17,10 +17,16 @@ export interface ShopOptions {
   campaign: boolean; title: string; rows: string; button: string;
   next: () => string; gift: () => readonly string[]; rerollCost: () => number;
   open: (id: ShelfId) => boolean;
+  /** What the counter sells, and selling it. */
+  counter: () => readonly Service[]; serve: (id: Service['id']) => boolean;
+  /** Help after missed goals. */
+  studies?: () => { offer: readonly string[]; held: readonly string[] }; takeStudy?: (id: string) => boolean;
   reroll: () => void; leave: () => void; take?: (id: string) => boolean; quit?: () => void;
   /** After anything was bought, sold or moved. */
   changed?: () => void;
 }
+/** A longer sitting, which every shop sells. */
+export const sitting = (run: Run, next: string): Service => ({ id: 'sitting', name: 'Longer sitting', text: `+${SITTING}s ${next}`, price: SITTING_PRICE, done: run.extra ? 'Bought' : null });
 export type Mode = 'arcade' | 'campaign' | 'custom' | 'practice';
 export interface Begin {
   round: Round; run: Run; info: Art; picture: Picture; sketch: number; name: string; boss: boolean;
@@ -62,17 +68,49 @@ export class CampaignUi {
 
   /** With `intro`, the rules of a campaign are told first, and nothing is saved until it starts. */
   fresh(seed: number, intro = false): void {
-    const c = new Campaign(seed, this.host.art), kept = keepsake(), asked = ask.curiosAsked(CURIO_SLOTS);
-    c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
-    c.run.curios = asked ?? (kept ? [kept] : []);
-    c.run.boosters = ask.boostersAsked(BOOSTER_SLOTS) ?? c.run.boosters;
-    const start = () => { this.c = c; this.go(); };
-    if (!intro) { start(); return; }
+    const owned = paintbox(), { bosses } = wardrobe(), asked = ask.curiosAsked(CURIO_SLOTS);
+    const packs = !asked && (owned.length > 0 || bosses > 0);
+    const start = (pack: Pack) => {
+      const c = new Campaign(seed, this.host.art, pack);
+      c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
+      c.run.curios = asked ?? c.run.curios;
+      c.run.boosters = ask.boostersAsked(BOOSTER_SLOTS) ?? c.run.boosters;
+      this.c = c;
+      this.go();
+    };
+    if (!intro) { start(EMPTY); return; }
     document.body.classList.add('title');
-    this.host.card(introHtml(c, asked ? null : kept));
+    this.host.card(introHtml(new Campaign(seed, this.host.art), packs));
     $('home').onclick = () => this.host.title();
-    $('go').onclick = start;
+    $('go').onclick = () => { if (packs) this.pack(owned, bosses, start); else start(EMPTY); };
     $('go').focus();
+  }
+
+  /** Spends the points on tools, a supply, coins and canvases. */
+  private pack(owned: readonly string[], bosses: number, start: (p: Pack) => void): void {
+    let p = readPack(lastPack(), owned, bosses), first = true;
+    const draw = () => {
+      const html = packHtml(p, owned, bosses);
+      if (first) { this.host.card(html); $('go').focus(); } else $('card').innerHTML = html;
+      first = false;
+      $('home').onclick = () => { keepPack(p); this.host.title(); };
+      $('none').onclick = () => { p = EMPTY; sounds.pick(); draw(); };
+      $('go').onclick = () => { keepPack(p); start(p); };
+      const redraw = (mark: string) => { sounds.pick(); draw(); $('card').querySelector<HTMLElement>(mark)?.focus(); };
+      for (const b of $('card').querySelectorAll<HTMLElement>('[data-pack]')) b.onclick = () => {
+        const id = b.dataset.pack!, tool = owned.includes(id);
+        const list = tool ? p.curios : p.boosters, most = tool ? CURIO_SLOTS : 1;
+        const now = list.includes(id) ? list.filter((x) => x !== id) : [...list.slice(list.length < most ? 0 : 1), id];
+        p = tool ? { ...p, curios: now } : { ...p, boosters: now };
+        redraw(`[data-pack="${id}"]`);
+      };
+      for (const b of $('card').querySelectorAll<HTMLElement>('[data-step]')) b.onclick = () => {
+        const [k, by] = b.dataset.step!.split(',') as ['coins' | 'spares', string];
+        p = { ...p, [k]: p[k] + Number(by) };
+        redraw(`[data-step="${k},${by}"]`);
+      };
+    };
+    draw();
   }
   resume(): void { this.c = this.saved(); if (this.c) this.go(); }
 
@@ -99,7 +137,7 @@ export class CampaignUi {
     const c = this.c!, pair = c.choices();
     for (const x of pair) void loadImage(this.host.base + c.art[x.art]!.file); // both are ready when one is picked
     document.body.classList.add('title'); // only the scene shows behind the doors
-    this.host.card(choiceHtml(c, pair));
+    this.host.card(choiceHtml(c, pair, this.host.base));
     $('quit').onclick = this.quit;
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-door]')) b.onclick = () => this.host.once(async () => {
       if (c.phase !== 'choice') return;
@@ -116,15 +154,15 @@ export class CampaignUi {
     const time = ask.whole('time', 1, 9999), levels = c.levels(x, picture.colors);
     if (time) for (const l of levels) l.time = time;
     const round = new Round({
-      board: { rows, cols, seed: c.boardSeed, families: picture.families, layout, marks: c.marks(x) },
-      time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, boss: boss?.id ?? null, memo: c.run.memo,
+      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks: c.marks(x) },
+      time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, studies: c.studies, boss: boss?.id ?? null, memo: c.run.memo,
       levels, ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
     this.round = round;
     this.picture = picture;
     const act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
     this.host.begin({
-      round, run: c.run, info: art, picture, sketch: round.rules.sketch ?? [0.5, 0.4, 0.32][Math.min(act, 2)]!, boss: !!boss,
+      round, run: c.run, info: art, picture, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
       note: () => [`Level ${round.level + 1} of ${levels.length} · ${sparesText(c.spares)}`, boss?.text].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
@@ -138,7 +176,7 @@ export class CampaignUi {
     return [
       r.targetHit ? 'Goal reached. Finish it for gold' : `${num(goal - r.score)} to go`,
       ...(!r.targetHit && pace && r.score < pace ? [`${num(pace)} by the end of this level pays $1`] : []),
-      ...(r.lastLevel && r.spec.chainCap !== undefined ? ['The chain stops at ×3'] : []),
+      ...(r.lastLevel && r.spec.chainCap !== undefined ? ['The flow stops at ×3'] : []),
     ].join('\n');
   };
 
@@ -160,7 +198,6 @@ export class CampaignUi {
       const boss = c.boss(), painted = c.art[c.canvas!.art]!, goal = r.spec.target, o = c.finish(r);
       const unlock = o.met && boss ? bossDown() : null;
       if (o.met) hang(painted.id, o.gold ? 'gold' : 'patched');
-      if (o.won) keep(null);
       this.save();
       logPainting({ painting: c.index + 1, id: painted.id, boss: boss?.id ?? null, canvas: c.canvas?.shape, split: c.canvas?.split, goal, score: r.score, met: o.met, spares: c.spares, gold: o.gold, patched: r.patched.length, mistakes: r.mistakes, joins: r.joins, slams: r.slams, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...c.run.curios], boosters: [...c.run.boosters] });
       if (o.met) { sounds.target(); view.reveal(); }
@@ -172,17 +209,22 @@ export class CampaignUi {
   private result(o: Outcome, painted: Art, goal: number, unlock: LookId | null, boss: string | null, advice: string | null): void {
     const c = this.c!, { host } = this;
     if (o.lost || o.won) {
-      // The dearest curio, unless the player chooses another.
-      let kept: string | null = null;
-      if (o.lost) { kept = [...c.run.curios].sort((a, b) => curio(b).price - curio(a).price)[0] ?? null; keep(kept); }
-      host.card(overHtml(c, o, goal, unlock, host.base, kept, advice));
-      for (const b of $('card').querySelectorAll<HTMLElement>('[data-keep]')) b.onclick = () => {
-        keep(b.dataset.keep!);
+      // The dearest tools, unless the player chooses others.
+      const before = paintbox(), from = c.run.curios.filter((id) => !before.includes(id)), n = keeps(c.beaten);
+      let chosen = [...from].sort((a, b) => curio(b).price - curio(a).price).slice(0, n);
+      keep([...before, ...chosen]);
+      host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice));
+      const buttons = [...$('card').querySelectorAll<HTMLElement>('[data-keep]')];
+      for (const b of buttons) b.onclick = () => {
+        const id = b.dataset.keep!;
+        if (chosen.includes(id)) return;
+        chosen = [...chosen.slice(chosen.length < n ? 0 : 1), id];
+        keep([...before, ...chosen]);
         sounds.pick();
-        for (const x of $('card').querySelectorAll<HTMLElement>('[data-keep]')) x.setAttribute('aria-pressed', String(x === b));
+        for (const x of buttons) x.setAttribute('aria-pressed', String(chosen.includes(x.dataset.keep!)));
       };
       $('home').onclick = () => host.title();
-      $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31));
+      $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31), true);
     } else {
       host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice));
       host.show(c.run, 'campaign');
@@ -200,6 +242,13 @@ export class CampaignUi {
         const i = c.nextIndex, b = c.boss(i);
         return `${routeHtml(c)}<p>Next: <b>painting ${i + 1} of ${STANDARD.length}</b>${i === c.index ? ', once more' : ''}${b ? `. Boss: <b>${esc(b.name)}</b>. ${esc(b.text)}` : ''}. Spares ${sparesHtml(c.spares)}</p>`;
       },
+      counter: () => [
+        { id: 'spare', name: 'Spare canvas', text: 'Covers one more missed goal', price: c.sparePrice, done: c.spares >= MOST_SPARES ? 'Full' : null },
+        sitting(c.run, 'on each level of the next painting'),
+        { id: 'lift', name: 'Lift the cloths', text: 'Shows the next two paintings before you choose', price: LIFT_PRICE, done: c.lifted ? 'Bought' : null },
+      ],
+      serve: (id) => (id === 'spare' ? c.buySpare() : id === 'lift' ? c.lift() : c.run.buySitting()),
+      studies: () => ({ offer: c.studyOffer, held: c.studies }), takeStudy: (id) => c.takeStudy(id),
       gift: () => c.gift, rerollCost: () => c.rerollCost, open: (id) => c.open(id), reroll: () => { c.reroll(); }, take: (id) => c.take(id),
       changed: () => this.save(), quit: this.quit,
       leave: () => { c.leaveShop(); this.go(); },

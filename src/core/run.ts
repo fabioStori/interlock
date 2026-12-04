@@ -1,6 +1,6 @@
 // A run: nine timed rounds in three galleries, with a shop between rounds.
 import { makeRng } from './cut.ts';
-import { BOSSES, CURIOS, CURIO_SHELVES, SHELVES, booster, curio, gentleFirst, type Boss, type Curio, type ShelfId } from './items.ts';
+import { BOSSES, CURIOS, CURIO_SHELVES, SHELVES, booster, curio, gentleFirst, polishCost, worth, type Boss, type Curio, type ShelfId } from './items.ts';
 import type { Round } from './round.ts';
 
 export interface RoundPlan { rows: number; cols: number; time: number; target: number; boss: boolean }
@@ -16,6 +16,8 @@ export const ROUNDS: RoundPlan[] = [
   { rows: 5, cols: 6, time: 95, target: 30000, boss: true },
 ];
 export const CURIO_SLOTS = 5, BOOSTER_SLOTS = 3, SHELF_SIZE = 3;
+/** A longer sitting: seconds on each level of the next painting, and its price. */
+export const SITTING = 10, SITTING_PRICE = 5;
 
 export interface Offer { kind: 'curio' | 'booster'; id: string; price: number; sold: boolean }
 export interface Payout { base: number; time: number; paintings: number; flawless: number; total: number }
@@ -26,6 +28,10 @@ export class Run {
   curios: string[] = [];
   boosters: string[] = ['knife'];
   memo: Record<string, number> = {};
+  /** Tool levels above 1. */
+  polish: Record<string, number> = {};
+  /** Seconds bought for each level of the next painting. */
+  extra = 0;
   /** Two shelves to choose between; none once one is open. */
   shelves: ShelfId[] = [];
   /** The open shelf and what is on it. */
@@ -78,13 +84,30 @@ export class Run {
   }
   sell(kind: 'curio' | 'booster', i: number): void {
     const list = kind === 'curio' ? this.curios : this.boosters, id = list.splice(i, 1)[0];
-    if (id) this.coins += Math.floor((kind === 'curio' ? curio(id) : booster(id)).price / 2);
+    if (!id) return;
+    this.coins += kind === 'curio' ? worth(curio(id), this.level(id)) : worth(booster(id));
+    if (kind === 'curio') delete this.polish[id];
   }
-  /** Left-to-right order matters, so curios can be moved. */
-  moveCurio(i: number, by: number): void {
-    const j = i + by;
-    if (j < 0 || j >= this.curios.length) return;
-    [this.curios[i], this.curios[j]] = [this.curios[j]!, this.curios[i]!];
+  level(id: string): number { return this.polish[id] ?? 1; }
+  /** Raises a tool one level. */
+  polishUp(id: string): boolean {
+    const cost = polishCost(this.level(id));
+    if (!this.curios.includes(id) || cost === null || this.coins < cost) return false;
+    this.coins -= cost;
+    this.polish[id] = this.level(id) + 1;
+    return true;
+  }
+  buySitting(): boolean {
+    if (this.extra || this.coins < SITTING_PRICE) return false;
+    this.coins -= SITTING_PRICE;
+    this.extra = SITTING;
+    return true;
+  }
+  /** Left-to-right order matters, so curios can be moved to another place. */
+  moveCurio(from: number, to: number): void {
+    if (from < 0 || from >= this.curios.length) return;
+    const [id] = this.curios.splice(from, 1);
+    this.curios.splice(Math.min(this.curios.length, Math.max(0, to)), 0, id!);
   }
 
   /** Puts out two shelves: one of curios, and either another or the boosters. */

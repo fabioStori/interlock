@@ -1,8 +1,7 @@
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { insidePolygon, makeCut, type Cut } from '../core/cut';
 import type { Cluster } from '../core/clusters';
-import { FAMILY_COLORS } from '../core/items';
-import type { Subject } from '../core/marks';
+import { curio, valueOf, type Eye } from '../core/items';
 import { sideOf, type GameEvent, type Round, type Special } from '../core/round';
 import { LOOKS, type TableLook } from './looks';
 import { sounds, unlockAudio } from '../audio/sounds';
@@ -13,19 +12,19 @@ import type { Picture } from './picture';
 const CELL = 100; // world units per cell
 const FINGER = 46; // how far above a finger a held piece floats, in px
 /** One colour and one icon per Eye, so colour is never the only signal. */
-export const EYE_COLORS: Record<Subject, number> = { face: 0xff2f86, tree: 0x2fd45b };
+export const EYE_COLORS: Record<Eye, number> = { face: 0xff2f86, tree: 0x2fd45b, edge: 0xffc21f, colour: 0xa56bff };
+const RAINBOW = [0xff5a4f, 0xffd23f, 0x2fc878, 0x3f8cff, 0x9a63ff];
 
 interface PieceView {
-  sprite: Sprite; shadow: Sprite; flash: Sprite; dab: Graphics | null; mark: Graphics | null; rim: Container | null;
+  sprite: Sprite; shadow: Sprite; flash: Sprite; mark: Graphics | null; rim: Container | null; tag: Container | null;
   /** Visual lag behind the true position; decays to 0 once `wait` runs out. */
   ox: number; oy: number; wait: number; glow: number;
 }
 interface ClusterView { root: Container; shadows: Container; pieces: Container; lift: number; tilt: number }
 interface Held { cluster: Cluster; dx: number; dy: number; lastX: number; fromX: number; fromY: number; /** How far above the finger it may rise, in cells, and where the finger came down. */ rise: number; risen: number; downX: number; downY: number }
 
-const SPECIAL_NAMES: Record<Special, string> = { row: 'Comet!', col: 'Comet!', bomb: 'Bomb!', prism: 'Prism!' };
+const SPECIAL_NAMES: Record<Special, string> = { row: 'Stroke!', col: 'Stroke!', bomb: 'Splash!', prism: 'Swatch!' };
 const BLAST_COLORS: Record<Special, number> = { row: 0xffe14a, col: 0xffe14a, bomb: 0xff5a36, prism: 0xe86bff };
-const PIGMENTS = ['vermilion', 'cadmium', 'viridian', 'cobalt'];
 
 export class TableView {
   insets = { left: 0, right: 0, top: 0, bottom: 0 };
@@ -49,8 +48,12 @@ export class TableView {
   private cover: Graphics | null = null; // blank cells of later sections, and the edge of the one in play
   private places: Graphics | null = null; // where lit pieces go
   private patches: Graphics | null = null;
-  /** Eyes switched on, at most two. */
-  lit: Subject[] = [];
+  private numbers: Container | null = null; // Paint by Numbers: the numbers on the canvas
+  private numbersKey = '';
+  /** Eyes switched on. */
+  lit: Eye[] = [];
+  private guesses: Graphics | null = null; // Colour Eye: places that look like the held piece
+  private guessing = -1;
   private side = 2.5;
   private trays = new Graphics();
   /** The layout for an upright phone: loose pieces above and below the canvas. */
@@ -99,21 +102,22 @@ export class TableView {
     this.cut = makeCut(rows, cols, seed, round.layout);
     this.atlas = buildAtlas(this.cut, picture.canvas);
     this.drawBoard(sketch);
-    this.preview = sketch > 0; // The Fog hides it
-    this.finished!.alpha = this.preview ? 1 : 0;
-    const dabs = round.spec.curios.some((c) => PIGMENTS.includes(c));
+    this.preview = true;
+    this.finished!.alpha = 1;
     for (const p of round.layout.cells) {
       const make = (t: Texture, res: number) => { const s = new Sprite(t); s.scale.set(CELL / res); return s; };
       const shadow = make(this.atlas.shadows[p]!, Math.round(this.atlas.scale / 4)), flash = make(this.atlas.pieces[p]!, this.atlas.scale);
       shadow.alpha = 0.5;
       flash.blendMode = 'add';
       flash.visible = false;
-      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, dab: dabs ? this.makeDab(round.board.families[p]!) : null, mark: null, rim: null, ox: 0, oy: 0, wait: 0, glow: 0 };
+      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, ox: 0, oy: 0, wait: 0, glow: 0 };
       this.attach(round.table.clusterOf(p), p);
     }
     this.resetCamera();
     this.syncLevel();
+    this.syncMarks();
     this.syncEyes();
+    this.showPrimed(round.primed);
     this.pourIn(this.pieces.map((_, p) => p).filter((p) => round.isLoose(p)));
   }
 
@@ -192,7 +196,7 @@ export class TableView {
   /** Fades the seams so the painting shows whole. */
   reveal(): void {
     this.revealing = true;
-    if (this.places) this.places.visible = false;
+    for (const g of [this.places, this.numbers, this.guesses]) if (g) g.visible = false;
     if (this.patches) this.world.addChild(this.patches, this.fx.layer); // the holes stay grey
     this.fx.confetti(0, 0, this.cut.cols * CELL, this.cut.rows * CELL, this.picture.colors);
   }
@@ -233,12 +237,13 @@ export class TableView {
         sounds.mistake();
         fx.shake(9);
         const at = this.screen(e.piece);
-        fx.word(e.forgiven ? 'Saved by the net' : e.potLost ? `Oops! −${e.seconds}s, pot lost` : `Oops! −${e.seconds}s`, at.x, at.y - 30, 'oops');
+        fx.word(e.forgiven ? 'Saved by the tape' : e.potLost ? `Oops! −${e.seconds}s, palette lost` : `Oops! −${e.seconds}s`, at.x, at.y - 30, 'oops');
       } else if (e.type === 'special') {
         const at = this.screen(e.piece);
         this.pieces[e.piece]!.glow = 1;
         this.after(0.25, () => { sounds.special(); fx.word(SPECIAL_NAMES[e.kind], at.x, at.y - 34, 'special'); });
-      } else if (e.type === 'turn') this.pieces[e.piece]!.glow = 1;
+      } else if (e.type === 'primed') this.showPrimed(e.pieces);
+      else if (e.type === 'turn') this.pieces[e.piece]!.glow = 1;
       else if (e.type === 'fizzle') {
         const at = this.screen(e.piece);
         fx.word(`+${e.chips}`, at.x, at.y - 6, 'chips');
@@ -246,8 +251,19 @@ export class TableView {
     }
   }
 
+  /** Look-alikes that were painted in before the start flash, with what they paid. */
+  private showPrimed(list: number[]): void {
+    if (!list.length) return;
+    list.forEach((p, i) => this.after(0.5 + i * 0.12, () => {
+      this.pieces[p]!.glow = 1;
+      this.fx.splash(...this.home(p), this.picture.colors[p]!, 8, 0.7);
+      const at = this.screen(p);
+      this.fx.word(`+${this.round.primedPay}`, at.x, at.y - 6, 'chips');
+    }));
+  }
+
   private showSlam(e: Extract<GameEvent, { type: 'slam' }>): void {
-    const { fx, round } = this, reach = round.mods.bombReach, cross = round.mods.crossComets > 0, families = round.board.families;
+    const { fx, round } = this, reach = round.mods.bombReach, cross = round.mods.crossComets > 0;
     sounds.slam(e.size, round.combo);
     const blasted = new Map<number, number>(); // piece -> when it flies in
     let start = 0.04;
@@ -260,7 +276,7 @@ export class TableView {
         if (b.kind === 'row' || (b.kind === 'col' && cross)) fx.beam(-20, y, w + 20, y, color);
         if (b.kind === 'col' || (b.kind === 'row' && cross)) fx.beam(x, -20, x, h + 20, color);
         if (b.kind === 'bomb') for (const r of [60, 110, 160]) fx.ring(x, y, r * reach, color);
-        if (b.kind === 'prism') for (const q of b.targets) fx.beam(x, y, ...this.home(q), FAMILY_COLORS[families[q]!]!, 12);
+        if (b.kind === 'prism') for (const q of b.targets) fx.beam(x, y, ...this.home(q), this.picture.colors[q]!, 12);
         fx.splash(x, y, color, 24, 1.4);
         fx.shake(b.kind === 'bomb' ? 14 : 8);
       });
@@ -311,8 +327,22 @@ export class TableView {
         v.mark.label = kind;
         v.sprite.parent!.addChild(v.mark);
       }
-      if (v.dab && this.round.table.clusterOf(p).locked) { v.dab.destroy(); v.dab = null; }
+      const n = this.round.isLoose(p) ? this.round.numbers.get(p) : undefined, key = n ? String(n) : '';
+      if ((v.tag?.label ?? '') === key) return;
+      v.tag?.destroy({ children: true });
+      v.tag = n ? makeTag(n) : null;
+      if (v.tag) v.sprite.parent!.addChild(v.tag);
     });
+    const key = [...this.round.numbers].join(';');
+    if (!this.numbers || key === this.numbersKey) return;
+    this.numbersKey = key;
+    for (const c of this.numbers.removeChildren()) c.destroy({ children: true });
+    for (const [p, n] of this.round.numbers) {
+      const tag = makeTag(n);
+      tag.position.set(...this.home(p));
+      tag.alpha = 0.92;
+      this.numbers.addChild(tag);
+    }
   }
 
   private drawBoard(sketch: number): void {
@@ -344,7 +374,7 @@ export class TableView {
       for (let t = 0; t < CELL; t += 5) weave.moveTo(x0 + t, y0).lineTo(x0 + t, y0 + CELL).moveTo(x0, y0 + t).lineTo(x0 + CELL, y0 + t);
     }
     this.boardLayer.addChild(weave.stroke({ width: 1, color: 0x6b5a38, alpha: 0.13 }));
-    this.boardLayer.addChild((this.cover = new Graphics()), (this.places = new Graphics()));
+    this.boardLayer.addChild((this.cover = new Graphics()), (this.places = new Graphics()), (this.guesses = new Graphics()), (this.numbers = new Container()));
     this.finished = add(this.picture.canvas, 0, this.world);
     this.ghost = new Graphics();
     this.world.addChild(this.ghost);
@@ -380,18 +410,11 @@ export class TableView {
     g.alpha = this.fx.reduced ? 0.9 : 0.75 + Math.sin(this.time * 6) * 0.2;
   }
 
-  /** Shape as well as hue, so colour families never rely on colour vision. */
-  private makeDab(family: number): Graphics {
-    const g = new Graphics(), sides = [3, 4, 5, 6, 0][family]!;
-    if (sides) g.regularPoly(0, 0, 10, sides); else g.circle(0, 0, 8);
-    return g.fill(FAMILY_COLORS[family]!).stroke({ width: 2.5, color: 0x15102b });
-  }
-
   private makeMark(kind: Special): Graphics {
     const g = new Graphics();
     if (kind === 'bomb') return g.star(0, 0, 10, 30, 21).fill(0xff5a36).stroke({ width: 4, color: 0xfff1c9 }).circle(0, 0, 12).fill(0x2a1030);
     if (kind === 'prism') {
-      for (let i = 0; i < 5; i++) g.moveTo(0, 0).arc(0, 0, 27, (i / 5) * 6.2832, ((i + 1) / 5) * 6.2832).lineTo(0, 0).fill(FAMILY_COLORS[i]!);
+      for (let i = 0; i < 5; i++) g.moveTo(0, 0).arc(0, 0, 27, (i / 5) * 6.2832, ((i + 1) / 5) * 6.2832).lineTo(0, 0).fill(RAINBOW[i]!);
       return g.circle(0, 0, 27).stroke({ width: 4, color: 0xffffff });
     }
     g.poly([-46, 0, -24, -18, -24, -8, 24, -8, 24, -18, 46, 0, 24, 18, 24, 8, -24, 8, -24, 18]).fill(0xffe14a).stroke({ width: 4, color: 0x2a1030 });
@@ -410,9 +433,9 @@ export class TableView {
     const piece = this.pieces[p]!;
     v.shadows.addChild(piece.shadow);
     v.pieces.addChild(piece.sprite, piece.flash);
-    if (piece.dab) v.pieces.addChild(piece.dab);
     if (piece.rim) v.pieces.addChild(piece.rim);
     if (piece.mark) v.pieces.addChild(piece.mark);
+    if (piece.tag) v.pieces.addChild(piece.tag);
   }
 
   private level = -1;
@@ -445,12 +468,14 @@ export class TableView {
   /** Rims on lit pieces; dashed outlines on every place in play still waiting for one. */
   private syncEyes(): void {
     const { round, places } = this, { cols } = this.cut, marks = round.board.marks ?? {};
+    const shown = this.lit.filter((s) => s !== 'colour'); // Colour Eye lights places only while a piece is held
+    const has = (s: Eye, p: number) => (s === 'edge' ? round.layout.isBorder(p) : s !== 'colour' && !!marks[s]?.includes(p));
     if (!places) return;
     places.clear();
-    this.lit.forEach((s, k) => {
+    shown.forEach((s, k) => {
       const inset = 7 + k * 9, size = CELL - inset * 2;
-      for (const p of marks[s] ?? []) {
-        if (!round.active.has(p) || round.table.clusterOf(p).locked || !round.layout.has(p)) continue;
+      for (const p of round.layout.cells) {
+        if (!has(s, p) || !round.active.has(p) || round.table.clusterOf(p).locked || !round.layout.has(p)) continue;
         const x = (p % cols) * CELL + inset, y = Math.floor(p / cols) * CELL + inset;
         for (let t = 0; t < size; t += 20) {
           const e = Math.min(size, t + 12);
@@ -460,19 +485,35 @@ export class TableView {
       places.stroke({ width: 6, color: EYE_COLORS[s], cap: 'round' });
     });
     this.pieces.forEach((v, p) => {
-      const on = this.lit.filter((s) => marks[s]?.includes(p) && round.isLoose(p)), key = on.join();
+      const on = shown.filter((s) => has(s, p) && round.isLoose(p)), key = on.join();
       if ((v.rim?.label ?? '') === key) return;
       v.rim?.destroy({ children: true });
       v.rim = null;
       if (!on.length) return;
       const rim = (v.rim = new Container({ label: key })), c = p % cols, r = Math.floor(p / cols);
       const line = this.cut.polygons[p]!.flatMap(([x, y]) => [(x - c) * CELL, (y - r) * CELL]);
-      on.forEach((s, k) => rim.addChild(new Graphics().poly(line).stroke({ width: 9 - k * 5, color: EYE_COLORS[s], join: 'round' })));
+      on.forEach((s, k) => rim.addChild(new Graphics().poly(line).stroke({ width: Math.max(2, 9 - k * 4), color: EYE_COLORS[s], join: 'round' })));
       on.forEach((s, k) => { const b = eyeIcon(s); b.position.set(84 - k * 30, 16); rim.addChild(b); });
       this.views.get(round.table.clusterOf(p).id)!.pieces.addChild(rim);
     });
   }
-  setEyes(list: Subject[]): void {
+  /** Colour Eye: lights the places whose colours match the piece in hand. */
+  private syncGuesses(): void {
+    const g = this.guesses, h = this.held, { cols } = this.cut;
+    if (!g) return;
+    const at = h && this.lit.includes('colour') ? h.cluster.members.reduce((a, p) => {
+      const far = (q: number) => Math.hypot(h.dx - (q % cols) - 0.5, h.dy - Math.floor(q / cols) - 0.5);
+      return far(p) < far(a) ? p : a;
+    }) : -1;
+    if (at === this.guessing) return;
+    this.guessing = at;
+    g.clear();
+    if (at < 0) return;
+    const c = curio('colour-eye');
+    for (const q of this.round.matches(at, valueOf(c, this.round.spec.polish?.[c.id]))) g.roundRect((q % cols) * CELL + 8, Math.floor(q / cols) * CELL + 8, CELL - 16, CELL - 16, 14);
+    g.fill({ color: EYE_COLORS.colour, alpha: 0.34 }).stroke({ width: 6, color: EYE_COLORS.colour });
+  }
+  setEyes(list: Eye[]): void {
     this.lit = list;
     if (this.round && this.atlas) this.syncEyes();
   }
@@ -576,8 +617,8 @@ export class TableView {
       view.flash.position.set(x, y);
       const cx = x + (PAD + 0.5) * CELL, cy = y + (PAD + 0.5) * CELL;
       view.mark?.position.set(cx, cy);
+      view.tag?.position.set(cx, cy + (view.mark ? 34 : 0));
       view.rim?.position.set(x + PAD * CELL, y + PAD * CELL);
-      view.dab?.position.set(cx - 32, cy - 32);
     }
   }
 
@@ -623,6 +664,7 @@ export class TableView {
       this.place(c);
     }
     this.drawGhost();
+    this.syncGuesses();
     if (this.finished && this.revealing) this.finished.alpha = Math.min(1, this.finished.alpha + dt * 3);
     else if (this.finished && !this.preview) this.finished.alpha = Math.max(0, this.finished.alpha - dt * 5);
   }
@@ -641,9 +683,11 @@ export class TableView {
     this.views.clear();
     this.pieces = [];
     this.patches?.destroy();
-    this.patches = this.cover = this.places = null;
+    this.patches = this.cover = this.places = this.numbers = this.guesses = null;
+    this.numbersKey = '';
+    this.guessing = -1;
     this.level = this.patchCount = -1;
-    this.boardLayer.removeChildren().forEach((c) => c.destroy());
+    this.boardLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     for (const t of this.textures) t.destroy(true);
     this.textures = [];
     this.atlas?.destroy();
@@ -651,8 +695,17 @@ export class TableView {
   }
 }
 
-function eyeIcon(s: Subject): Graphics {
+/** A numbered dot for Paint by Numbers. */
+function makeTag(n: number): Container {
+  const tag = new Container({ label: String(n) }), text = new Text({ text: String(n), style: { fontFamily: 'Arial, sans-serif', fontSize: 34, fontWeight: '900', fill: 0x15102b }, resolution: 2 });
+  text.anchor.set(0.5);
+  tag.addChild(new Graphics().circle(0, 0, 27).fill(0xfff8e6).stroke({ width: 5, color: 0x15102b }), text);
+  return tag;
+}
+
+function eyeIcon(s: Eye): Graphics {
   const g = new Graphics().circle(0, 0, 15).fill(EYE_COLORS[s]).stroke({ width: 3, color: 0x15102b });
+  if (s === 'edge') return g.poly([-8, -8, 9, -8, 9, -2, -2, -2, -2, 9, -8, 9]).fill(0x15102b);
   if (s === 'tree') return g.poly([0, -10, 9, 4, -9, 4]).fill(0x15102b).rect(-2, 4, 4, 6).fill(0x15102b);
   return g.circle(-5, -4, 2.4).circle(5, -4, 2.4).fill(0x15102b).moveTo(-7, 3).quadraticCurveTo(0, 11, 7, 3).stroke({ width: 3, color: 0x15102b });
 }

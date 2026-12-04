@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; media-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'";
 
 /** The licence text of everything shipped, gathered from package-lock.json. */
 function notices(): string {
@@ -12,7 +12,9 @@ function notices(): string {
     return `${path.replace(/^.*node_modules\//, '')} ${p.version} (${p.license})\n\n${note}`;
   });
   const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as { title: string; artist: string; date: string; museum: string; source: string }[];
-  return ['PAINTINGS\n\nPublic domain (CC0), images from the museum named.\nThe museum does not endorse this game.\n\n' + art.map((a) => `${a.title}, ${a.artist}, ${a.date}. ${a.museum}. ${a.source}`).join('\n'), ...parts].join(`\n\n${'-'.repeat(70)}\n\n`) + '\n';
+  const music = JSON.parse(readFileSync('public/music/music.json', 'utf8')) as { title: string; composer: string; performer: string; license: string; source: string }[];
+  const tracks = 'MUSIC\n\nShortened and levelled. The performers do not endorse this game.\n\n' + music.map((m) => `${m.composer}, ${m.title}. ${m.performer}. ${m.license}. ${m.source}`).join('\n');
+  return ['PAINTINGS\n\nPublic domain (CC0), images from the museum named.\nThe museum does not endorse this game.\n\n' + art.map((a) => `${a.title}, ${a.artist}, ${a.date}. ${a.museum}. ${a.source}`).join('\n'), tracks, ...parts].join(`\n\n${'-'.repeat(70)}\n\n`) + '\n';
 }
 
 const publish: Plugin = {

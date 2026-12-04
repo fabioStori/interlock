@@ -39,14 +39,14 @@ export class Coach {
       if (e.type === 'mistake') this.nudge = 'Not there. Drop it right on the yellow outline.';
       else if (e.type === 'join') {
         if (this.step === 1) this.step = 2;
-        else if (this.step === 2) this.nudge = 'Bigger still! Now slam them.';
-        else if (this.step === 0) this.nudge = 'That was a join, which comes next. First, slam one on the canvas.';
-        else this.nudge = 'Good join. Now slam the piece with the mark.';
+        else if (this.step === 2) this.nudge = 'Bigger still! Now place them.';
+        else if (this.step === 0) this.nudge = 'That was a join, which comes next. First, place one on the canvas.';
+        else this.nudge = 'Good join. Now place the piece with the mark.';
       } else if (e.type === 'slam') {
         if (this.step === 0) this.step = 1;
-        else if (this.step === 1) this.nudge = 'That was a slam. This time, join two pieces <b>beside</b> the canvas.';
-        else if (this.step === 2) { if (e.size >= 2) this.step = 3; else this.nudge = 'That was one piece. Slam the <b>joined</b> ones together.'; }
-        else if (e.blasts.length) { this.finish(); this.host.done(); return; } else this.nudge = 'Good slam, but the piece with the <b>mark</b> is the one to place.';
+        else if (this.step === 1) this.nudge = 'That was a placement. This time, join two pieces <b>beside</b> the canvas.';
+        else if (this.step === 2) { if (e.size >= 2) this.step = 3; else this.nudge = 'That was one piece. Place the <b>joined</b> ones together.'; }
+        else if (e.blasts.length) { this.finish(); this.host.done(); return; } else this.nudge = 'Good one, but the piece with the <b>mark</b> is the one to place.';
       }
     }
     if (!events.length && this.step !== 3) this.nudge = this.step === 1 ? 'Close. Drop it right on the yellow outline, beside the other piece.' : 'Parked: that is free. Drop it right on the yellow outline.';

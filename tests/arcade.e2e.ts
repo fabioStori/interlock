@@ -1,9 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { Run } from '../src/core/run.ts';
 
 type Pt = { x: number; y: number };
-/** A run whose first boss is the Fog. */
-const fogSeed = Array.from({ length: 50 }, (_, i) => i + 1).find((s) => new Run(s).boss(2)!.id === 'fog')!;
 const open = async (page: Page, query: string) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -100,11 +97,19 @@ test('the painting lies on the canvas until the first grab, and the reference is
   }
 });
 
-test('the fog hides the painting on the canvas', async ({ page }) => {
-  await open(page, `?seed=${fogSeed}&auto=1&round=3`);
-  await started(page);
-  expect(await page.evaluate(() => (window as any).__game.round.spec.boss)).toBe('fog');
-  expect(await page.evaluate(() => (window as any).__game.view.finished.alpha)).toBe(0);
+test('no boss hides the painting, and each painting has its own music', async ({ page }) => {
+  for (const round of [3, 6, 9]) {
+    const errors = await open(page, `?seed=5&auto=1&round=${round}`);
+    await started(page);
+    expect(await page.evaluate(() => (window as any).__game.round.spec.boss)).toBeTruthy();
+    expect(await page.evaluate(() => (window as any).__game.view.finished.alpha)).toBe(1);
+    expect(errors).toEqual([]);
+  }
+  const ids: string[] = await page.evaluate(async () => (await (await fetch('/puzzles/puzzles.json')).json()).map((a: any) => a.id));
+  for (const id of ids) {
+    const r = await page.request.get(`/music/${id}.mp3`);
+    expect(r.headers()['content-type'], id).toContain('audio');
+  }
 });
 
 test('a held piece stays under the pointer and sweeping reveals nothing', async ({ page }) => {
@@ -122,7 +127,7 @@ test('a held piece stays under the pointer and sweeping reveals nothing', async 
 });
 
 test('boosters, specials, a finished painting, the shop and the next round', async ({ page }) => {
-  const errors = await open(page, '?seed=7&auto=1&target=900&boosters=wand,magnet,knife&curios=vermilion,encore,glue');
+  const errors = await open(page, '?seed=7&auto=1&target=900&boosters=wand,magnet,knife&curios=stamp,encore,glue');
   await started(page);
   await page.keyboard.press('1');
   await page.waitForTimeout(500);
@@ -151,10 +156,15 @@ test('boosters, specials, a finished painting, the shop and the next round', asy
   await expect(page.locator('[data-shelf]')).toHaveCount(0);
   await page.waitForTimeout(300);
   await shot(page, '9b-shelf');
-  expect(await page.evaluate(() => new Set([...document.querySelectorAll('[data-buy]')].map((b) => b.classList.contains('curio'))).size)).toBe(1);
+  expect(await page.evaluate(() => new Set([...document.querySelectorAll('[data-buy]')].map((b) => [...b.classList].find((c) => c.startsWith('kind-')))).size)).toBe(1);
   const before = (await state(page)).coins;
-  await page.locator('.offer:not([disabled])').first().click();
-  expect((await state(page)).coins).toBeLessThan(before);
+  await page.evaluate(() => { (window as any).__game.run.coins = 40; });
+  await page.locator('.offer[data-buy]:not([disabled])').first().click();
+  expect((await state(page)).coins).toBeLessThan(40);
+  expect(before).toBeGreaterThan(0);
+  await expect(page.locator('.offer.sold')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await shot(page, '9c-bought');
   await page.dblclick('#go');
   await started(page);
   expect((await state(page)).index).toBe(1);
@@ -198,7 +208,7 @@ test('running out of time loses, and one click starts again; pausing stops the c
 
 test('30 pieces on the last boss: frame times in play, and memory over many boards', async ({ page }) => {
   const still = await idle(page);
-  const errors = await open(page, '?seed=3&auto=1&round=9&target=999999&time=999&curios=vermilion,encore,glue,hot,powder');
+  const errors = await open(page, '?seed=3&auto=1&round=9&target=999999&time=999&curios=stamp,encore,glue,hot,powder');
   await started(page);
   await page.evaluate(() => {
     const w = window as any; w.frames = []; let last = performance.now();
@@ -443,9 +453,9 @@ test('a custom game: the form, no clock, the result, and the same setup from its
   await slam(page, (await state(page)).loose[0]!.p);
   await expect(page.locator('#card h2')).toContainText('short', { timeout: 40000 });
   await shot(page, '24-custom-short');
-  await page.goto('/?mode=custom&board=7x10&boss=fog');
+  await page.goto('/?mode=custom&board=7x10&boss=critic');
   await page.waitForFunction(() => '__game' in window);
   await expect(page.locator('[name=board]')).toHaveValue('7x10');
-  await expect(page.locator('[name=boss]')).toHaveValue('fog');
+  await expect(page.locator('[name=boss]')).toHaveValue('critic');
   expect(errors).toEqual([]);
 });

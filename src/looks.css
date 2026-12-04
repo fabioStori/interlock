@@ -189,7 +189,7 @@ body[data-look="pop"] {
 @keyframes sway { from { transform: translateX(-5%); } to { transform: translate(5%, -3%); } }
 @keyframes patrol { 0% { transform: translate(20vw, -10vh); } 35% { transform: translate(60vw, 5vh); } 70% { transform: translate(35vw, 20vh); } 100% { transform: translate(70vw, -5vh); } }
 
-[data-look="theatre"] :is(.door, .offer, .lookcard) { border: 2px solid #dcc389; }
-[data-look="theatre"] :is(.door, .offer:not(.booster), .lookcard) { background: #fffaf0; }
+[data-look="theatre"] :is(.door, .lookcard) { border: 2px solid #dcc389; }
+[data-look="theatre"] :is(.door, .offer:not(.sold), .stock, .slot:not(.empty), .lookcard) { background: #fffaf0; }
 [data-look="rose"] #clock-box:not(.low, .ice) { color: #fff; text-shadow: 0 0 3px #0c0d16, 0 0 3px #0c0d16, 0 1px 2px #0c0d16; }
 [data-look="night"] #clock-box:not(.low, .ice) { color: #ffe9a8; }

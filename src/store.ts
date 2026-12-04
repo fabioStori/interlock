@@ -9,17 +9,23 @@ export function stored<T>(key: string, fallback: T): T {
 }
 export function store(key: string, value: unknown): void { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } }
 
-export const BEST = 'interlock.best', LOG = 'interlock.rounds', TAUGHT = 'interlock.taught', PAINTINGS = 'interlock.paintings';
+export const BEST = 'interlock.best', LOG = 'interlock.rounds', TAUGHT = 'interlock.taught', PAINTINGS = 'interlock.paintings', MUSIC = 'interlock.music';
 /** The last custom setup, as an address. */
 export const CUSTOM = 'interlock.custom';
-const SAVE = 'interlock.save', GALLERY = 'interlock.gallery', LOOKS = 'interlock.looks', KEEPSAKE = 'interlock.keepsake', TIPS = 'interlock.tips';
+const SAVE = 'interlock.save', GALLERY = 'interlock.gallery', LOOKS = 'interlock.looks', KEEPSAKE = 'interlock.keepsake', PAINTBOX = 'interlock.paintbox', PACK = 'interlock.pack', TIPS = 'interlock.tips';
 
 export const readSave = (): Save | null => stored<Save | null>(SAVE, null);
 export const writeSave = (s: Save | null): void => store(SAVE, s);
 
-/** The curio saved from the last campaign. */
-export const keepsake = (): string | null => { const id = stored<unknown>(KEEPSAKE, null); return typeof id === 'string' && curio(id) ? id : null; };
-export const keep = (id: string | null): void => store(KEEPSAKE, id);
+/** Tools kept for good. An older version kept a single one under another name. */
+export function paintbox(): string[] {
+  const list = stored<unknown>(PAINTBOX, []), old = stored<unknown>(KEEPSAKE, null);
+  return [...new Set([...(Array.isArray(list) ? list : []), old])].filter((id): id is string => typeof id === 'string' && !!curio(id));
+}
+export const keep = (ids: readonly string[]): void => { store(PAINTBOX, [...new Set(ids)]); store(KEEPSAKE, null); };
+/** What was packed last time. */
+export const lastPack = (): unknown => stored<unknown>(PACK, null);
+export const keepPack = (p: object): void => store(PACK, p);
 
 /** True the first time a tip is asked for. */
 export function firstTip(id: string): boolean {

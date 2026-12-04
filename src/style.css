@@ -78,17 +78,19 @@ body.right #hud { left: auto; right: 14px; }
 #tools button { flex: 1; padding: 5px 0; font-size: 12px; background: var(--quiet); color: var(--quiet-text); }
 #tools button[aria-pressed="false"] { opacity: .62; }
 
-/* Curios and boosters */
+/* Tools and supplies */
 #curios, #boosters { position: fixed; bottom: 12px; padding-top: 15px; display: flex; gap: 8px; pointer-events: none; align-items: flex-end; max-width: calc((100vw - var(--l) - var(--r) - 24px) * .62); }
 #curios { left: calc(var(--l) + 4px); }
 #boosters { right: calc(var(--r) + 4px); max-width: calc((100vw - var(--l) - var(--r) - 24px) * .38); }
 .chip { pointer-events: auto; position: relative; flex: 0 1 auto; min-width: min-content; min-height: 48px; display: flex; align-items: center; gap: 5px; background: var(--paper); color: var(--ink); border-radius: var(--radius); padding: 5px 8px 5px 6px; box-shadow: var(--edge); font-size: 13px; line-height: 1.1; text-align: left; border: 0; }
-.chip .icon { font-size: 21px; }
 .chip.empty { min-width: 46px; background: none; box-shadow: none; border: 2px dashed var(--slot); padding: 0; }
 .chip .tip { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px); width: 190px; background: var(--tip); color: var(--tip-text); border-radius: 8px; padding: 8px 10px; font-weight: 400; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .1s; z-index: 5; text-align: center; }
 .chip:focus-visible .tip, .chip.peek .tip { opacity: 1; }
 @media (hover: hover) { .chip:hover .tip { opacity: 1; } }
 .tip .who { display: none; }
+body.tight .chip .name { font-size: 0; }
+body.tight .chip .name kbd { font-size: 12px; }
+body.tight .tip .who { display: block; }
 .chip.fire { animation: fire .35s; }
 .chip.eye { cursor: pointer; }
 .chip.eye[aria-pressed="false"] { opacity: .55; }
@@ -124,18 +126,8 @@ body.right #hud { left: auto; right: 14px; }
 #card p { margin: 6px auto; font-weight: 400; max-width: 66ch; text-wrap: balance; }
 #card ul { text-align: left; text-wrap: pretty; font-weight: 400; line-height: 1.45; margin: 14px auto; max-width: 60ch; padding-left: 22px; }
 .row { display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 12px 0; }
-.offer { width: 142px; min-height: 168px; background: var(--paper); color: var(--ink); border-radius: calc(var(--radius) * 1.2); padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1.15; }
-.offer.booster { background: var(--paper2); }
-.offer .icon { font-size: 34px; line-height: 1.1; }
+.offer { background: var(--paper); color: var(--ink); border-radius: calc(var(--radius) * 1.2); display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
 .offer span.text { font-weight: 400; font-size: 13px; flex: 1; }
-.offer .price { background: var(--ink); color: var(--paper); border-radius: 8px; padding: 2px 12px; }
-.offer.sold { visibility: hidden; }
-.offer.shelf { width: 216px; min-height: 150px; }
-.offer .kind, .own .kind { font-size: 12px; }
-.offer .kind { background: var(--ink); color: var(--paper); border-radius: 20px; padding: 2px 12px; }
-.owned { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; margin: 8px 0; }
-.own { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
-.own small { opacity: .75; }
 .callout { background: var(--inset); border-radius: var(--radius); padding: 8px 16px; width: fit-content; }
 .keep button { font-size: 14px; padding: 7px 12px; }
 .keep button[aria-pressed="true"] { background: var(--go); color: var(--go-text); }
@@ -165,17 +157,10 @@ fieldset.form { border: 0; padding: 0; min-width: 0; grid-template-columns: repe
 fieldset.form legend { font-size: 13px; padding: 0; margin-bottom: 2px; }
 .form.two { grid-template-columns: 2fr 1fr; align-items: end; }
 .form.two fieldset { margin: 0; grid-template-columns: repeat(3, 1fr); }
-.giftbox { border: 3px dashed var(--head); border-radius: var(--radius); padding: 8px 12px 0; margin: 10px auto; width: fit-content; }
-.giftbox .row { margin: 8px 0; }
-.giftbox .offer { width: 180px; min-height: 120px; }
-.giftbox .icon { font-size: 24px; }
 .big-btn { font-size: 24px; padding: 12px 34px; background: var(--go); color: var(--go-text); }
 .quiet { background: var(--quiet); color: var(--quiet-text); }
-.mine { background: var(--inset); border-radius: var(--radius); padding: 5px 8px; display: flex; gap: 6px; align-items: center; font-size: 13px; }
-.mine button { padding: 3px 8px; font-size: 12px; background: var(--quiet); color: var(--quiet-text); box-shadow: none; }
 .payout { display: inline-grid; grid-template-columns: auto auto; gap: 1px 26px; text-align: left; font-weight: 400; }
 .payout b { color: var(--head); text-align: right; }
-.purse { color: var(--text); opacity: .8; }
 .villain { background: var(--alarm); color: #fff; border-radius: var(--radius); padding: 8px 16px; }
 .doors { align-items: stretch; gap: 20px; }
 .door { width: min(330px, 44%); background: var(--paper); color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 14px 14px 12px; border-radius: calc(var(--radius) * 1.4); }
@@ -242,7 +227,6 @@ body.calm .word { animation: fade 1s forwards !important; }
   .fan { margin-bottom: 32px; }
   .fan img { width: 124px; height: 92px; }
   .door .covered { height: 110px; }
-  .offer { min-height: 150px; }
 }
 
 /* Tutorial and guide */
@@ -303,9 +287,6 @@ body:is([data-step="2"], [data-step="3"]) #ticket { outline: 4px solid var(--hin
 #guide a { color: var(--head); font-weight: 700; }
 #guide :is(a, [role=tab]):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #guide .marks { align-items: center; gap: 5px 10px; }
-#guide .dabs { display: flex; flex-wrap: wrap; gap: 3px 12px; }
-#guide .dab { display: inline-flex; align-items: center; gap: 4px; }
-#guide .dab svg { width: 19px; height: 19px; }
 body.title #stage { visibility: hidden; }
 body.title #overlay:not(.solid) { background: none; }
 

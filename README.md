@@ -8,4 +8,4 @@ A fast jigsaw roguelite in the browser, played on public domain paintings. Proto
 
 Every push to `main` is tested and published by GitHub Actions.
 
-Paintings are CC0 images from The Metropolitan Museum of Art, which does not endorse this game. Library and font licences ship with the game in `licenses.txt`. No licence is granted for the game's own code.
+Paintings are CC0 images from The Metropolitan Museum of Art, which does not endorse this game. The music is public domain or CC0 recordings, mostly from Musopen; `public/music/music.json` names each one. Library and font licences ship with the game in `licenses.txt`. No licence is granted for the game's own code.

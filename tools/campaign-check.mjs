@@ -24,14 +24,14 @@ export function bot(round, s, rng, boosters) {
 }
 export function paint(camp, canvas, sk, rng, curios, boosters) {
   const layout = camp.layout(canvas), n = layout.rows * layout.cols, rand = () => Math.floor(rng() * 2 ** 24);
-  const board = { rows: layout.rows, cols: layout.cols, seed: rand(), families: Array.from({ length: n }, () => Math.floor(rng() ** 1.4 * 5)), layout };
-  const r = new Round({ board, time: 1, target: 1e9, curios, boss: camp.boss()?.id ?? null, memo: {}, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap });
+  const board = { rows: layout.rows, cols: layout.cols, seed: rand(), layout };
+  const r = new Round({ board, time: 1, target: 1e9, curios, boss: camp.boss()?.id ?? null, memo: {}, studies: camp.studies, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap });
   boosters = [...boosters]; let done = 0, used = 0;
   for (;;) { const t0 = r.clock; bot(r, sk, rng, boosters); if ([...r.active].every((p) => r.table.clusterOf(p).locked)) done++; used += t0 - r.clock; if (r.over) break; r.patch(); r.nextLevel(); }
   return { score: r.score, done, used, round: r };
 }
 const pc = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(a.length * p)], share = (a, f) => (Math.round(a.filter(f).length / a.length * 100) + '%').padStart(4);
-export const items = (k, rng, kind) => { const n = Math.min(5, k), ids = shuffle(CURIOS.map((c) => c.id), rng); return [kind === 'none' ? [] : kind === 'good' ? ['glue', 'vermilion', 'candle', 'block', 'hot'].slice(0, n) : ids.slice(0, n), kind === 'none' ? [] : [shuffle(BOOSTERS.map((b) => b.id), rng)[0]]]; };
+export const items = (k, rng, kind) => { const n = Math.min(5, k), ids = shuffle(CURIOS.map((c) => c.id), rng); return [kind === 'none' ? [] : kind === 'good' ? ['glue', 'encore', 'candle', 'block', 'hot'].slice(0, n) : ids.slice(0, n), kind === 'none' ? [] : [shuffle(BOOSTERS.map((b) => b.id), rng)[0]]]; };
 if (process.argv[1]?.endsWith('campaign-check.mjs')) {
   const SHAPES = ['rect', 'outside', 'frame', 'cross', 'steps'];
   for (const [i, p] of STANDARD.entries()) for (const how of p.boss || i === 0 ? ['rect'] : i % 2 === 0 || i === 1 ? SHAPES : ['rect']) {

@@ -1,20 +1,22 @@
 import 'pixi.js/unsafe-eval'; // lets the page forbid code built from text
 import { Application } from 'pixi.js';
+import { music } from './audio/music';
 import { setVolume, sounds, unlockAudio } from './audio/sounds';
-import { CampaignUi, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, esc, galleryHtml, looksHtml, num, payRows, plural, shopHtml, sparesText, textOf, tipHtml } from './cards';
+import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
+import { adviceFor, esc, galleryHtml, looksHtml, num, payRows, plural, shopHtml, sparesText, textOf, tipHtml, type Service } from './cards';
 import { Coach } from './coach';
 import { CustomUi } from './custom-ui';
 import { fromQuery } from './core/custom';
+import { sortable } from './drag';
 import { phone, say, short, touch, watch } from './device';
+import { pips, tile } from './icons';
 import { guideHtml, readyHtml, turnTo, type Page } from './guide';
 import { STANDARD, type Art } from './core/campaign';
-import { booster, curio, type ShelfId } from './core/items';
-import type { Subject } from './core/marks';
+import { booster, curio, type Eye, type ShelfId } from './core/items';
 import { Round, type BoardSpec, type GameEvent } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
-import { BEST, firstTip, gallery, keepLook, LOG, PAINTINGS, store, stored, TAUGHT, wardrobe } from './store';
+import { BEST, firstTip, gallery, keepLook, LOG, MUSIC, PAINTINGS, store, stored, TAUGHT, wardrobe } from './store';
 import { Fx } from './view/fx';
 import { isLook, wear, type LookId } from './view/looks';
 import { loadImage, preparePicture, type Picture } from './view/picture';
@@ -36,7 +38,7 @@ async function main(): Promise<void> {
   let playing = false, paused = false, shownScore = 0, lastSecond = 0, formulaUntil = 0, clockTime = 0;
   let clockless = false, noteOf = () => '', aimOf = () => '';
   let coach: Coach | null = null; // set during the practice round
-  const eyesOff = new Set<Subject>();
+  const eyesOff = new Set<Eye>();
 
   // ---- the look, and the room it leaves for the table
 
@@ -66,6 +68,7 @@ async function main(): Promise<void> {
   view.shape(phone(), short());
   fit();
   app.renderer.on('resize', fit);
+  app.renderer.on('resize', squeeze);
   document.fonts.addEventListener('loadingdone', fit);
 
   // ---- boards
@@ -80,9 +83,9 @@ async function main(): Promise<void> {
     const got = await (next ?? drawPainting());
     next = drawPainting();
     const { rows, cols } = run.plan(), picture = preparePicture(got.img, rows, cols);
-    return { board: { rows, cols, seed: randomSeed(), families: picture.families }, picture, info: got.info };
+    return { board: { rows, cols, seed: randomSeed(), looks: picture.looks }, picture, info: got.info };
   }
-  const sketch = () => run.boss()?.rules.sketch ?? [0.5, 0.36, 0.24][Math.min(2, Math.floor(run.index / 3))]!;
+  const sketch = () => [0.5, 0.36, 0.24][Math.min(2, Math.floor(run.index / 3))]!;
   /** The reference shows the same crop and colours as the board. */
   function showLid(i: Art, picture: Picture): void {
     info = i;
@@ -125,12 +128,15 @@ async function main(): Promise<void> {
     syncEyes();
     view.blocked = false;
     playing = true;
+    music.play(b.info.id);
+    if (round.primed.length && !round.mods.prepaint) view.after(1.2, () => tip('alike', 'Pieces that look alike were <b>painted in</b> for you, and fill the palette.'));
     if (ownedEyes().length) view.after(3, () => tip('eyes', `An <b>Eye</b> lights up pieces and the places they go. ${say('Press <kbd>E</kbd>', 'Tap it')} to turn it off and on.`));
   }
   const startRound = (practice = false) => once(async () => {
     mode = practice ? 'practice' : 'arcade';
     const plan = run.plan(), boss = run.boss(), got = await takeBoard();
-    const r = new Round({ board: got.board, time: ask.whole('time', 1, 9999) ?? plan.time, target: practice ? Infinity : ask.whole('target', 1, 1e9) ?? plan.target, curios: run.curios, boss: boss?.id ?? null, memo: run.memo });
+    const r = new Round({ board: got.board, time: ask.whole('time', 1, 9999) ?? plan.time + run.extra, target: practice ? Infinity : ask.whole('target', 1, 1e9) ?? plan.target, curios: run.curios, polish: run.polish, boss: boss?.id ?? null, memo: run.memo });
+    run.extra = 0;
     const name = boss ? boss.name : `Round ${run.index + 1}`;
     begin({
       round: r, run, info: got.info, picture: got.picture, sketch: sketch(), boss: !!boss, clockless: practice, name: practice ? 'Tutorial' : name,
@@ -170,16 +176,16 @@ async function main(): Promise<void> {
     const closing = events.some((e) => e.type === 'level' || e.type === 'end');
     for (const e of events) {
       if (e.type === 'slam') {
-        formula(e.chips, e.mult, e.pot ? `pot ${num(e.pot)} banked` : `${e.pieces.length} ${e.pieces.length === 1 ? 'piece' : 'pieces'}`);
+        formula(e.chips, e.mult, e.pot ? `palette ${num(e.pot)} used` : `${e.pieces.length} ${e.pieces.length === 1 ? 'piece' : 'pieces'}`);
         for (const id of e.curios) replay(document.querySelector(`#curios [data-id="${id}"]`), 'fire');
       } else if (e.type === 'join') { replay($('chips'), 'pop'); replay($('mult'), 'pop'); }
       else if (e.type === 'mistake') {
-        if (!e.forgiven) { replay($('flash'), 'on'); tip('mistake', 'A wrong place costs the pot, half the chain and time. <b>Not sure? Drop it on clear table</b>, which is free.'); }
-      } else if (e.type === 'special') tip('special', 'A <b>special</b>! Slam the piece with the mark to set it off.');
+        if (!e.forgiven) { replay($('flash'), 'on'); tip('mistake', 'A wrong place costs the palette, half the flow and time. <b>Not sure? Drop it on clear table</b>, which is free.'); }
+      } else if (e.type === 'special') tip('special', 'A <b>bonus piece</b>! Place the piece with the mark to set it off.');
       else if (e.type === 'target') {
         if (mode !== 'arcade' && closing) continue; // told with the level
         sounds.target();
-        if (mode === 'arcade') { $('cash').hidden = false; banner('Goal reached!', 'Keep going for coins, or cash in', 1.4, true); } else banner('Goal reached!', 'Finish the painting for gold', 1.4, true);
+        if (mode === 'arcade') { $('cash').hidden = false; banner('Goal reached!', 'Keep going for coins, or sign it', 1.4, true); } else banner('Goal reached!', 'Finish the painting for gold', 1.4, true);
       }
       else if (e.type === 'painting') finishPainting(e);
       else if (e.type === 'level') (mode === 'custom' ? own : camp).onLevel(e);
@@ -270,13 +276,14 @@ async function main(): Promise<void> {
     if (clockTime >= formulaUntil) {
       setText('chips', num(r.pot));
       setText('mult', fmtMult(r.mult));
-      setText('formula-note', r.pot ? 'pot × mult: slam to bank it' : 'pot × mult');
+      setText('formula-note', r.pot ? 'palette × multiplier: place to score' : 'palette × multiplier');
     }
     setText('clock', clockless && r.frozen <= 0 ? '∞' : r.frozen > 0 ? `❄ ${r.frozen.toFixed(1)}` : r.clock < 10 ? r.clock.toFixed(1) : String(Math.ceil(r.clock)));
     $('clock-box').classList.toggle('low', !clockless && r.running && r.clock < 10 && r.frozen <= 0);
-    if (!clockless && r.running && r.clock < 15 && run.boosters.length) tip('booster', `Short of time? Use a <b>booster</b>: ${say('click it, or press <kbd>1</kbd>', 'tap it')}.`);
+    if (!clockless && r.running && r.clock < 15 && run.boosters.length) tip('booster', `Short of time? Use a <b>supply</b>: ${say('click it, or press <kbd>1</kbd>', 'tap it')}.`);
     $('clock-box').classList.toggle('ice', r.frozen > 0);
     const sec = Math.ceil(r.clock);
+    music.rush(playing && !paused && !clockless && r.running && r.clock < 10 && r.frozen <= 0);
     if (sec !== lastSecond) {
       if (!clockless && r.running && sec <= 10 && r.frozen <= 0) sounds.clock();
       $('clock-box').style.setProperty('--left', String(clockless ? 1 : Math.min(1, sec / ((r.spec.levels?.[r.level]?.time ?? r.spec.time) + r.mods.time))));
@@ -289,7 +296,7 @@ async function main(): Promise<void> {
       $('links').classList.toggle('capped', r.cap < 20);
       [...$('links').children].forEach((e, i) => { e.className = `${i < r.combo ? 'on' : ''} ${i >= r.cap ? 'over' : ''}`; });
     }
-    $('heat').style.transform = `scaleX(${Math.max(0.004, r.heat)})`; // always drawn, or its first appearance stalls the GPU mid-slam
+    $('heat').style.transform = `scaleX(${Math.max(0.004, r.heat)})`; // always drawn, or its first appearance stalls the GPU mid-placement
     setText('coins', String(run.coins));
     const heat = playing ? Math.round(Math.min(1, r.combo / 12) * 10) / 10 : 0;
     if (heat !== shownHeat) { shownHeat = heat; $('glow').style.setProperty('--heat', String(heat)); }
@@ -309,18 +316,26 @@ async function main(): Promise<void> {
   function drawCards(): void {
     $('curios').innerHTML = Array.from({ length: CURIO_SLOTS }, (_, i) => {
       const c = run.curios[i] ? curio(run.curios[i]!) : null;
-      if (!c) return '<div class="chip empty" title="Room for a curio"></div>';
-      const body = `<span class="icon">${c.icon}</span><span class="name">${esc(c.name)}</span><span class="tip"><b class="who">${esc(c.name)}</b>${textOf(c, mode !== 'arcade')}${c.eye ? say(' (E)', '') : ''}</span>`;
+      if (!c) return '<div class="chip empty" title="Room for a tool"></div>';
+      const level = run.level(c.id), tip = `<span class="tip"><b class="who">${esc(c.name)} ${level > 1 ? pips(level) : ''}</b>${textOf(c, mode !== 'arcade', level)}${c.eye ? say(' (E)', '') : ''}</span>`;
+      const body = `<span class="icon">${tile(c.id, level)}</span><span class="name">${esc(c.name)}</span>${tip}`;
       return c.eye ? `<button class="chip eye" data-id="${c.id}" data-eye="${c.eye}" aria-pressed="${!eyesOff.has(c.eye)}" style="--eye:#${EYE_COLORS[c.eye].toString(16)}">${body}</button>` : `<div class="chip" tabindex="0" data-id="${c.id}">${body}</div>`;
     }).join('');
     $('boosters').innerHTML = Array.from({ length: BOOSTER_SLOTS }, (_, i) => {
       const b = run.boosters[i] ? booster(run.boosters[i]!) : null;
-      return b ? `<button class="chip" data-slot="${i}"><span class="icon">${b.icon}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)}</b>${esc(b.text)}</span></button>` : '<div class="chip empty" title="Room for a booster"></div>';
+      return b ? `<button class="chip" data-slot="${i}"><span class="icon">${tile(b.id)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)}</b>${textOf(b, mode !== 'arcade')}</span></button>` : '<div class="chip empty" title="Room for a supply"></div>';
     }).join('');
+    squeeze();
+  }
+  /** Names make way when the tools would run under the supplies. */
+  function squeeze(): void {
+    const on = document.body.classList, edge = (id: string, side: 'left' | 'right', at: 'first' | 'last') => $(id)[`${at}ElementChild`]?.getBoundingClientRect()[side] ?? 0;
+    on.remove('tight');
+    if (!on.contains('phone') && !on.contains('short')) on.toggle('tight', edge('curios', 'right', 'last') > edge('boosters', 'left', 'first') - 6);
   }
   const ownedEyes = () => run.curios.flatMap((id) => curio(id).eye ?? []);
   function syncEyes(): void { if (round) view.setEyes(ownedEyes().filter((s) => !eyesOff.has(s))); }
-  function flipEyes(list: Subject[]): void {
+  function flipEyes(list: Eye[]): void {
     if (!list.length) return;
     const off = list.some((s) => !eyesOff.has(s));
     for (const s of list) if (off) eyesOff.add(s); else eyesOff.delete(s);
@@ -329,7 +344,7 @@ async function main(): Promise<void> {
   }
   $('curios').onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-eye]');
-    if (b && !held) flipEyes([b.dataset.eye as Subject]);
+    if (b && !held) flipEyes([b.dataset.eye as Eye]);
   };
   function useBooster(i: number): void {
     const id = run.boosters[i];
@@ -344,7 +359,7 @@ async function main(): Promise<void> {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]');
     if (b && !held) { useBooster(+b.dataset.slot!); (document.activeElement as HTMLElement | null)?.blur(); }
   };
-  // A finger cannot hover: tapping a curio, or holding any card, shows what it does until the next touch.
+  // A finger cannot hover: tapping a tool, or holding any card, shows what it does until the next touch.
   let held = false, holdTimer = 0, wasBig = false;
   $('reference').onclick = () => { if (!wasBig && phone()) $('reference').classList.add('big'); };
   addEventListener('pointerdown', (e) => {
@@ -380,8 +395,9 @@ async function main(): Promise<void> {
     c.style.animation = 'none';
     void c.offsetWidth;
     c.style.animation = '';
+    music.hush(true);
   }
-  function closeCard(): void { $('overlay').hidden = true; }
+  function closeCard(): void { $('overlay').hidden = true; music.hush(false); }
 
   const host: Host = {
     view, art, base, card, banner, begin, stop, shop, drawLevels, title, once,
@@ -461,6 +477,8 @@ async function main(): Promise<void> {
     $('hall').onclick = () => { card(galleryHtml(art, gallery(), base)); $('home').onclick = title; };
     $('looks').onclick = looks;
     $('campaign').focus();
+    music.play('title');
+    music.hush(false);
   }
   function looks(): void {
     card(looksHtml(wardrobe().bosses, document.body.dataset.look as LookId));
@@ -480,25 +498,35 @@ async function main(): Promise<void> {
   function shop(o: ShopOptions): void {
     let first = true;
     const draw = () => {
-      const html = shopHtml(run, { title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign });
+      const html = shopHtml(run, { studies: o.studies?.() ?? { offer: [], held: [] }, counter: o.counter(), title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign });
       if (first) { card(html); $('card').onclick = pick; } else $('card').innerHTML = html;
       first = false;
       $('reroll').onclick = () => { o.reroll(); sounds.pick(); o.changed?.(); draw(); };
       $('go').onclick = () => { if (!starting) o.leave(); };
       if (o.quit) $('quit').onclick = o.quit;
+      sortable($('slots'), '[data-tool]', '.grab', (from, to, keys) => {
+        run.moveCurio(from, to);
+        sounds.pick();
+        o.changed?.();
+        draw();
+        if (keys) document.querySelector<HTMLElement>(`[data-tool="${to}"]`)?.focus();
+      });
       drawCards();
     };
     const pick = (e: MouseEvent) => {
       const t = e.target as HTMLElement, get = (k: string) => t.closest<HTMLElement>(`[data-${k}]`)?.dataset[k];
-      const buy = get('buy'), shelf = get('shelf') as ShelfId | undefined, sell = get('sell'), move = get('move'), take = get('take');
+      const buy = get('buy'), shelf = get('shelf') as ShelfId | undefined, sell = get('sell'), polish = get('polish'), take = get('take'), lesson = get('study'), counter = get('counter') as Service['id'] | undefined;
       if (buy) { if (!run.buy(run.offers[+buy] as Offer)) return; sounds.cash(); }
       else if (shelf) { if (!o.open(shelf)) return; sounds.pick(); }
       else if (take) { if (!o.take?.(take)) return; sounds.special(); }
+      else if (lesson) { if (!o.takeStudy?.(lesson)) return; sounds.special(); }
       else if (sell) { const [k, i] = sell.split(','); run.sell(k as 'curio' | 'booster', +i!); sounds.pick(); }
-      else if (move) { const [i, by] = move.split(','); run.moveCurio(+i!, +by!); sounds.pick(); }
+      else if (polish) { if (!run.polishUp(polish)) return; sounds.special(); }
+      else if (counter) { if (!o.serve(counter)) return; sounds.cash(); }
       else return;
       o.changed?.();
       draw();
+      if (polish) replay(document.querySelector(`[data-tool="${run.curios.indexOf(polish)}"] .tile`), 'pop');
     };
     draw();
   }
@@ -511,7 +539,8 @@ async function main(): Promise<void> {
     shop({
       campaign: false, title: 'Shop', button: 'Next round',
       rows: payRows([['Round won', pay.base], ['Time left', pay.time], ['Paintings finished', pay.paintings], ['No mistakes', pay.flawless]]),
-      next: () => `<p>Next: <b>${boss ? `${boss.name}. ${boss.text}` : `Round ${run.index + 2}`}</b>. Goal ${num(plan.target)}, ${plan.rows * plan.cols} pieces, ${plan.time}s</p>`,
+      next: () => `<p>Next: <b>${boss ? `${boss.name}. ${boss.text}` : `Round ${run.index + 2}`}</b>. Goal ${num(plan.target)}, ${plan.rows * plan.cols} pieces, ${plan.time + run.extra}s</p>`,
+      counter: () => [sitting(run, 'in the next round')], serve: () => run.buySitting(),
       gift: () => [], rerollCost: () => run.rerollCost, open: (id) => run.open(id), reroll: () => { run.reroll(); },
       leave: () => { run.index++; startRound(); },
     });
@@ -526,7 +555,7 @@ async function main(): Promise<void> {
   function defeat(r: Round): void {
     const advice = adviceFor(r, run);
     card(`<h2>${num(r.spec.target - r.score)} short</h2><p>${esc($('round-name').textContent ?? '')}: ${num(r.score)} of ${num(r.spec.target)}</p>
-      <p>Best slam ${num(r.bestSlam)} · Longest chain ${r.bestCombo} · Mistakes ${r.mistakes}</p><p>Run total ${num(runScore)}. ${saveBest()}</p>${advice ? tipHtml(advice) : ''}
+      <p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo} · Mistakes ${r.mistakes}</p><p>Run total ${num(runScore)}. ${saveBest()}</p>${advice ? tipHtml(advice) : ''}
       <div class="row"><button class="quiet" id="home">Title</button><button class="big-btn" id="go">Go again <kbd>Enter</kbd></button></div>`);
     $('go').onclick = newRun;
     $('home').onclick = title;
@@ -534,7 +563,7 @@ async function main(): Promise<void> {
   }
   function victory(r: Round): void {
     sounds.target();
-    card(`<h2>The gallery is complete!</h2><p>Run total ${num(runScore)}. ${saveBest()}</p><p>Best slam ${num(r.bestSlam)} · Longest chain ${r.bestCombo}</p>
+    card(`<h2>The gallery is complete!</h2><p>Run total ${num(runScore)}. ${saveBest()}</p><p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo}</p>
       <div class="row"><button class="quiet" id="home">Title</button><button class="quiet" id="more">Keep going (endless)</button><button class="big-btn" id="go">New run</button></div>`);
     $('go').onclick = newRun;
     $('home').onclick = title;
@@ -548,7 +577,8 @@ async function main(): Promise<void> {
     b.onclick = () => { on = !on; show(); b.blur(); };
     show();
   };
-  toggle('sound', true, (v) => setVolume(v ? 0.6 : 0));
+  toggle('sound', true, (v) => { setVolume(v ? 0.6 : 0); music.withSound(v); });
+  toggle('music', stored(MUSIC, true), (v) => { store(MUSIC, v); music.toggle(v); });
   toggle('motion', matchMedia('(prefers-reduced-motion: reduce)').matches, (v) => { fx.reduced = v; document.body.classList.toggle('calm', v); });
   function pause(): void {
     if (!playing || paused) return;
@@ -560,7 +590,7 @@ async function main(): Promise<void> {
     $('go').focus();
   }
   /** On a small screen the column's buttons are in the pause card. */
-  const settings = () => (phone() || short() ? `<div class="row keep">${['sound', 'motion'].map((id) => `<button class="quiet" data-press="${id}" aria-pressed="${$(id).getAttribute('aria-pressed')}">${$(id).textContent}</button>`).join('')}</div>` : '');
+  const settings = () => (phone() || short() ? `<div class="row keep">${['sound', 'music', 'motion'].map((id) => `<button class="quiet" data-press="${id}" aria-pressed="${$(id).getAttribute('aria-pressed')}">${$(id).textContent}</button>`).join('')}</div>` : '');
   $('card').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-press]');
     if (!b) return;
@@ -580,8 +610,9 @@ async function main(): Promise<void> {
     const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics' };
     turnTo(guide, document.querySelector('#card .form') ? 'custom' : document.body.classList.contains('title') && mode !== 'campaign' ? 'basics' : here[mode]);
     guide.showModal();
+    music.hush(true);
   }
-  guide.addEventListener('close', () => { if (guideStopped) paused = false; guideStopped = false; });
+  guide.addEventListener('close', () => { music.hush(!$('overlay').hidden && !document.body.classList.contains('title')); if (guideStopped) paused = false; guideStopped = false; });
   guide.onclick = (e) => {
     const t = e.target as HTMLElement, page = t.closest<HTMLElement>('[data-page]')?.dataset.page;
     if (page) turnTo(guide, page as Page);

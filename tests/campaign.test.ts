@@ -9,6 +9,7 @@ import { makeLayout, shapeLayout, type Layout, type Shape } from '../src/core/la
 import { markedPieces } from '../src/core/marks';
 import { Round, SECOND_POINTS, type GameEvent, type RoundSpec } from '../src/core/round';
 import { connected, fittedSections, outsideIn, sizes } from '../src/core/sections';
+import { EMPTY, allowed, budget, readPack } from '../src/core/paintbox';
 import { LOOK_ORDER, unlocked } from '../src/view/looks';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
@@ -32,7 +33,7 @@ describe.each(boards)('the %s board', (_name, layout) => {
   });
 
   it.each([1, 2, 3, 4, 5])('can be solved piece by piece, seed %i', (seed) => {
-    const r = new Round({ board: { rows: layout.rows, cols: layout.cols, seed, families: noise(layout.rows * layout.cols, seed).map((c) => c % 5), layout }, time: 1e6, target: 1e12, curios: [], boss: null, memo: {} });
+    const r = new Round({ board: { rows: layout.rows, cols: layout.cols, seed, layout }, time: 1e6, target: 1e12, curios: [], boss: null, memo: {} });
     r.running = true;
     let steps = 0;
     while (!r.complete && steps++ < 200) {
@@ -61,7 +62,7 @@ it('cuts straight edges around a hole', () => {
 describe('levels', () => {
   const make = (over: Partial<RoundSpec> = {}) => {
     const l = makeLayout(3, 4), cells = [[0, 1, 4, 5], [2, 3, 6, 7], [8, 9, 10, 11]];
-    const r = new Round({ board: { rows: 3, cols: 4, seed: 5, families: l.cells.map((p) => p % 5) }, time: 0, target: 1e9, curios: [], boss: null, memo: {}, levels: cells.map((c, i) => ({ cells: c, time: 40, ...(i < 2 ? { pace: 100 } : {}) })), ...over });
+    const r = new Round({ board: { rows: 3, cols: 4, seed: 5, layout: l }, time: 0, target: 1e9, curios: [], boss: null, memo: {}, levels: cells.map((c, i) => ({ cells: c, time: 40, ...(i < 2 ? { pace: 100 } : {}) })), ...over });
     r.running = true;
     return r;
   };
@@ -142,7 +143,7 @@ describe('levels', () => {
 
 describe('a campaign', () => {
   const colors = (c: Campaign, x: Canvas) => noise(c.layout(x).rows * c.layout(x).cols, 3);
-  const board = (c: Campaign, x: Canvas) => new Round({ board: { rows: c.layout(x).rows, cols: c.layout(x).cols, seed: c.boardSeed, families: colors(c, x).map((k) => k % 5), layout: c.layout(x), marks: c.marks(x) }, time: 0, target: x.goal, curios: c.run.curios, boss: c.boss()?.id ?? null, memo: c.run.memo, levels: c.levels(x, colors(c, x)), ...(c.chainCap === undefined ? {} : { chainCap: c.chainCap }) });
+  const board = (c: Campaign, x: Canvas) => new Round({ board: { rows: c.layout(x).rows, cols: c.layout(x).cols, seed: c.boardSeed, layout: c.layout(x), marks: c.marks(x) }, time: 0, target: x.goal, curios: c.run.curios, boss: c.boss()?.id ?? null, memo: c.run.memo, levels: c.levels(x, colors(c, x)), ...(c.chainCap === undefined ? {} : { chainCap: c.chainCap }) });
   /** Plays one painting by hand-feeding a score. */
   const play = (c: Campaign, met: boolean, pick = 0) => {
     const x = c.choices()[pick]!;
@@ -186,16 +187,33 @@ describe('a campaign', () => {
     expect(c.phase).toBe('done');
   });
 
-  it('covers three misses with spare canvases, then ends', () => {
+  it('covers three misses with spare canvases, each with a study to choose, then ends', () => {
     const c = new Campaign(3, art);
     for (let n = 1; n <= 3; n++) {
       expect(play(c, false)).toMatchObject({ spare: true, lost: false, again: false, reward: null });
       expect(c.spares).toBe(SPARES - n);
+      expect(c.studyOffer.length).toBe(3);
+      expect(c.studyOffer.some((id) => c.studies.includes(id))).toBe(false);
+      const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;
+      expect([back.studyOffer, back.studies]).toEqual([c.studyOffer, c.studies]);
+      expect(c.takeStudy('none')).toBe(false);
+      expect(c.takeStudy(c.studyOffer[0]!)).toBe(true);
+      expect([c.studies.length, c.studyOffer]).toEqual([n, []]);
       c.leaveShop();
       expect(c.index).toBe(n);
     }
     expect(play(c, false).lost).toBe(true);
     expect(c.phase).toBe('done');
+  });
+
+  it('puts the studies away when a goal is reached', () => {
+    const c = new Campaign(4, art);
+    play(c, false);
+    c.takeStudy(c.studyOffer[0]!);
+    c.leaveShop();
+    expect(c.studies.length).toBe(1);
+    play(c, true);
+    expect([c.studies, c.studyOffer]).toEqual([[], []]);
   });
 
   it('covers a missed boss too, and pays extra only for a beaten one', () => {
@@ -298,7 +316,7 @@ describe('custom games', () => {
       const levels = customLevels({ ...PLAIN, board, split }, layout, colors, 5);
       expect(levels.length).toBe(split === '1' ? 1 : 3);
       expect(levels.flatMap((l) => l.cells).sort((a, b) => a - b)).toEqual([...layout.cells]);
-      const r = new Round({ board: { rows: layout.rows, cols: layout.cols, seed: 5, families: colors.map((c) => c % 5), layout }, time: 0, target: Infinity, curios: [], boss: null, memo: {}, levels });
+      const r = new Round({ board: { rows: layout.rows, cols: layout.cols, seed: 5, layout }, time: 0, target: Infinity, curios: [], boss: null, memo: {}, levels });
       for (let i = 0; i < 200 && !r.over; i++) { if (r.between) r.nextLevel(); const c = r.loose()[0]!; r.table.move(c, 0.1, 0); r.drop(c); }
       expect([r.over, r.patched.length]).toEqual([true, 0]);
     }
@@ -340,7 +358,7 @@ describe('marks', () => {
     }
   });
   it('feed the passives that count them', () => {
-    const make = (curios: string[]) => { const r = new Round({ board: { rows: 2, cols: 2, seed: 1, families: [0, 1, 2, 3], marks: { face: [0, 1, 2, 3] } }, time: 60, target: 1e9, curios, boss: null, memo: {} }); const c = r.loose()[0]!; r.table.move(c, 0.1, 0); return kind(r.drop(c), 'slam')!; };
+    const make = (curios: string[]) => { const r = new Round({ board: { rows: 2, cols: 2, seed: 1, marks: { face: [0, 1, 2, 3] } }, time: 60, target: 1e9, curios, boss: null, memo: {} }); const c = r.loose()[0]!; r.table.move(c, 0.1, 0); return kind(r.drop(c), 'slam')!; };
     expect(curio('portraitist').subject).toBe('face');
     expect(make(['portraitist']).mult).toBe(make([]).mult + 2);
   });
@@ -350,4 +368,23 @@ it('hands over one look for each boss until none is left', () => {
   expect(unlocked(0)).toEqual(['theatre']);
   expect(unlocked(4)).toEqual(LOOK_ORDER);
   expect(unlocked(5)).toEqual(LOOK_ORDER);
+});
+
+describe('the paintbox', () => {
+  const owned = ['glue', 'hot'];
+  it('packs what the points allow', () => {
+    expect(allowed(EMPTY, [], 0)).toBe(true);
+    expect(allowed({ ...EMPTY, curios: ['glue'] }, owned, 0)).toBe(true); // 5 of 5
+    expect(allowed({ ...EMPTY, curios: ['hot'] }, owned, 0)).toBe(false); // 7 of 5
+    expect(allowed({ ...EMPTY, curios: ['hot'], spares: -1 }, owned, 0)).toBe(true);
+    expect(allowed({ ...EMPTY, curios: ['solo'] }, owned, 9)).toBe(false); // not owned
+    expect(allowed({ ...EMPTY, boosters: ['ice', 'ice'] }, owned, 9)).toBe(false);
+    expect(budget(100)).toBe(budget(13));
+  });
+  it('is read back only if it still fits', () => {
+    const p = { curios: ['glue'], boosters: [], coins: 0, spares: 0 };
+    expect(readPack(p, owned, 0)).toEqual(p);
+    expect(readPack(p, [], 0)).toEqual(EMPTY);
+    for (const x of [null, 3, {}, { curios: 'glue', coins: 'x' }, { spares: -99 }, { coins: 1e9 }]) expect(readPack(x, owned, 0)).toEqual(EMPTY);
+  });
 });
