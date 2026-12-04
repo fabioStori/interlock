@@ -83,6 +83,17 @@ const ART: Record<string, string> = {
   ticket: b(6, 8, 24, 48, T, 3) + b(34, 8, 24, 48, T, 3) + l('M8 24h20M8 40h20M36 24h20M36 40h20', K, 3) + c(14, 18, 3, R) + c(22, 34, 3, B) + c(42, 34, 3, G) + c(50, 18, 3, Y) + c(44, 50, 3, P),
   box: f('M6 28h52v28q0 3-3 3H9q-3 0-3-3z', T) + f('M6 28L12 8h40l6 20z', O) + c(18, 20, 4, R, 'stroke-width="2"') + c(32, 18, 4, Y, 'stroke-width="2"') + c(46, 20, 4, B, 'stroke-width="2"') + b(27, 26, 10, 10, Y, 2),
   gift: b(8, 26, 48, 32, R, 3) + b(5, 17, 54, 12, P, 3) + b(28, 17, 8, 41, Y, 0) + f('M32 17Q16 14 18 6q8-4 14 11q6-15 14-11q2 8-14 11z', Y),
+  tesserae: [[6, 6, R], [25, 6, Y], [44, 8, B], [6, 25, G], [26, 25, O], [44, 27, R], [8, 44, B], [26, 44, V], [44, 45, Y]].map(([x, y, k]) => b(x as number, y as number, 15, 14, k as string, 2, 'stroke-width="2"')).join(''),
+  stipple: canvasOn(5, 7, 54, 50, W) + [[16, 18, R], [24, 22, R], [32, 18, O], [40, 24, O], [48, 20, Y], [20, 32, B], [30, 34, B], [40, 36, G], [48, 32, G], [24, 44, V], [36, 46, V], [46, 44, P]].map(([x, y, k]) => c(x as number, y as number, 3, k as string, bare)).join(''),
+  impasto: l('M6 52q10-20 22-10t26-12', K, 13) + l('M6 52q10-20 22-10t26-12', O, 8) + l('M10 48q8-12 18-6', Y, 3) + spark(48, 16, 10) + `<g transform="translate(-2 2) rotate(-90 20 18) scale(.6)">${b(10, 4, 20, 34, M, 3)}${b(16, 38, 8, 20, T, 3)}</g>`,
+  stretcher: f('M6 6h52v10H16v42H6z', T) + f('M58 6v52H6V48h42V6z', T) + l('M14 14l8 8M50 14l-8 8M14 50l8-8M50 50l-8-8', K, 3) + b(26, 26, 12, 12, Y, 2, 'stroke-width="2"'),
+  cartouche: f('M32 4q8 6 18 4q4 10 10 14-4 10 0 20-6 4-10 14-10-2-18 4-8-6-18-4-4-10-10-14 4-10 0-20 6-4 10-14 10 2 18-4z', Y) + b(18, 20, 28, 24, S, 3, 'stroke-width="2"') + f('M18 44V38l8-7 6 6 5-4 9 7v4z', G, 'stroke-width="2"'),
+  fresco: f('M4 6h56v52H4z', '#e8d2a8') + f('M4 6h28v24q-6 8-14 2T4 34z', P, 'stroke-width="2"') + f('M60 58H30q2-14 12-16t18-10z', B, 'stroke-width="2"') + l('M20 40l8 6M34 20l6 4M44 12l-4 8', T, 2.5) + c(46, 22, 5, Y),
+  sfumato: `<g opacity=".45">${c(22, 28, 18, V, bare)}${c(42, 36, 18, B, bare)}</g>` + `<g opacity=".7">${c(30, 30, 11, P, bare)}${c(38, 34, 10, S, bare)}</g>` + c(34, 32, 5, W) + spark(52, 12, 7) + spark(10, 52, 6, W),
+  divisionism: [R, O, Y, G, B, V].flatMap((k, i) => [0, 1, 2].map((j) => c(12 + i * 8, 14 + j * 16 + (i % 2) * 8, 3.5, k, bare))).join('') + `<g transform="translate(26 -6) scale(.7)">${brush(Y, true)}</g>`,
+  silhouette: canvasOn(5, 5, 54, 54, W) + f('M22 52q-2-12 6-16-6-6-2-14t12-4 6 12-4 8q8 4 8 14z', K, bare) + jig(4, 4, 0.36, R),
+  tableau: b(4, 8, 56, 50, Y, 4) + b(10, 14, 44, 38, S, 1) + c(22, 28, 6, '#ffd9b0') + f('M14 52q1-14 8-14t8 14z', R, 'stroke-width="2"') + c(42, 28, 6, '#ffd9b0') + f('M34 52q1-14 8-14t8 14z', B, 'stroke-width="2"') + leaf(32, 22, 4),
+  clamp: f('M10 8h34v12H22v30h22v12H10z', B) + b(40, 22, 6, 26, M, 1) + l('M46 35h12', K, 4) + b(54, 26, 6, 18, T, 2) + b(26, 24, 12, 22, Y, 1, 'stroke-width="2"'),
   face: c(32, 32, 24, O) + c(24, 27, 3.500, K, bare) + c(40, 27, 3.500, K, bare) + l('M20 38q12 12 24 0', K, 4),
   tree: b(28, 38, 8, 20, T, 2) + leaf(32, 18, 13),
 };
@@ -91,7 +102,7 @@ const ART: Record<string, string> = {
 export const art = (id: string): string => `<svg class="art" viewBox="0 0 64 64" aria-hidden="true"><g stroke="${K}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${ART[id] ?? ART.canvas}</g></svg>`;
 export const has = (id: string): boolean => id in ART;
 
-const SHELF_ICON: Record<ShelfId, string> = { slams: 'block', studio: 'candle', makers: 'splatter', specials: 'powder', subjects: 'colour-eye', fills: 'undercoat', boosters: 'knife' };
+const SHELF_ICON: Record<ShelfId, string> = { mosaic: 'block', singles: 'solo', flow: 'candle', makers: 'splatter', fills: 'undercoat', frame: 'frame', subjects: 'colour-eye', studio: 'clock', boosters: 'knife' };
 export const shelfIcon = (id: ShelfId): string => `<span class="tile kind-${id}">${art(SHELF_ICON[id])}</span>`;
 /** A card's tile: its drawing, its kind's colour, and its effect in a few characters. */
 export function tile(id: string, level = 1, badge = true): string {

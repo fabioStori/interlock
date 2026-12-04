@@ -5,7 +5,7 @@ import { makeCut, type CutStyle, type Path } from './core/cut';
 import type { Layout } from './core/layout';
 import { regionsOf } from './core/living';
 import type { Part, Parts } from './core/marks';
-import { areaOf, borrowable, COMMISSION_PRIZE, graftedCells, graftsFor, isPart, KIND_WORDS, mixTitle, type Borrow, type Commission, type Graft } from './core/mix';
+import { areaOf, bestBorrow, COMMISSION_PRIZE, graftedCells, graftsFor, isPart, KIND_WORDS, mixTitle, type Borrow, type Commission, type Graft } from './core/mix';
 import type { RoundSpec } from './core/round';
 import type { TwistId } from './core/twists';
 import { loadImage, measure, preparePicture, type Picture } from './view/picture';
@@ -68,40 +68,12 @@ export async function extrasFor(on: ReadonlySet<TwistId>, o: Board & { forgeries
 
 // ---- Borrowed parts
 
-export interface BorrowOption { kind: Part; from: Art; thumb: string }
-/** Parts of this painting that a hung painting (or, with none hung, another painting) also has, each with a picture of the mix. */
-export async function borrowOptions(o: Board & { hung: readonly string[]; seed: number }): Promise<{ options: BorrowOption[]; hung: boolean }> {
-  const { rows, cols } = o.layout;
+/** The part of a hung painting (or, with none hung, of another painting) that fits this one best, borrowed without asking. */
+export function pickBorrow(o: Board & { hung: readonly string[]; seed: number }): Borrow | null {
   const hung = o.art.filter((a) => a.id !== o.info.id && o.hung.includes(a.id)), from = hung.length ? hung : o.art.filter((a) => a.id !== o.info.id);
   const pool: Art[] = [], left = [...from];
   for (let i = 0; i < 20 && left.length; i++) pool.push(left.splice((Math.imul(o.seed + i, 0x9e3779b1) >>> 0) % left.length, 1)[0]!);
-  const found = borrowable(o.parts, o.layout, pool.map((a) => ({ id: a.id, parts: partsOf(a, o.layout) })));
-  const polys = polygons(o);
-  const options = await Promise.all(found.map(async (b) => {
-    const art = pool.find((a) => a.id === b.from)!, mix = mixed(o.picture, [{ picture: await prepared(o.base, art, rows, cols), grafts: b.grafts }], polys, rows, cols);
-    return { kind: b.kind, from: art, thumb: thumb(mix.canvas) };
-  }));
-  return { options, hung: hung.length > 0 };
-}
-function thumb(c: HTMLCanvasElement): string {
-  const out = document.createElement('canvas'), w = 320;
-  out.width = w;
-  out.height = Math.round((w * c.height) / c.width);
-  out.getContext('2d')!.drawImage(c, 0, 0, out.width, out.height);
-  return out.toDataURL('image/jpeg', 0.85);
-}
-
-/** Asks which part to borrow, if any. */
-export function askBorrow(card: (html: string) => void, info: Art, options: readonly BorrowOption[], hung: boolean): Promise<Borrow | null> {
-  card(`<h2>Borrow a part?</h2><p>Swap one part of <b>${esc(info.title)}</b> for the same part of ${hung ? 'a painting you have hung' : 'another painting'}: a sky for a sky, a face for a face. <b>Borrowed pieces pay double paint</b>: 20 a piece instead of 10. The painting is hung with the mix.</p>
-    <div class="row borrows">${options.map((x, i) => `<button class="door borrow" data-borrow="${i}"><img src="${x.thumb}" alt=""><b>${KIND_WORDS[x.kind].the}</b><span>from ${esc(x.from.title)}, ${esc(x.from.artist)}</span></button>`).join('')}</div>
-    <div class="row"><button class="big-btn quiet" data-borrow="none">Paint it as it is</button></div>`);
-  return new Promise((done) => {
-    for (const b of document.querySelectorAll<HTMLElement>('#card [data-borrow]')) b.onclick = () => {
-      const x = b.dataset.borrow === 'none' ? null : options[+b.dataset.borrow!]!;
-      done(x ? { kind: x.kind, from: x.from.id } : null);
-    };
-  });
+  return bestBorrow(o.parts, o.layout, pool.map((a) => ({ id: a.id, parts: partsOf(a, o.layout) })));
 }
 
 // ---- Commissions

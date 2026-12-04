@@ -68,9 +68,6 @@ body.right #hud { left: auto; right: 14px; }
 #breakdown .total { margin: 4px 0 0; font-size: 15px; }
 #breakdown.on { animation: slam .25s; }
 /* Borrowed sky: the parts on offer, each as a picture of the mix. Commissions: the patron's request on a canvas. */
-.borrows { gap: 12px; }
-.door.borrow { width: min(220px, 30%); padding: 10px; }
-.door.borrow img { width: 100%; height: 130px; object-fit: contain; margin-bottom: 4px; }
 .door .commission { margin-top: 6px; padding: 5px 8px; border: 2px solid #c9962b; border-radius: 8px; background: #f2c14e33; display: flex; flex-direction: column; gap: 1px; font-weight: 400; font-size: 14px; }
 .door .commission small { font-weight: 700; }
 .commission-done { font-weight: 400; }

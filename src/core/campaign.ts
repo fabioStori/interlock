@@ -3,10 +3,11 @@ import { collection, paintingsIn } from './collections.ts';
 import type { Borrow, Commission } from './mix.ts';
 import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { USUAL, readRules, type Rules } from './difficulty.ts';
-import { CHAIN_CAP, CURIOS, EYES, SHELVES, VILLAINS, booster, curio, BOOSTERS, gentleFirst, type Boss, type Curio, type ShelfId } from './items.ts';
+import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, PAIRS, SHELVES, VILLAINS, booster, curio, BOOSTERS, gentleFirst, type Boss, type Curio, type ShelfId } from './items.ts';
+import { TWISTS, type TwistId } from './twists.ts';
 import { makeLayout, MASKS, shapeLayout, type Layout, type Shape } from './layout.ts';
 import { LEAST, markedPieces, partsOn, SUBJECTS, type Marks, type Parts, type Subject } from './marks.ts';
-import type { Level, Resume, Round } from './round.ts';
+import type { Level, Resume, Round, Special } from './round.ts';
 import type { Pack } from './paintbox.ts';
 import { COINS_PER_POINT } from './paintbox.ts';
 import { Run, type Offer } from './run.ts';
@@ -18,15 +19,29 @@ const plan = (rows: number, cols: number, a: number, b: number, c: number, goal:
 export const STANDARD: PaintingPlan[] = [
   plan(4, 6, 45, 45, 60, 3500), plan(5, 6, 45, 45, 60, 4500), plan(5, 7, 50, 50, 65, 6500), plan(5, 7, 55, 55, 70, 8000, true),
   plan(6, 6, 55, 55, 70, 13000), plan(5, 8, 60, 60, 75, 16000), plan(6, 8, 75, 75, 90, 19000, true),
-  plan(6, 8, 70, 70, 90, 23500), plan(6, 9, 80, 80, 95, 28500), plan(7, 10, 105, 105, 125, 32000, true),
+  plan(6, 8, 70, 70, 90, 26000), plan(6, 9, 80, 80, 95, 31500), plan(7, 10, 105, 105, 125, 36000, true),
 ];
 /** What lifting the cloths off the next canvases costs. */
 export const LIFT_PRICE = 4;
 export const START_BOOSTERS = ['knife', 'hourglass'];
 /** A special canvas asks for this much more than its size would. */
 export const SPECIAL_GOAL = 1.15, SPECIALS = 4;
-/** How often a canvas is cut in the usual way. */
-const CLASSIC = 0.45;
+/** How often a canvas is cut in the usual way: always at first, then mostly, then less. */
+const CLASSIC = 0.45, MOSTLY_CLASSIC = 0.7;
+
+// ---- What a campaign brings in, painting by painting (0 is the first). Arcade, daily and custom games have everything from the start.
+/** The first painting with Splashes, with Swatches, with new cuts, with canvases of other shapes. */
+export const TAUGHT = { splash: 1, swatch: 2, cuts: 2, odd: 4 } as const;
+/** The painting after which each shelf is in the shop. */
+export const SHELF_FROM: Record<ShelfId, number> = { mosaic: 0, singles: 0, flow: 0, studio: 0, boosters: 0, makers: 1, frame: 2, fills: 3, subjects: 3 };
+/** The painting after which pairings can be on a shelf. */
+export const PAIRS_FROM = 4;
+/** The first painting of each idea on trial, if it is switched on. */
+export const IDEA_FROM: Record<TwistId, number> = { museum: 0, living: 1, commission: 2, borrowed: 4, forgeries: 5, abyme: 9 };
+/** Supplies a covered canvas can hold before Swatches come in. */
+const SIMPLE_SUPPLIES = ['hourglass', 'ice', 'knife', 'turps'];
+/** The paintings that can be a canvas of another shape: after the second boss's teaching, none on a boss. */
+const ODD_SPOTS = [4, 5, 7, 8];
 /** Painting score that earns a coin after levels 1 and 2, as a share of the goal. */
 export const PACE = [0.28, 0.6] as const;
 
@@ -113,7 +128,7 @@ export class Campaign {
     this.run.boosters = this.run.boosters.slice(-this.run.supplyRoom || this.run.boosters.length).slice(0, this.run.supplyRoom);
     const rng = makeRng(mix(seed, 1));
     this.bosses = gentleFirst(shuffled(VILLAINS, rng)).slice(0, 3);
-    const spots = shuffled(STANDARD.flatMap((p, i) => (p.boss || i === 0 ? [] : [i])), rng).slice(0, SPECIALS);
+    const spots = shuffled(ODD_SPOTS, rng).slice(0, SPECIALS);
     const kinds = shuffled([...(Object.keys(MASKS) as Exclude<Shape, 'rect'>[]), 'outside' as const], rng);
     this.specials = new Map(spots.map((s, i) => [s, kinds[i]!]));
   }
@@ -140,8 +155,10 @@ export class Campaign {
     const fresh = shuffled(this.deck.filter((i) => !this.used.includes(i)), rng), all = [...fresh, ...shuffled(this.deck.filter((i) => this.used.includes(i)), rng)];
     const shows = (i: number) => wanted.filter((s) => (this.art[i]!.marks[s]?.length ?? 0) > 0).length;
     const left = wanted.length ? all.sort((a, b) => Number(fresh.includes(b)) - Number(fresh.includes(a)) || shows(b) - shows(a)) : all;
-    const rewards: Reward[] = shuffled<Reward>([{ kind: 'coins', coins: 3 }, { kind: 'booster', id: shuffled(BOOSTERS, rng)[0]!.id }, { kind: 'reroll' }], rng);
-    const cuts = [0, 1, 2].map((): CutStyle => { const a = rng(), b = rng(); return this.index === 0 || a < CLASSIC ? 'classic' : CUTS[1 + Math.floor(b * (CUTS.length - 1))]!; });
+    const supplies = this.index < TAUGHT.swatch ? BOOSTERS.filter((b) => SIMPLE_SUPPLIES.includes(b.id)) : BOOSTERS;
+    const rewards: Reward[] = shuffled<Reward>([{ kind: 'coins', coins: 3 }, { kind: 'booster', id: shuffled(supplies, rng)[0]!.id }, { kind: 'reroll' }], rng);
+    const classic = this.index < TAUGHT.cuts ? 1 : this.index < TAUGHT.odd ? MOSTLY_CLASSIC : CLASSIC;
+    const cuts = [0, 1, 2].map((): CutStyle => { const a = rng(), b = rng(); return a < classic ? 'classic' : CUTS[1 + Math.floor(b * (CUTS.length - 1))]!; });
     const normal = (n: number): Canvas => ({ art: left[n % left.length]!, shape: 'rect', split: 'fitted', special: false, cut: cuts[n]!, goal: p.goal, secs: [...p.secs], reward: rewards[n]! });
     const odd = this.specials.get(this.index), second = normal(1);
     if (odd) {
@@ -175,6 +192,18 @@ export class Campaign {
   levelSizes(c: Canvas): number[] {
     const l = this.layout(c);
     return c.split === 'outside' ? outsideIn(l).map((x) => x.length) : levelSizes(l);
+  }
+  /** The bonus pieces taught by this painting. Those a tool makes come anyway. */
+  kinds(i = this.index): Special[] { return ['row', 'col', ...(i >= TAUGHT.splash ? ['bomb' as const] : []), ...(i >= TAUGHT.swatch ? ['prism' as const] : [])]; }
+  /** The ideas on trial in play at this painting, of those switched on. */
+  ideas(on: ReadonlySet<TwistId>, i = this.index): Set<TwistId> { return new Set([...on].filter((id) => i >= IDEA_FROM[id])); }
+  /** What this painting brings in, one line each, for its opening. */
+  news(on: ReadonlySet<TwistId>, i = this.index): string[] {
+    return [
+      ...(i === TAUGHT.splash ? ['New: placing a 2×2 block makes a Splash'] : []),
+      ...(i === TAUGHT.swatch ? ['New: placing 5 or more at once makes a Swatch'] : []),
+      ...TWISTS.filter((t) => t.id !== 'museum' && on.has(t.id) && IDEA_FROM[t.id] === i).map((t) => `New idea: ${t.name}`),
+    ];
   }
   /** The first boss leaves the flow alone. */
   get chainCap(): number | undefined { return this.plan().boss && STANDARD.slice(0, this.index).some((p) => p.boss) ? CHAIN_CAP : undefined; }
@@ -228,9 +257,9 @@ export class Campaign {
     const left = this.deck.filter((i) => !this.used.includes(i));
     return left.filter((i) => (this.art[i]!.marks[s]?.length ?? 0) > 0).length >= left.length * 0.3;
   }
-  private get pool(): Curio[] { return [...CURIOS, ...EYES].filter((c) => this.fits(c.subject)); }
+  private get pool(): Curio[] { return [...CURIOS, ...EYES, ...(this.index >= PAIRS_FROM ? PAIRS : [])].filter((c) => this.fits(c.subject)); }
   private shopRng(n: number): () => number { return makeRng(mix(this.seed, n + this.index * 40 + this.rerolls)); }
-  private stock(): void { this.run.stock(this.pool, this.shopRng(1000)); }
+  private stock(): void { this.run.stock(this.pool, this.shopRng(1000), CURIO_SHELVES.filter((s) => this.index >= SHELF_FROM[s])); }
   open(id: ShelfId): boolean { return this.run.open(id, this.pool, this.shopRng(60000)); }
   /** Shows both canvases before one is chosen. */
   lift(): boolean {

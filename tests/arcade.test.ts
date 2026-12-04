@@ -4,7 +4,7 @@ import { ROUNDS, Run } from '../src/core/run';
 import { BOOSTERS, CURIOS, CURIO_SHELVES, SHELVES } from '../src/core/items';
 import { FIZZLE } from '../src/core/round';
 import { KEEP, PAINTED, spareLooks } from '../src/core/alike';
-import { EYES, LEVELS, curio, fill } from '../src/core/items';
+import { EYES, LEVELS, PAIRS, curio, fill } from '../src/core/items';
 
 /** Every piece has one of a few looks, so many of them are alike. */
 const looks = (n: number, seed: number) => Array.from({ length: n }, (_, p) => Array.from({ length: 48 }, (_, i) => ((p * 7 + seed) % 4) * 30 + (i % 3)));
@@ -144,6 +144,61 @@ describe('a round', () => {
   });
 });
 
+describe('kinds of tool', () => {
+  it('Stipple grows with single pieces placed in a row, and a mistake starts it again', () => {
+    const r = make({ curios: ['stipple'] }, 4, 5);
+    unpack(r);
+    const m1 = kind(home(r, looseOf(r)[0]!), 'slam')!.mult, m2 = kind(home(r, looseOf(r)[0]!), 'slam')!.mult;
+    expect(m2 - m1).toBeGreaterThan(0.9);
+    const p = looseOf(r).find((q) => r.table.clusterOf(q).members.length === 1)!;
+    place(r, p, 2, 2); // far from home
+    const m3 = kind(home(r, looseOf(r)[0]!), 'slam')!.mult;
+    expect(m3).toBeLessThan(m2);
+  });
+  it('Stretcher Bars deal the border first, and Cartouche pays for closing it', () => {
+    const r = make({ curios: ['stretcher', 'cartouche'] }, 4, 5);
+    expect(looseOf(r).every((p) => r.layout.isBorder(p))).toBe(true);
+    leave(r, [0]);
+    const e = kind(home(r, 0), 'slam')!;
+    expect(e.curios).toContain('cartouche');
+  });
+  it('Impasto: a Masterstroke adds flow, and a mistake loses all of it', () => {
+    const r = make({ curios: ['impasto'] }, 4, 5);
+    unpack(r);
+    home(r, looseOf(r)[0]!);
+    expect(r.combo).toBe(2);
+    const p = looseOf(r)[0]!;
+    place(r, p, 2, 2);
+    expect(r.combo).toBe(0);
+  });
+  it('a pairing is only in the shop once a tool of each of its kinds is owned', () => {
+    const offered = (curios: string[]) => {
+      const seen = new Set<string>();
+      for (let seed = 1; seed < 200; seed++) {
+        const run = new Run(seed);
+        run.curios = curios;
+        run.openShop();
+        for (const s of run.shelves) { run.openShop(); if (run.shelves.includes(s) && run.open(s)) run.offers.forEach((o) => seen.add(o.id)); }
+      }
+      return seen;
+    };
+    expect(offered([]).has('divisionism')).toBe(false);
+    expect(offered(['solo', 'hot']).has('divisionism')).toBe(true);
+  });
+  it('a campaign round makes only the bonus pieces taught so far, unless a tool makes them', () => {
+    const splashes = (over: Partial<RoundSpec>) => {
+      const r = make(over, 4, 5);
+      unpack(r);
+      join(r, 0, 1); join(r, 0, 5); join(r, 0, 6);
+      home(r, 0);
+      return [...r.specials.values()].filter((k) => k === 'bomb').length;
+    };
+    expect(splashes({})).toBe(1);
+    expect(splashes({ kinds: ['row', 'col'] })).toBe(0);
+    expect(splashes({ kinds: ['row', 'col'], curios: ['powder'] })).toBe(1);
+  });
+});
+
 describe('specials', () => {
   /** Places everything but these, by hand, without earning marks. */
   it('a comet turns when its own line is done', () => {
@@ -168,7 +223,7 @@ describe('specials', () => {
     expect(r.specials.size).toBe(0);
     expect(r.pot).toBe(FIZZLE);
   });
-  it('there are nine supplies', () => { expect(new Set(BOOSTERS.map((b) => b.id)).size).toBe(9); });
+  it('there are ten supplies', () => { expect(new Set(BOOSTERS.map((b) => b.id)).size).toBe(10); });
 });
 
 describe('boosters', () => {
@@ -242,7 +297,7 @@ describe('a run', () => {
     }
     expect(run.curios.length).toBeLessThanOrEqual(5);
     expect(new Set(run.curios).size).toBe(run.curios.length);
-    expect(run.boosters.length).toBe(3);
+    expect(run.boosters.length).toBe(run.supplyRoom);
     run.coins = 0;
     run.openShop();
     run.open(run.shelves[0]!);
@@ -269,9 +324,10 @@ describe('a run', () => {
     }
     expect(boosters.size).toBe(2);
   });
-  it('puts every curio on exactly one shelf, and never starts with a hard boss', () => {
-    const all = CURIO_SHELVES.flatMap((s) => SHELVES[s].ids);
-    for (const c of CURIOS) expect(all.filter((id) => id === c.id).length, c.id).toBe(1);
+  it('puts every tool on one shelf, a few that bridge two kinds on two, each pairing on both of its own, and never starts with a hard boss', () => {
+    const all = CURIO_SHELVES.flatMap((s) => SHELVES[s].ids), twice = new Set(['missing', 'quick', 'steady', 'drybrush', 'edge-eye']);
+    for (const c of [...CURIOS, ...EYES]) expect(all.filter((id) => id === c.id).length, c.id).toBe(twice.has(c.id) ? 2 : 1);
+    for (const p of PAIRS) for (const s of p.pair!) expect(SHELVES[s].ids, p.id).toContain(p.id);
     for (let seed = 1; seed < 60; seed++) expect(new Run(seed).boss(2)!.hard).toBeFalsy();
   });
 });

@@ -1,7 +1,7 @@
 // A run: nine timed rounds in three galleries, with a shop between rounds.
 import { makeRng } from './cut.ts';
 import { CUTS, type CutStyle } from './cut.ts';
-import { BOSSES, CURIOS, CURIO_SHELVES, LEVELS, SHELVES, booster, curio, gentleFirst, modsFor, polishCost, worth, type Boss, type Curio, type ShelfId } from './items.ts';
+import { BOSSES, CURIOS, CURIO_SHELVES, LEVELS, PAIRS, SHELVES, booster, curio, gentleFirst, modsFor, paired, polishCost, shelvesOf, worth, type Boss, type Curio, type ShelfId } from './items.ts';
 import type { Round } from './round.ts';
 
 export interface RoundPlan { rows: number; cols: number; time: number; target: number; boss: boolean }
@@ -17,6 +17,10 @@ export const ROUNDS: RoundPlan[] = [
   { rows: 5, cols: 6, time: 95, target: 30000, boss: true },
 ];
 export const CURIO_SLOTS = 5, BOOSTER_SLOTS = 3, SHELF_SIZE = 3;
+/** The tools of a run with no subjects marked: all but those about faces and trees. */
+export const PLAIN_POOL: readonly Curio[] = [...CURIOS, ...PAIRS.filter((c) => !c.subject)];
+/** How much likelier a shelf of a kind already owned is to be put out, and a pairing to be on its shelf. */
+const OWNED_SHELF = 3, PAIR_WEIGHT = 2;
 /** A longer sitting: seconds on each level of the next painting, and its price. */
 export const SITTING = 10, SITTING_PRICE = 5;
 
@@ -125,25 +129,30 @@ export class Run {
     this.curios.splice(Math.min(this.curios.length, Math.max(0, to)), 0, id!);
   }
 
-  /** Puts out two shelves: one of curios, and either another or the boosters. */
-  stock(pool: readonly Curio[] = CURIOS, rng = this.rng): void {
-    const full = this.shuffled(CURIO_SHELVES.filter((s) => this.goods(s, pool).length >= 2), rng);
+  /** Puts out two shelves: one of curios, and either another or the boosters. Kinds of tool already owned come up more often. */
+  stock(pool: readonly Curio[] = PLAIN_POOL, rng = this.rng, allowed: readonly ShelfId[] = CURIO_SHELVES): void {
+    const owned = new Set(this.curios.flatMap(shelvesOf));
+    const full = this.weighted(CURIO_SHELVES.filter((s) => allowed.includes(s) && this.goods(s, pool).length >= 2), (s) => (owned.has(s) ? OWNED_SHELF : 1), rng);
     const [first = 'boosters', other = 'boosters'] = full, second: ShelfId = rng() < 0.5 ? 'boosters' : other;
     this.shelves = first === second ? [first] : this.shuffled([first, second], rng);
     this.shelf = null;
     this.offers = [];
   }
   /** Opens one of the two. The other is gone. */
-  open(id: ShelfId, pool: readonly Curio[] = CURIOS, rng = this.rng): boolean {
+  open(id: ShelfId, pool: readonly Curio[] = PLAIN_POOL, rng = this.rng): boolean {
     if (!this.shelves.includes(id)) return false;
     const kind = id === 'boosters' ? 'booster' : 'curio', { discount } = modsFor(this.curios, this.polish);
-    this.offers = this.shuffled(this.goods(id, pool), rng).slice(0, SHELF_SIZE).map((x): Offer => ({ kind, id: x, price: Math.max(1, (kind === 'curio' ? curio(x) : booster(x)).price - discount), sold: false }));
+    this.offers = this.weighted(this.goods(id, pool), (x) => (kind === 'curio' && curio(x).pair ? PAIR_WEIGHT : 1), rng).slice(0, SHELF_SIZE).map((x): Offer => ({ kind, id: x, price: Math.max(1, (kind === 'curio' ? curio(x) : booster(x)).price - discount), sold: false }));
     this.shelf = id;
     this.shelves = [];
     return true;
   }
   private goods(s: ShelfId, pool: readonly Curio[]): string[] {
-    return s === 'boosters' ? [...SHELVES.boosters.ids] : SHELVES[s].ids.filter((id) => !this.curios.includes(id) && pool.some((c) => c.id === id));
+    return s === 'boosters' ? [...SHELVES.boosters.ids] : SHELVES[s].ids.filter((id) => !this.curios.includes(id) && pool.some((c) => c.id === id) && paired(curio(id), this.curios));
+  }
+  /** A random order where heavier ones tend to come first (each gets the key r^(1/w)). */
+  private weighted<T>(list: readonly T[], weight: (x: T) => number, rng = this.rng): T[] {
+    return list.map((x) => ({ x, k: rng() ** (1 / weight(x)) })).sort((a, b) => b.k - a.k).map((e) => e.x);
   }
   private shuffled<T>(list: readonly T[], rng = this.rng): T[] {
     const a = [...list];

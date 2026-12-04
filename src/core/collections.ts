@@ -17,6 +17,26 @@ export const COLLECTIONS: Collection[] = [
     'His brother Theo, an art dealer in Paris, sent him money and paint for years. Most of what we know about the paintings comes from the letters Vincent wrote to him.',
     'Vincent died in 1890 and Theo six months later. Theo’s widow, Jo van Gogh-Bonger, spent the rest of her life showing the paintings and publishing the letters. Without Jo, few people would know them.',
   ] },
+  { id: 'monet', name: 'Claude Monet', kind: 'Artist', tag: 'monet', text: 'Stacks of wheat, lily ponds and light on the water', notes: [
+    'One of Monet’s paintings, Impression, Sunrise, gave the Impressionists their name: in 1874 a critic used its title to mock the whole group.',
+    'In 1883 he settled at Giverny, west of Paris. He spent the rest of his life shaping its garden and its water-lily pond, and painting them.',
+    'In his last years, with failing eyes, he painted huge water-lily panels and gave them to France. They hang in two oval rooms at the Musée de l’Orangerie in Paris.',
+  ] },
+  { id: 'cezanne', name: 'Paul Cézanne', kind: 'Artist', tag: 'cezanne', text: 'Apples, Provence and the shape of things', notes: [
+    'Cézanne grew up in Aix-en-Provence. At school there, his closest friend was the future writer Émile Zola.',
+    'The Paris Salon turned him down year after year. His first solo show came only in 1895, put on by the dealer Ambroise Vollard, when Cézanne was 56.',
+    'After his death in 1906, young painters such as Picasso and Braque studied his work closely. His tilted tables and blocks of colour led the way to Cubism.',
+  ] },
+  { id: 'degas', name: 'Edgar Degas', kind: 'Artist', tag: 'degas', text: 'Dancers, milliners and the Paris stage', notes: [
+    'Degas showed his work at seven of the eight Impressionist exhibitions, yet he never liked the name Impressionist.',
+    'His wax sculpture Little Dancer Aged Fourteen was shown in 1881 wearing a real tutu and a silk ribbon. Many visitors were shocked.',
+    'As his eyesight failed in later life, he turned more and more to pastel and to sculpture.',
+  ] },
+  { id: 'hokusai', name: 'Katsushika Hokusai', kind: 'Artist', tag: 'hokusai', text: 'Fuji, the great wave and travellers in the wind', notes: [
+    'Hokusai worked under more than thirty names in his long career, and is said to have moved house over ninety times.',
+    'He was in his seventies when he made Thirty-Six Views of Mount Fuji. Despite the title, the series grew to forty-six prints.',
+    'Near the end he wrote that if he lived to 110, every dot and line he drew would be alive. He died in 1849, at 88.',
+  ] },
   { id: 'japan', name: 'Japanese prints', kind: 'Style', tag: 'japan', text: 'Hokusai and Hiroshige on the road, with Fuji in view', notes: [
     'These are prints, so there was never just one. A designer drew the picture, a carver cut it into blocks of wood, a printer pressed the colours one after another, and a publisher paid for it all.',
     'They are called ukiyo-e, pictures of the floating world: theatre, travel, fashion, famous views. They were cheap, and nobody expected them to last.',

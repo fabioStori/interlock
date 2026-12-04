@@ -23,12 +23,15 @@ export interface Mods {
   heldNumbers: number;
   /** In the shop: more supplies held, dollars off every price. */
   supplies: number; discount: number;
+  /** More paint on the palette for each join; flow added by each Masterstroke, and whether a mistake loses all of it; border pieces dealt first. */
+  joinPaint: number; masterFlow: number; wipeFlow: number; borderFirst: number;
 }
 export const baseMods = (): Mods => ({
   capacity: 8, time: 0, heat: 4.5, speed: 1, freeMistakes: 0,
   mistakeTime: 3, bombReach: 1, crossComets: 0, chainCombo: 0, specialChips: 0, clearCoins: 0,
   strokeEvery: 4, splashFrom: 0, splashes: 1, swatchFrom: 5, swatches: 1, startBonus: 0, wheelEvery: 0, steadyEvery: 0,
   assist: 0, fillPaint: 0, fillFlow: 0, fillTime: 0, heldNumbers: 0, supplies: 0, discount: 0,
+  joinPaint: 0, masterFlow: 0, wipeFlow: 0, borderFirst: 0,
 });
 
 /** What a placement looked like, for tools to score. */
@@ -45,6 +48,14 @@ export interface SlamContext {
   /** Seconds left, and no mistake on this level. */
   clock: number; clean: boolean;
   combo: number; detonations: number; slamIndex: number; memo: Record<string, number>;
+  /** How fast it was: 'masterstroke', 'brilliant', 'quick' or ''. */
+  grade: string;
+  /** Single pieces placed one after another just before this one, on this level. */
+  singles: number;
+  /** This placement finishes the border of the level. */
+  frameClosed: boolean;
+  /** Placed pieces that show a face or a tree. */
+  shown: number;
 }
 export interface Tally { chips: number; mult: number }
 /** Lights pieces and places: a subject, the border, or places that look like the held piece. */
@@ -67,6 +78,8 @@ export interface Curio {
   done?: (memo: Record<string, number>, v: number) => void;
   /** Campaign only: the subject the next canvases show, if they can, and how many canvases there are to choose from. */
   steers?: Subject; doors?: number;
+  /** A pairing: offered only to a player who owns a tool from each of these shelves. */
+  pair?: readonly [ShelfId, ShelfId];
 }
 
 export const CURIOS: Curio[] = [
@@ -112,6 +125,12 @@ export const CURIOS: Curio[] = [
   { id: 'ground', name: 'Tinted Ground', price: 5, v: [1, 2, 3], badge: '+{}', text: 'Each piece painted in when a round or level starts: +{} flow, up to 10', mods: (v) => ({ fillFlow: v }) },
   { id: 'drybrush', name: 'Dry Brush', price: 6, v: [0.4, 0.7, 1], badge: '+{}s', text: 'Each piece a bonus piece paints in: +{}s on the clock', mods: (v) => ({ fillTime: v }) },
   { id: 'edge-eye', name: 'Edge Eye', price: 7, v: [0, 15, 35], badge: '1 2 3', text: 'Lights and numbers border pieces, and their places{|; they earn +15 paint|; they earn +35 paint}', eye: 'edge', slam: (c, t, v) => { t.chips += v * c.borders; } },
+  { id: 'tesserae', name: 'Tesserae', price: 5, v: [6, 10, 16], badge: '+{}', text: 'Each join on the table puts +{} more paint on the palette', mods: (v) => ({ joinPaint: v }) },
+  { id: 'stipple', name: 'Stipple', price: 6, v: [1, 1.5, 2.5], badge: '+{}…', text: 'Single pieces placed one after another: +{} multiplier for each in the run (up to +{8|12|20}). Placing 2 or more at once, or a mistake, starts it again',
+    slam: (c, t, v) => { if (c.size === 1) t.mult += Math.min(v === 1 ? 8 : v === 1.5 ? 12 : 20, v * (c.singles + 1)); } },
+  { id: 'impasto', name: 'Impasto', price: 6, v: [1, 2, 3], badge: '+{}', text: 'Each Masterstroke adds +{} flow, but a mistake loses all of it', mods: (v) => ({ masterFlow: v, wipeFlow: 1 }) },
+  { id: 'stretcher', name: 'Stretcher Bars', price: 4, v: [10, 20, 30], badge: '+{}', text: 'Border pieces come out of the box first; each one placed: +{} paint', mods: () => ({ borderFirst: 1 }), slam: (c, t, v) => { t.chips += v * c.borders; } },
+  { id: 'cartouche', name: 'Cartouche', price: 7, v: [3, 4, 5.5], badge: '×{}', text: 'The placement that finishes the border of a level: ×{} multiplier', slam: (c, t, v) => { if (c.frameClosed) t.mult *= v; } },
   { id: 'colour-eye', name: 'Colour Eye', price: 7, v: [10, 7, 5], badge: '{}', text: 'Hold a piece: the {} places whose colours match it best light up, and the first {3|5|8} pieces held on each level show their number', eye: 'colour', mods: (_v, l) => ({ heldNumbers: [3, 5, 8][l - 1]! }) },
 ];
 
@@ -126,6 +145,15 @@ export const EYES: Curio[] = [
   { id: 'connoisseur', name: 'Connoisseur', price: 5, v: [1, 2, 3], badge: '3', text: 'Three canvases to choose from{|, and they pay $1 more|, and they pay $3 more}', doors: 3 },
 ];
 
+/** Pairings: each joins two kinds of tool, and is offered only to a player who owns both kinds. */
+export const PAIRS: Curio[] = [
+  { id: 'fresco', name: 'Fresco', price: 6, v: [2, 2.5, 3.2], badge: '×{}', text: 'Placing 2 or more beside a piece painted in for you: ×{} multiplier', pair: ['fills', 'mosaic'], slam: (c, t, v) => { if (c.beside && c.size >= 2) t.mult *= v; } },
+  { id: 'sfumato', name: 'Sfumato', price: 6, v: [3, 5, 8], badge: '+{}', text: 'Each bonus piece set off with a flow of 8 or more: +{} multiplier', pair: ['flow', 'makers'], slam: (c, t, v) => { if (c.combo >= 8) t.mult += v * c.detonations; } },
+  { id: 'divisionism', name: 'Divisionism', price: 6, v: [2, 2.5, 3.2], badge: '×{}', text: 'A single piece placed at Masterstroke speed: ×{} multiplier', pair: ['singles', 'flow'], slam: (c, t, v) => { if (c.size === 1 && c.grade === 'masterstroke') t.mult *= v; } },
+  { id: 'silhouette', name: 'Silhouette', price: 5, v: [8, 12, 18], badge: '+{}', text: 'Placing a single border piece: +{} multiplier', pair: ['frame', 'singles'], slam: (c, t, v) => { if (c.size === 1 && c.borders === 1) t.mult += v; } },
+  { id: 'tableau', name: 'Tableau Vivant', price: 6, v: [2.5, 3, 4], badge: '×{}', text: 'Placing 2 or more that all show a face, trees or plants: ×{} multiplier', pair: ['subjects', 'mosaic'], subject: 'face', slam: (c, t, v) => { if (c.placed.length >= 2 && c.shown === c.placed.length) t.mult *= v; } },
+];
+
 export interface Booster { id: string; name: string; price: number; text: string; badge: string }
 export const BOOSTERS: Booster[] = [
   { id: 'knife', name: 'Palette Knife', price: 3, badge: '2', text: 'Places 2 loose pieces for you' },
@@ -137,6 +165,7 @@ export const BOOSTERS: Booster[] = [
   { id: 'gesso', name: 'Gesso', price: 4, badge: '3', text: 'Paints in 3 pieces that are still in the box; 50 paint each' },
   { id: 'roller', name: 'Paint Roller', price: 3, badge: '12', text: 'Raises the flow to 12' },
   { id: 'turps', name: 'Turpentine', price: 2, badge: '3', text: 'The next 3 mistakes on this level are free' },
+  { id: 'clamp', name: 'Frame Clamp', price: 3, badge: '2', text: 'Places 2 border pieces for you' },
 ];
 
 /** Supplies that come only with an idea on trial, never from the shop. */
@@ -155,19 +184,26 @@ export const valueOf = (c: { v: Curio['v'] }, level = 1): number => c.v[Math.min
 export const fill = (s: string, c: Curio | Booster, level = 1): string =>
   'v' in c ? s.replace(/\{([^}]*)\}/g, (_, x: string) => (x ? x.split('|')[Math.min(LEVELS, Math.max(1, level)) - 1] ?? '' : String(valueOf(c, level)))) : s;
 
-/** What the shop sorts its goods into: six kinds of tool, and the supplies. */
-export type ShelfId = 'slams' | 'studio' | 'makers' | 'specials' | 'fills' | 'subjects' | 'boosters';
+/** What the shop sorts its goods into: eight kinds of tool, and the supplies. A tool that bridges two kinds sits on both shelves. */
+export type ShelfId = 'mosaic' | 'singles' | 'flow' | 'makers' | 'fills' | 'frame' | 'subjects' | 'studio' | 'boosters';
 export const SHELVES: Record<ShelfId, { name: string; text: string; ids: readonly string[] }> = {
-  slams: { name: 'Placing', text: 'Score more from how you place', ids: ['corner', 'frame', 'glue', 'block', 'ribbon', 'solo', 'encore', 'thread', 'gamble', 'negative', 'missing', 'clean', 'varnishing'] },
-  studio: { name: 'Studio', text: 'More time, flow, room or coins', ids: ['hot', 'quick', 'candle', 'table', 'net', 'clock', 'patron', 'years', 'pochade', 'dealer'] },
-  makers: { name: 'More bonus pieces', text: 'Make bonus pieces more often', ids: ['fine', 'splatter', 'swatches', 'primed', 'wheel', 'steady'] },
-  specials: { name: 'Stronger bonus pieces', text: 'Splashes, Strokes and Swatches do more', ids: ['powder', 'star', 'chain', 'spark', 'stamp'] },
-  fills: { name: 'Painted in', text: 'Score from pieces painted in for you', ids: ['undercoat', 'pentimento', 'glaze', 'assistant', 'ground', 'drybrush'] },
-  subjects: { name: 'Eyes and subjects', text: 'See where pieces go, and choose what is painted', ids: ['edge-eye', 'colour-eye', 'face-eye', 'tree-eye', 'portraitist', 'gardener', 'society', 'pleinair', 'connoisseur'] },
+  mosaic: { name: 'Mosaic', text: 'Groups, blocks and lines', ids: ['glue', 'block', 'ribbon', 'thread', 'missing', 'table', 'tesserae', 'fresco', 'tableau'] },
+  singles: { name: 'Pointillism', text: 'One piece at a time', ids: ['solo', 'negative', 'clean', 'net', 'gamble', 'stipple', 'missing', 'quick', 'divisionism', 'silhouette'] },
+  flow: { name: 'Alla prima', text: 'Speed and flow', ids: ['hot', 'quick', 'candle', 'encore', 'varnishing', 'impasto', 'steady', 'sfumato', 'divisionism'] },
+  makers: { name: 'Action painting', text: 'Strokes, Splashes and Swatches', ids: ['fine', 'splatter', 'swatches', 'primed', 'wheel', 'steady', 'powder', 'star', 'chain', 'spark', 'stamp', 'drybrush', 'sfumato'] },
+  fills: { name: 'Workshop', text: 'Pieces painted in for you', ids: ['assistant', 'undercoat', 'pentimento', 'glaze', 'ground', 'drybrush', 'fresco'] },
+  frame: { name: 'Framer', text: 'Corners and the border', ids: ['corner', 'frame', 'edge-eye', 'stretcher', 'cartouche', 'silhouette'] },
+  subjects: { name: 'Studies', text: 'Faces, trees and Eyes', ids: ['face-eye', 'tree-eye', 'portraitist', 'gardener', 'society', 'pleinair', 'edge-eye', 'tableau'] },
+  studio: { name: 'Studio', text: 'Time, room and coins', ids: ['clock', 'patron', 'years', 'pochade', 'dealer', 'connoisseur', 'colour-eye'] },
   boosters: { name: 'Supplies', text: 'One use each, for a tight spot', ids: BOOSTERS.map((b) => b.id) },
 };
 export const CURIO_SHELVES = (Object.keys(SHELVES) as ShelfId[]).filter((s) => s !== 'boosters');
+/** The first shelf a tool sits on, which colours its tile. */
 export const shelfOf = (id: string): ShelfId => (Object.keys(SHELVES) as ShelfId[]).find((s) => SHELVES[s].ids.includes(id)) ?? 'boosters';
+/** Every shelf a tool sits on, pairings left out. */
+export const shelvesOf = (id: string): ShelfId[] => (curio(id)?.pair ? [] : CURIO_SHELVES.filter((s) => SHELVES[s].ids.includes(id)));
+/** A pairing is offered once a tool of each of its kinds is owned. */
+export const paired = (c: Curio, owned: readonly string[]): boolean => !c.pair || c.pair.every((s) => owned.some((id) => shelvesOf(id).includes(s)));
 
 export interface BossRules {
   /** What placing a single piece is worth. */
@@ -199,7 +235,7 @@ export function gentleFirst(list: readonly Boss[]): Boss[] {
   return first ? [first, ...list.filter((b) => b !== first)] : [...list];
 }
 
-export const curio = (id: string): Curio => (CURIOS.find((c) => c.id === id) ?? EYES.find((c) => c.id === id))!;
+export const curio = (id: string): Curio => (CURIOS.find((c) => c.id === id) ?? EYES.find((c) => c.id === id) ?? PAIRS.find((c) => c.id === id))!;
 export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? null;
 export const booster = (id: string): Booster => (BOOSTERS.find((b) => b.id === id) ?? TRIAL_SUPPLIES.find((b) => b.id === id))!;
 export function modsFor(ids: readonly string[], polish: Record<string, number> = {}): Mods {

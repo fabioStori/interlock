@@ -250,7 +250,4 @@ body.short #guide h2 { font-size: 24px; }
 body.short #guide nav { flex-wrap: nowrap; overflow-x: auto; top: -8px; margin-bottom: 6px; scrollbar-width: none; }
 body.short #guide nav button { flex: none; }
 body.phone #breakdown { top: auto; bottom: calc(100% + 8px); font-size: 12px; max-width: min(300px, calc(100vw - 20px)); }
-body.phone .door.borrow { width: calc(50% - 6px); padding: 6px; }
-body.phone .door.borrow img { height: 84px; }
-body.phone .borrows { flex-wrap: wrap; gap: 8px; }
 body.phone .door .commission { font-size: 12px; padding: 3px 5px; }

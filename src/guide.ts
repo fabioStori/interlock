@@ -136,7 +136,7 @@ const hacks = (art: readonly Art[]) => [
   part('Campaign and Arcade', dl([['<code>painting=</code>', `Campaign: start at 1 to ${STANDARD.length}`], ['<code>round=</code>', 'Arcade: start at 1 or later'], ['<code>target=</code>', 'The goal'], ['<code>time=</code>', 'Seconds for each round or level']])),
   part('Custom', `<p>Use <code>mode=custom</code> to open the form filled in, or <code>auto=custom</code> to play at once.</p>${dl([['<code>art=</code>', 'A painting. Leave it out for any'], ['<code>board=</code>', 'Rows x columns, such as <code>5x7</code> (3–8 by 3–10), or a shape'], ['<code>levels=</code>', '<code>1</code>, <code>3</code> or <code>outside</code> (border first)'], ['<code>secs=</code>', 'Seconds a level. <code>0</code> for no clock'], ['<code>goal=</code>', 'Points. Leave it out for none'], ['<code>boss=</code>', 'A boss'], ['<code>cut=</code>', CUTS.map((c) => `<code>${c}</code>`).join(' ')], ['<code>alike=</code>', '<code>0</code> paints in no look-alikes']])}`),
   part('Daily', `<p>Use <code>mode=daily</code> to open it, or <code>auto=daily</code> to play at once.</p>${dl([['<code>day=</code>', 'Another day, such as <code>2026-12-25</code>. Only today’s counts']])}`),
-  part('Tool names', ids(Object.values(SHELVES).filter((s) => s !== SHELVES.boosters).flatMap((s) => s.ids))),
+  part('Tool names', ids([...new Set(Object.values(SHELVES).filter((s) => s !== SHELVES.boosters).flatMap((s) => s.ids))])),
   part('Supply names', ids(BOOSTERS.map((b) => b.id))),
   part('Boss names', ids(ALL_BOSSES.map((b) => b.id))),
   part('Shape names', ids(BOARDS.filter((b) => !/\d/.test(b)))),

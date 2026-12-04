@@ -83,6 +83,10 @@ export const sounds = {
   /** A piece finds its own place. */
   settle: (i: number) => { knock(900, 0.03, 0.2); tone(note(Math.round(i), 262), 0, 0.4, 0.06); },
   varnish: () => [196, 293.7, 392, 493.9, 587.3, 784].forEach((f, i) => { tone(f, i * 0.2, 2.6, 0.07); tone(f * 1.003, i * 0.2, 2.6, 0.04, 'triangle'); }),
+  /** A glint of gold or a clean shine at the end of a painting. */
+  glint: () => [1568, 2093, 2349, 3136].forEach((f, i) => tone(f, i * 0.07, 0.6, 0.035)),
+  /** A firework opening. */
+  burst: () => { knock(110, 0.35, 0.8); tone(vary(880, 0.2), 0.05, 0.5, 0.025, 'triangle', 0.5); },
   cash: () => { tone(988, 0, 0.1, 0.08, 'square'); tone(1319, 0.08, 0.25, 0.08, 'square'); },
   deny: () => tone(180, 0, 0.12, 0.1, 'square'),
   clock: () => knock(1500, 0.03, 0.5),

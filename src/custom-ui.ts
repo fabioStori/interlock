@@ -9,9 +9,9 @@ import { curio } from './core/items';
 import { SUBJECTS } from './core/marks';
 import { Round, type LevelEnd } from './core/round';
 import { BOOSTER_SLOTS, Run } from './core/run';
-import type { Borrow } from './core/mix';
-import { askBorrow, borrowOptions, extrasFor } from './twists-ui';
+import { extrasFor, pickBorrow } from './twists-ui';
 import { levelOver, paintingOver, snapshot } from './levels';
+import { themeOf } from './view/finale';
 import { CUSTOM, dailyLog, gallery, keepDaily, store, stored, twists } from './store';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 
@@ -91,11 +91,7 @@ export class CustomUi {
     // Ideas on trial come to custom games, not to the daily challenge, which is the same for everyone.
     const on = this.day ? new Set<never>() : twists(), marks = marksOn(art, layout);
     const board = { art: host.art, base: host.base, info: art, picture: plain, layout, parts: partsOf(art, layout), cutSeed: seed, cut: c.cut };
-    let borrow: Borrow | null = null;
-    if (on.has('borrowed')) {
-      const { options, hung } = await borrowOptions({ ...board, hung: Object.keys(gallery()), seed: seed ^ 0xb0b });
-      if (options.length) borrow = await askBorrow((html) => host.card(html), art, options, hung);
-    }
+    const borrow = on.has('borrowed') ? pickBorrow({ ...board, hung: Object.keys(gallery()), seed: seed ^ 0xb0b }) : null;
     const extra = await extrasFor(on, { ...board, forgeries: 2, borrow }), picture = extra.picture;
     const levels = customLevels(c, layout, picture.colors, seed);
     if (extra.spec.forgeries && run.boosters.length < BOOSTER_SLOTS && !run.boosters.includes('loupe')) run.boosters.push('loupe');
@@ -132,7 +128,7 @@ export class CustomUi {
         $('go').onclick = () => this.play(this.setup);
         $('go').focus();
       });
-    });
+    }, { theme: themeOf(this.art!.tags ?? []), fireworks: r.spec.boss ? 1 : 0 });
   }
   /** Keeps the result when the day is today's; true for the best one so far. */
   private logged(day: string, score: number, met: boolean): boolean {

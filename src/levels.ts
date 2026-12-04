@@ -4,6 +4,7 @@ import { num } from './cards';
 import type { Art } from './core/campaign';
 import type { LevelEnd, Round, Settled } from './core/round';
 import type { Picture } from './view/picture';
+import type { Flourish } from './view/finale';
 import type { TableView } from './view/table';
 
 interface Stage {
@@ -40,12 +41,13 @@ export function levelOver({ view, banner, drawLevels }: Stage, r: Round, e: Leve
 }
 
 /** The painting is over: the holes are patched, a painting that is won is varnished, then the result may be told. */
-export function paintingOver({ view, banner }: Stage, r: Round, art: Art, then: () => void): void {
+/** `flourish` is how the painting celebrates once it is met; gold and clean are worked out here. */
+export function paintingOver({ view, banner }: Stage, r: Round, art: Art, then: () => void, flourish?: Omit<Flourish, 'gold' | 'clean'>): void {
   view.after(r.settled ? view.gliding : 1, () => {
     view.apply(() => r.patch());
     const met = Number.isFinite(r.spec.target) ? r.targetHit : !r.patched.length;
     if (!met) { view.after(0.7, then); return; }
-    const varnish = () => { banner(art.title, `${art.artist}, ${art.date}`, 3, true); view.unveil(() => view.after(0.5, then)); };
+    const varnish = () => { banner(art.title, `${art.artist}, ${art.date}`, 3, true); view.unveil(() => view.after(0.5, then), flourish && { ...flourish, gold: !r.patched.length, clean: r.mistakesThisPainting === 0 }); };
     if (r.settled) varnish(); else view.after(0.6, varnish);
   });
 }

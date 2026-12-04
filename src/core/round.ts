@@ -68,6 +68,8 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   levels?: Level[];
   /** Longest chain that counts on the last level. */
   chainCap?: number;
+  /** Campaign: the bonus pieces taught so far. Those a tool makes are always allowed. Without it, all of them. */
+  kinds?: Special[];
   resume?: Resume;
   /** Reaching the goal ends a painting in levels: what is left places itself. */
   settle?: boolean;
@@ -142,6 +144,8 @@ export class Round {
   private toHold = 0;
   private coolTimer = 0;
   private steps = 0;
+  /** Single pieces placed by hand one after another on this level. */
+  private singles = 0;
   private wheel = 0;
   private steady = 0;
   private rng: () => number;
@@ -209,12 +213,13 @@ export class Round {
     this.active = new Set(level ? level.cells : this.layout.cells);
     this.waiting = new Set(levels ? levels.slice(this.level + 1).flatMap((l) => l.cells) : []);
     this.toHold = this.mods.heldNumbers;
-    if (level) { this.clock = level.time + this.mods.time; this.slams = 0; this.pot = 0; this.frozen = 0; this.levelMistakes = 0; this.pardons = 0; this.heat = this.combo ? 1 : 0; }
+    if (level) { this.clock = level.time + this.mods.time; this.slams = 0; this.pot = 0; this.frozen = 0; this.levelMistakes = 0; this.pardons = 0; this.heat = this.combo ? 1 : 0; this.singles = 0; }
     this.specials.clear();
     this.numbers.clear();
     this.primeSpares();
     this.box = [...this.active].filter((p) => !this.table.clusterOf(p).locked);
     this.shuffle(this.box);
+    if (this.mods.borderFirst) this.box.sort((a, b) => Number(this.layout.isBorder(b)) - Number(this.layout.isBorder(a)));
     this.twists();
     this.mistakesThisPainting = 0;
     this.sinceFit = 0;
@@ -473,6 +478,10 @@ export class Round {
       }
       case 'roller': if (this.combo >= 12) return null; this.combo = 12; this.bestCombo = Math.max(this.bestCombo, 12); this.heat = 1; this.coolTimer = 0; return [];
       case 'turps': this.pardons += 3; return [];
+      case 'clamp': {
+        const pick = loose.filter((c) => c.members.some((p) => this.layout.isBorder(p))).sort((a, b) => a.members.length - b.members.length).slice(0, 2);
+        return pick.length ? this.slam(pick, false) : null;
+      }
       case 'wand': {
         const out: GameEvent[] = [];
         for (let i = 0; i < 2; i++) {
@@ -553,7 +562,7 @@ export class Round {
     this.heat = 1;
     this.coolTimer = 0;
     const before = this.combo;
-    this.combo = Math.min(MAX_COMBO, this.combo + steps);
+    this.combo = Math.min(MAX_COMBO, this.combo + steps + (g.grade === 'masterstroke' ? this.mods.masterFlow : 0));
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     this.steps += this.combo > before ? this.combo - before : 1;
     this.cometDue = this.steps >= this.mods.strokeEvery;
@@ -566,7 +575,7 @@ export class Round {
 
   private joined(cluster: Cluster, count: number): GameEvent[] {
     const { grade, speed } = this.fit(1);
-    const chips = 10 * count + speed;
+    const chips = 10 * count + speed + this.mods.joinPaint;
     this.fillPot(chips);
     this.joins++;
     const out: GameEvent[] = [{ type: 'join', pieces: [...cluster.members], size: cluster.members.length, chips, grade }];
@@ -606,7 +615,7 @@ export class Round {
     const auto = placed.length - lead.length, filled = new Set(this.filled);
     for (const p of placed.slice(lead.length)) filled.add(p);
     if (!byHand) for (const p of lead) filled.add(p);
-    const { grade, speed } = this.graded(), combo = Math.min(MAX_COMBO, this.combo + 1 + this.mods.chainCombo * auto);
+    const { grade, speed } = this.graded(), combo = Math.min(MAX_COMBO, this.combo + 1 + this.mods.chainCombo * auto + (grade === 'masterstroke' ? this.mods.masterFlow : 0));
     let seams = 0;
     for (const p of placed) for (const q of this.table.neighbours(p)) if (before.has(q)) seams++;
     const parts: Parts = {
@@ -622,6 +631,8 @@ export class Round {
       combo, detonations: blasts.length, slamIndex: this.slams, memo,
       corners: placed.filter((p) => this.layout.isCorner(p)).length, borders: placed.filter((p) => this.layout.isBorder(p)).length,
       marks: Object.fromEntries(SUBJECTS.map((s) => [s, placed.filter((p) => marks?.[s]?.includes(p)).length])) as Record<Subject, number>,
+      grade, singles: byHand ? this.singles : 0, shown: placed.filter((p) => SUBJECTS.some((s) => marks?.[s]?.includes(p))).length,
+      frameClosed: placed.some((p) => this.layout.isBorder(p)) && [...this.active].every((p) => !this.layout.isBorder(p) || taken.has(p)),
     };
     const fired: string[] = [];
     for (const id of this.spec.curios) {
@@ -652,6 +663,7 @@ export class Round {
     this.clock += this.mods.fillTime * auto;
     const { grade } = this.fit(1 + this.mods.chainCombo * auto);
     this.slams++;
+    if (byHand) this.singles = size === 1 ? this.singles + 1 : 0;
     this.pot = 0;
     Object.assign(this.spec.memo, w.memo);
     this.score += gained;
@@ -697,8 +709,9 @@ export class Round {
     }
     const potLost = this.pot, seconds = this.mods.mistakeTime;
     this.pot = 0;
-    this.combo = Math.floor(this.combo / 2);
+    this.combo = this.mods.wipeFlow ? 0 : Math.floor(this.combo / 2);
     this.steps = 0;
+    this.singles = 0;
     this.heat = Math.min(this.heat, 0.3);
     this.clock = Math.max(0, this.clock - seconds); // a round that hits 0 ends on the next tick
     return { type: 'mistake', piece, seconds, potLost, forgiven: false, ...(forgery ? { forgery } : {}) };
@@ -713,7 +726,16 @@ export class Round {
   // ---- specials
 
   /** Marks a loose piece, if there is one where this kind would place something. A comet points whichever way does. */
+  /** A kind of bonus piece not taught yet in a campaign is not made, unless a tool makes it. */
+  private allows(kind: Special): boolean {
+    const taught = this.spec.kinds, m = this.mods;
+    if (!taught) return true;
+    if (kind === 'bomb') return taught.includes('bomb') || m.splashFrom > 0 || m.steadyEvery > 0 || m.bombReach > 1;
+    if (kind === 'prism') return taught.includes('prism') || m.swatchFrom < 5 || m.swatches > 1;
+    return true;
+  }
   private pushSpecial(out: GameEvent[], kind: Special): boolean {
+    if (!this.allows(kind)) return false;
     const kinds: Special[] = kind === 'row' || kind === 'col' ? ['row', 'col'] : [kind];
     const spots = this.loose().flatMap((c) => c.members).filter((p) => !this.specials.has(p) && !this.forged.has(p))
       .flatMap((piece) => kinds.map((k) => ({ piece, kind: k, gain: this.gain(k, piece) }))).filter((s) => s.gain > 0);

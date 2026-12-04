@@ -260,7 +260,7 @@ export function customHtml(c: Custom, art: readonly Art[]): string {
   const pick = (id: string, label: string, body: string, value = '') => `<label>${label}<select name="${id}" ${value}>${body}</select></label>`;
   const write = (id: string, label: string, value: number | null, hint: string) => `<label>${label}<input name="${id}" type="number" min="0" step="1" value="${value ?? ''}" placeholder="${hint}"></label>`;
   const boards = BOARDS.includes(c.board) ? BOARDS : [c.board, ...BOARDS];
-  const curios = (id: string | undefined) => `<option value="">–</option>${(Object.keys(SHELVES) as ShelfId[]).filter((s) => s !== 'boosters').map((s) => `<optgroup label="${SHELVES[s].name}">${SHELVES[s].ids.map((x) => opt(x, curio(x).name, x === id)).join('')}</optgroup>`).join('')}`;
+  const curios = (id: string | undefined) => `<option value="">–</option>${(Object.keys(SHELVES) as ShelfId[]).filter((s) => s !== 'boosters').map((s) => `<optgroup label="${SHELVES[s].name}">${SHELVES[s].ids.filter((x) => shelfOf(x) === s).map((x) => opt(x, curio(x).name, x === id)).join('')}</optgroup>`).join('')}`;
   const boosters = (id: string | undefined) => `<option value="">–</option>${BOOSTERS.map((b) => opt(b.id, b.name, b.id === id)).join('')}`;
   return `<h2>Custom</h2><p>One painting, your rules. Nothing is at stake.</p>
     <div class="form">

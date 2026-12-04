@@ -127,17 +127,27 @@ export function graftsFor(kind: Part, mine: Parts, theirs: Parts, layout: Pick<L
 export const graftedCells = (grafts: readonly Graft[]): number[] => sorted(grafts.flatMap((g) => g.cells));
 
 /** For each part of this painting, the other painting whose same part fits it best; at most four. */
-export function borrowable(mine: Parts, layout: Pick<Layout, 'rows' | 'cols' | 'cells'>, others: readonly { id: string; parts: Parts }[]): { kind: Part; from: string; grafts: Graft[] }[] {
-  const out: { kind: Part; from: string; grafts: Graft[] }[] = [];
+export function borrowable(mine: Parts, layout: Pick<Layout, 'rows' | 'cols' | 'cells'>, others: readonly { id: string; parts: Parts }[]): { kind: Part; from: string; grafts: Graft[]; cost: number }[] {
+  const out: { kind: Part; from: string; grafts: Graft[]; cost: number }[] = [];
   for (const kind of OFFER) {
     let best: { from: string; grafts: Graft[]; cost: number } | null = null;
     for (const o of others) {
       const g = graftsFor(kind, mine, o.parts, layout);
       if (g && (!best || g.cost < best.cost)) best = { from: o.id, ...g };
     }
-    if (best && out.length < 4) out.push({ kind, from: best.from, grafts: best.grafts });
+    if (best && out.length < 4) out.push({ kind, from: best.from, grafts: best.grafts, cost: best.cost });
   }
   return out;
+}
+
+/** The borrow that fits best: the least stretched for each piece it covers, a larger part winning a near tie, sky first when two fit as well. */
+export function bestBorrow(mine: Parts, layout: Pick<Layout, 'rows' | 'cols' | 'cells'>, others: readonly { id: string; parts: Parts }[]): Borrow | null {
+  let best: { b: Borrow; k: number } | null = null;
+  for (const b of borrowable(mine, layout, others)) {
+    const size = b.grafts.reduce((n, g) => n + g.cells.length, 0), k = b.cost / Math.max(1, size) - Math.min(0.15, size / 400);
+    if (!best || k < best.k - 1e-9) best = { b: { kind: b.kind, from: b.from }, k };
+  }
+  return best?.b ?? null;
 }
 
 /** The part a patron asks for: one both paintings have, figures first. */

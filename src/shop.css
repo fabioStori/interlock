@@ -1,6 +1,6 @@
 /* Drawings of tools and supplies, the shop, and the paintbox. Colours come from the look; a kind keeps its own in all of them. */
-.kind-slams { --kind: #e2483f; } .kind-studio { --kind: #d98a12; } .kind-makers { --kind: #2f9e57; }
-.kind-specials { --kind: #8a4fe0; } .kind-fills { --kind: #a8552c; } .kind-subjects { --kind: #2d7be0; } .kind-boosters { --kind: #0f97a0; } .kind-counter { --kind: #6b7086; }
+.kind-mosaic { --kind: #e2483f; } .kind-singles { --kind: #8a4fe0; } .kind-flow { --kind: #d98a12; } .kind-makers { --kind: #2f9e57; }
+.kind-fills { --kind: #a8552c; } .kind-frame { --kind: #b8902a; } .kind-subjects { --kind: #2d7be0; } .kind-studio { --kind: #7a6a8e; } .kind-boosters { --kind: #0f97a0; } .kind-counter { --kind: #6b7086; }
 
 .tile { --size: 56px; position: relative; display: inline-grid; place-items: center; width: var(--size); height: var(--size); flex: none; border-radius: 22%; background: var(--kind, #6b7086) linear-gradient(#fff4, #0000 55%); box-shadow: inset 0 0 0 2px #fff6, 0 2px 0 #0005; }
 .tile .art, #guide .tile svg.art { display: block; width: 84%; height: 84%; filter: drop-shadow(0 1.5px 0 #0004); overflow: visible; }

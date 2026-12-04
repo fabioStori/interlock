@@ -10,12 +10,15 @@ import { buildAtlas, PAD, type Atlas } from './atlas';
 import type { Fx } from './fx';
 import type { Picture } from './picture';
 import { Varnish } from './varnish';
+import { Finale, leadOf, type Flourish } from './finale';
 
 const CELL = 100; // world units per cell
 const GOLD = 0xf2c14e;
 const FINGER = 46; // how far above a finger a held piece floats, in px
 /** One colour and one icon per Eye, so colour is never the only signal. */
 export const EYE_COLORS: Record<Eye, number> = { face: 0xff2f86, tree: 0x2fd45b, edge: 0xffc21f, colour: 0xa56bff };
+/** How strongly the outlines of parts of the painting show while a piece is held. */
+const REGION_ALPHA = 0.6;
 /** How far marks and effects fade while a piece is held. */
 const DIM = 0.16;
 /** How high a piece is lifted as it glides. */
@@ -65,6 +68,7 @@ export class TableView {
   /** Parts of the painting still to come alive, with their names. */
   private regions: Container | null = null;
   private regionsKey = '';
+  private partCells = new WeakMap<Container, ReadonlySet<number>>();
   private binView: Container | null = null;
   private hue: ColorMatrixFilter | null = null;
   private pieces: PieceView[] = [];
@@ -95,6 +99,10 @@ export class TableView {
   /** Where the varnish starts, in cells. */
   private heart: [number, number] | null = null;
   private varnish: Varnish | null = null;
+  private finale: Finale | null = null;
+  private flourish: Flourish | null = null;
+  /** What comes after the flourish, if it is still showing. */
+  private flourished: (() => void) | null = null;
   private unveiled: (() => void) | null = null;
   /** The painting is completing itself; a tap makes it quicker. */
   private ending = false;
@@ -247,9 +255,10 @@ export class TableView {
   }
 
   /** Varnish spreads over the painting, its paint stirs once, and then it is done. */
-  unveil(then: () => void): void {
+  unveil(then: () => void, flourish?: Flourish): void {
     const { cols, rows } = this.cut;
     this.ending = true;
+    this.flourish = flourish ?? null;
     for (const g of [this.places, this.numbers, this.guesses]) if (g) g.visible = false;
     sounds.varnish();
     this.unveiled = then;
@@ -273,10 +282,33 @@ export class TableView {
     this.ending = false;
     this.varnish?.mesh.destroy({ children: true });
     this.varnish = null;
+    const f = this.flourish;
+    this.flourish = null;
+    if (!f || this.fx.reduced || !then) { then?.(); return; }
+    this.flourishing(f);
+    this.flourished = then;
+    this.after(leadOf(f), () => this.flourishDone());
+  }
+  /** The painter's own flourish, then what the painting shows, then what the player achieved. */
+  private flourishing(f: Flourish): void {
+    const { cols, rows } = this.cut, marks = this.round.board.marks, at = (p: number): [number, number] => [((p % cols) + 0.5) * CELL, (Math.floor(p / cols) + 0.5) * CELL];
+    this.finale?.destroy();
+    const fin = (this.finale = new Finale(cols * CELL, rows * CELL, this.picture.colors, f, { face: (marks?.face ?? []).map(at), tree: (marks?.tree ?? []).map(at) }));
+    const m = this.canvasMask(1, 1) ?? new Graphics().rect(0, 0, cols * CELL, rows * CELL).fill(0xffffff);
+    fin.inside.addChild(m);
+    fin.inside.mask = m;
+    this.world.addChild(fin.layer, this.fx.layer);
+  }
+  private flourishDone(): void {
+    const then = this.flourished;
+    this.flourished = null;
     then?.();
   }
   /** Makes a painting that completes itself hurry up. */
-  hurry(): void { if (this.ending && this.endingFor > 0.8) this.hurried = true; }
+  hurry(): void {
+    if (this.ending && this.endingFor > 0.8) this.hurried = true;
+    if (this.flourished) this.flourishDone();
+  }
 
   /** Every piece that is left rises and glides home, the nearest to the last one placed first. */
   private glideHome(list: number[], from: number, boxed: boolean[]): void {
@@ -647,13 +679,17 @@ export class TableView {
         }
         return line;
       };
-      g.addChild(trace(new Graphics()).stroke({ width: 10, color: 0x15102b, alpha: 0.5, cap: 'round' }), trace(new Graphics()).stroke({ width: 5, color, cap: 'round' }));
+      const part = new Container();
+      this.partCells.set(part, set);
+      part.addChild(trace(new Graphics()).stroke({ width: 8, color: 0x15102b, alpha: 0.4, cap: 'round' }), trace(new Graphics()).stroke({ width: 4, color, cap: 'round' }));
+      g.addChild(part);
       // Living parts are named in the middle; a commission and a borrowed part at their top, so that names do not cover each other.
       const mid = this.middle(s.cells), far = (p: number) => Math.hypot((p % cols) + 0.5 - mid[0], (s.top ? Math.floor(p / cols) * 4 : Math.floor(p / cols) + 0.5 - mid[1]));
       const at = s.cells.reduce((a, p) => (far(p) < far(a) ? p : a));
-      const tag = regionTag(s.name, s.text, color);
+      const tag = regionTag(s.name, this.tall ? '' : s.text, color);
       tag.position.set(...this.home(at));
-      g.addChild(tag);
+      tag.scale.set(this.tall ? 0.85 : 1);
+      part.addChild(tag);
     }
   }
   /** The bin for fakes, under the canvas. */
@@ -892,6 +928,7 @@ export class TableView {
     if (this.round.settled && this.cover) this.cover.alpha = this.fx.reduced ? 0 : Math.max(0, this.cover.alpha - dt * 1.6); // the parts still to come open up
     if (this.round.settled && this.trays) this.trays.alpha = Math.max(0, this.trays.alpha - dt * 0.6);
     if (this.varnish?.update(dt)) this.rest();
+    if (this.finale?.update(dt)) { this.finale.destroy(); this.finale = null; }
     if (this.finished && this.revealing) this.finished.alpha = Math.min(1, this.finished.alpha + dt * 3);
     else if (this.finished && !this.preview) this.finished.alpha = Math.max(0, this.finished.alpha - dt * 5);
   }
@@ -941,7 +978,15 @@ export class TableView {
     const faded = 1 - this.dim * (1 - DIM), members = this.held?.cluster.members ?? [];
     this.fx.fade(faded);
     if (this.places) this.places.alpha = faded;
-    if (this.regions) this.regions.alpha = faded;
+    if (this.regions) { // shown only while a piece is held, and faintly: the name only on the parts the held piece touches
+      this.regions.alpha = this.dim * REGION_ALPHA;
+      this.regions.visible = this.dim > 0.01;
+      if (this.regions.visible) for (const part of this.regions.children) {
+        const cells = this.partCells.get(part) ?? new Set<number>(), mine = members.some((p) => cells.has(p) && !this.round.table.clusterOf(p).locked);
+        const tag = part.children[2];
+        if (tag) tag.alpha = mine ? 1 : 0.25;
+      }
+    }
     const own = new Set(members.map((p) => String(this.round.numbers.get(p) ?? '')));
     for (const tag of this.numbers?.children ?? []) tag.alpha = 0.92 * (own.has(tag.label) ? 1 : faded);
     const held = new Set(members);
@@ -970,7 +1015,9 @@ export class TableView {
   private clear(): void {
     this.release();
     this.varnish?.mesh.destroy({ children: true });
-    this.varnish = this.unveiled = this.heart = null;
+    this.varnish = this.unveiled = this.heart = this.flourish = this.flourished = null;
+    this.finale?.destroy();
+    this.finale = null;
     this.ending = this.hurried = false;
     this.endingFor = this.gliding = 0;
     this.timers = [];
