@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Round, TORN_PAINT, TORN_SECONDS, type GameEvent, type RoundSpec } from '../src/core/round';
 import { readTwists } from '../src/core/twists';
 import { regionsOf, SKY_SECONDS, type Kind } from '../src/core/living';
-import { areaCells, areaOf, borrowable, mixTitle } from '../src/core/mix';
+import { areaOf, borrowable, graftedCells, graftsFor, mixTitle } from '../src/core/mix';
+import { markedPieces, partsOn, type Marks } from '../src/core/marks';
 import { makeLayout } from '../src/core/layout';
 import { buy, collect, emptyMuseum, hangIn, nextPrice, OPENING_GIFT, pair, perksOf, rate, readMuseum, waiting, type Piece } from '../src/core/museum';
 
@@ -79,14 +80,13 @@ describe('forgeries', () => {
 });
 
 describe('the painting comes alive', () => {
-  const look = (L: number, a: number, b: number) => Array.from({ length: 48 }, (_, i) => [L, a, b][i % 3]!);
-  it('finds sky above, water below, greenery by colour or marks, and figures by marks', () => {
-    const looks = Array.from({ length: 12 }, (_, p) => (p < 4 ? look(70, -5, -30) : p < 8 ? look(50, -30, 20) : look(40, -2, -25)));
-    const k = regionsOf(looks, 3, 4, { face: [8, 9, 10] });
+  it('takes every part from the marks alone, never from colour', () => {
+    const k = regionsOf({ sky: [0, 1, 2, 3], tree: [4, 5], field: [6, 7], face: [8, 9, 10], water: [11] }, 12);
     expect(k.slice(0, 4)).toEqual(['sky', 'sky', 'sky', 'sky']);
     expect(k.slice(4, 8)).toEqual(['greenery', 'greenery', 'greenery', 'greenery']);
     expect(k.slice(8, 11)).toEqual(['figures', 'figures', 'figures']);
     expect(k[11]).toBe(null); // one water cell is too few
+    expect(regionsOf({}, 12).every((x) => x === null)).toBe(true);
   });
   it('a finished sky gives seconds, leaves give paint and figures give multiplier', () => {
     const living: (Kind | null)[] = ['sky', 'sky', 'sky', null, 'greenery', 'greenery', 'greenery', null, 'figures', 'figures', 'figures', null];
@@ -126,11 +126,38 @@ describe('borrowed sky', () => {
     expect(a.parts.borrowed).toBe(10);
     expect(a.borrowed).toBe(10);
   });
-  it('offers each part from the painting that has it in most of the same places', () => {
-    const mine: (Kind | null)[] = ['sky', 'sky', 'sky', 'sky', null, null, null, null, 'water', 'water', null, null];
-    const others = [{ id: 'a', regions: ['sky', 'sky', null, null, null, null, null, null, null, null, null, null] as (Kind | null)[] }, { id: 'b', regions: ['sky', 'sky', 'sky', 'sky', null, null, null, null, null, null, null, null] as (Kind | null)[] }];
-    const cells = Array.from({ length: 12 }, (_, i) => i);
-    expect(borrowable(mine, cells, others)).toEqual([{ kind: 'sky', from: 'b', cells: [0, 1, 2, 3] }]); // the water is too small, and nobody has it
+  // A 3 × 6 board over a 600 × 300 image: each piece is 4 mark columns wide and 6 mark rows high.
+  const layout = makeLayout(3, 6), on = (m: Marks) => partsOn(m, 600, 300, layout);
+  it('a face is taken whole, and sky stops where a figure stands', () => {
+    const p = on({ face: [[3, 4, 2, 4]], figure: [[3, 4, 2, 13]], sky: [[0, 0, 24, 6]] });
+    expect(p.cells.face).toEqual([0, 1, 6, 7]); // the face crosses four pieces, each holds part of it
+    expect(markedPieces([[3, 4, 2, 4]], 'face', 600, 300, layout)).toEqual([0, 1, 6, 7]);
+    expect(p.cells.sky).toEqual([2, 3, 4, 5]);
+    expect(p.cells.figure).toEqual([0, 1, 6, 7, 12, 13]);
+  });
+  it('a sky takes the place of a sky, moved and scaled onto it', () => {
+    const mine = on({ sky: [[0, 0, 16, 12]] }), theirs = on({ sky: [[0, 0, 24, 6]], water: [[0, 6, 24, 12]] });
+    const g = graftsFor('sky', mine, theirs, layout)!;
+    expect(graftedCells(g.grafts)).toEqual([0, 1, 2, 3, 6, 7, 8, 9]);
+    expect(g.grafts[0]!.from).toEqual({ x: 0, y: 0, w: 6, h: 1 }); // only their sky, never their sea
+    expect(g.grafts[0]!.to.y).toBeLessThanOrEqual(0);
+    expect(g.grafts[0]!.to.y + g.grafts[0]!.to.h).toBeGreaterThanOrEqual(2);
+    expect(graftsFor('water', mine, theirs, layout)).toBe(null); // there is no water here to swap
+  });
+  it('faces swap whole for whole, and are left alone when too small', () => {
+    const big = on({ face: [[4, 0, 4, 6]] }), other = on({ face: [[16, 6, 4, 8]] }), tiny = on({ face: [[4, 0, 1, 1]] });
+    const g = graftsFor('face', big, other, layout)!;
+    expect(g.grafts).toHaveLength(1);
+    expect(g.grafts[0]!.cells).toEqual([1]);
+    expect(g.grafts[0]!.to).toMatchObject({ x: 1, w: 1, h: expect.closeTo(4 / 3) }); // their face, scaled to cover this one
+    expect(graftsFor('face', tiny, other, layout)).toBe(null);
+  });
+  it('offers each part from the painting that fits it best, and asks for figures first', () => {
+    const mine = on({ sky: [[0, 0, 24, 6]], figure: [[8, 6, 4, 12]] });
+    const a = { id: 'a', parts: on({ sky: [[0, 0, 8, 6]] }) }, b = { id: 'b', parts: on({ sky: [[0, 0, 24, 6]], figure: [[0, 6, 4, 12]] }) };
+    expect(borrowable(mine, layout, [a, b]).map((x) => [x.kind, x.from])).toEqual([['sky', 'b'], ['figure', 'b']]);
+    expect(areaOf(mine, b.parts, layout)).toBe('figure');
+    expect(areaOf(mine, on({}), layout)).toBe(null);
     expect(mixTitle('Wheat Field', { kind: 'sky', from: 'b' }, 'Hokusai')).toBe('Wheat Field, with a sky by Hokusai');
   });
 });
@@ -157,13 +184,6 @@ describe('commissions', () => {
     unpack(r);
     expect(kind(place(r, 6, 1, 1), 'mistake')).toBeDefined();
     expect(r.spoiled).toBe(false);
-  });
-  it('asks for the figures and the pieces around them, or a window', () => {
-    const layout = makeLayout(4, 6);
-    expect(areaOf({ face: [8] }, layout)).toBe('figures');
-    expect(areaCells('figures', { face: [8] }, layout, 1)).toEqual([2, 7, 8, 9, 14]);
-    expect(areaOf({}, layout)).toBe('window');
-    expect(areaCells('window', {}, layout, 1).length).toBe(6);
   });
 });
 

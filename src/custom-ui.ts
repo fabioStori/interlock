@@ -2,7 +2,7 @@
 import { sounds } from './audio/sounds';
 import type { Host } from './campaign-ui';
 import { customHtml, customResultHtml, dailyHtml, dailyResultHtml, num, plural } from './cards';
-import { marksOn, type Art } from './core/campaign';
+import { marksOn, partsOf, type Art } from './core/campaign';
 import { ALL_BOSSES, boardLayout, customLevels, fromQuery, PLAIN, SPLITS, toQuery, type Custom } from './core/custom';
 import { daily, dayKey, dayNumber, logDaily } from './core/daily';
 import { curio } from './core/items';
@@ -90,7 +90,7 @@ export class CustomUi {
     run.boosters = [...c.boosters];
     // Ideas on trial come to custom games, not to the daily challenge, which is the same for everyone.
     const on = this.day ? new Set<never>() : twists(), marks = marksOn(art, layout);
-    const board = { art: host.art, base: host.base, info: art, picture: plain, layout, marks, cutSeed: seed, cut: c.cut };
+    const board = { art: host.art, base: host.base, info: art, picture: plain, layout, parts: partsOf(art, layout), cutSeed: seed, cut: c.cut };
     let borrow: Borrow | null = null;
     if (on.has('borrowed')) {
       const { options, hung } = await borrowOptions({ ...board, hung: Object.keys(gallery()), seed: seed ^ 0xb0b });

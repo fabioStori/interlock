@@ -1,5 +1,6 @@
 // Plays a campaign: choosing a canvas, the three levels, the result, the shop, and saving in between.
 import { sounds } from './audio/sounds';
+import { noParts } from './core/marks';
 import { adviceFor, choiceHtml, esc, noteHtml, num, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service } from './cards';
 import { collection } from './core/collections';
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
@@ -194,7 +195,7 @@ export class CampaignUi {
     this.wall = walled ? art : null;
     const made = walled ? await wallOf(hungHere, this.host.base, rows, cols) : null;
     const plain = preparePicture(made?.canvas ?? (await loadImage(this.host.base + art.file)), rows, cols), marks = walled ? {} : c.marks(x);
-    const board = { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, marks, cutSeed: c.boardSeed, cut: x.cut };
+    const board = { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, parts: walled ? noParts() : c.parts(x), cutSeed: c.boardSeed, cut: x.cut };
     if (on.has('borrowed') && x.borrow === undefined && !c.resume && !walled) { // asked once, before the clock starts
       const { options, hung } = await borrowOptions({ ...board, hung: Object.keys(gallery()), seed: c.boardSeed ^ 0xb0b });
       x.borrow = options.length ? await askBorrow((html) => this.host.card(html), art, options, hung) : null;

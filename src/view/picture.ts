@@ -48,8 +48,13 @@ export function preparePicture(img: HTMLImageElement | HTMLCanvasElement, rows: 
   b.g.filter = 'grayscale(1) contrast(1.15) brightness(1.2)';
   b.g.drawImage(a.c, 0, 0);
 
+  return { canvas: a.c, sketch: b.c, ...measure(a.c, rows, cols) };
+}
+
+/** Each piece's colours, read from a prepared picture. */
+export function measure(c: HTMLCanvasElement, rows: number, cols: number): Pick<Picture, 'looks' | 'colors'> {
   const N = 16, small = surface(cols * N, rows * N, true);
-  small.g.drawImage(a.c, 0, 0, cols * N, rows * N);
+  small.g.drawImage(c, 0, 0, cols * N, rows * N);
   const looks: Float32Array[] = [], colors: number[] = [];
   for (let p = 0; p < rows * cols; p++) {
     const d = small.g.getImageData((p % cols) * N, Math.floor(p / cols) * N, N, N).data, look = new Float32Array(48);
@@ -65,5 +70,5 @@ export function preparePicture(img: HTMLImageElement | HTMLCanvasElement, rows: 
     const [x, y, z] = rgb.map((v) => Math.round(255 * Math.min(1, Math.max(0, mean + (v - mean) * 2 + 0.22))));
     colors.push((x! << 16) | (y! << 8) | z!);
   }
-  return { canvas: a.c, sketch: b.c, looks, colors };
+  return { looks, colors };
 }

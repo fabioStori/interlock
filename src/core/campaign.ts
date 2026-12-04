@@ -5,7 +5,7 @@ import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { USUAL, readRules, type Rules } from './difficulty.ts';
 import { CHAIN_CAP, CURIOS, EYES, SHELVES, VILLAINS, booster, curio, BOOSTERS, gentleFirst, type Boss, type Curio, type ShelfId } from './items.ts';
 import { makeLayout, MASKS, shapeLayout, type Layout, type Shape } from './layout.ts';
-import { LEAST, markedPieces, SUBJECTS, type Marks, type Subject } from './marks.ts';
+import { LEAST, markedPieces, partsOn, SUBJECTS, type Marks, type Parts, type Subject } from './marks.ts';
 import type { Level, Resume, Round } from './round.ts';
 import type { Pack } from './paintbox.ts';
 import { COINS_PER_POINT } from './paintbox.ts';
@@ -59,6 +59,13 @@ export function marksOn(a: Art, layout: Layout): Partial<Record<Subject, number[
     const list = markedPieces(a.marks[s] ?? [], s, a.w, a.h, layout);
     return [s, list.length >= layout.cells.length * LEAST ? list : []];
   }));
+}
+
+/** Every marked part of a painting on a board. Flowers in a vase are not trees to lend or take. */
+export function partsOf(a: Art, layout: Layout): Parts {
+  const parts = partsOn(a.marks, a.w, a.h, layout);
+  if ((a.subject === 'Flowers' || a.subject === 'Still life') && !a.marks.sky?.length) parts.things.tree = [];
+  return parts;
 }
 
 export class Campaign {
@@ -160,6 +167,7 @@ export class Campaign {
   /** The seed of this painting's cut and deal. */
   get boardSeed(): number { return mix(this.seed, 300 + this.index) >>> 1; }
   marks(c: Canvas, i = this.index): Partial<Record<Subject, number[]>> { return marksOn(this.art[c.art]!, this.layout(c, i)); }
+  parts(c: Canvas, i = this.index): Parts { return partsOf(this.art[c.art]!, this.layout(c, i)); }
   levels(c: Canvas, colors: readonly number[]): Level[] {
     const layout = this.layout(c), parts = c.split === 'outside' ? outsideIn(layout) : fittedSections(layout, colors, this.boardSeed);
     return parts.map((cells, i) => ({ cells, time: c.secs[i]! + this.run.extra + this.guard, ...(i < 2 ? { pace: Math.round((c.goal * PACE[i]!) / 100) * 100 } : {}) }));
