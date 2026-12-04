@@ -1,10 +1,12 @@
 // Plays the shipped campaign rules with simulated players, to set goals. node tools/campaign-check.mjs [runs]
+// Whole campaigns, with shopping: node tools/campaign-check.mjs whole [runs]. The daily challenge: node tools/campaign-check.mjs daily [days]
 // Bots do not see pictures, so sections, Eyes and marks are not judged here, only scores and clocks.
 import { Round } from '../src/core/round.ts'; import { Campaign, SPECIAL_GOAL, STANDARD } from '../src/core/campaign.ts';
-import { CURIOS, BOOSTERS } from '../src/core/items.ts'; import { makeRng } from '../src/core/cut.ts'; import { CURIO_SLOTS } from '../src/core/run.ts';
-const N = +(process.argv[2] ?? 100);
+import { CURIOS, BOOSTERS } from '../src/core/items.ts'; import { makeRng } from '../src/core/cut.ts'; import { PRESETS } from '../src/core/difficulty.ts';
+import { daily } from '../src/core/daily.ts'; import { boardLayout, customLevels } from '../src/core/custom.ts'; import { MASKS } from '../src/core/layout.ts';
+const MODE = ['whole', 'daily'].includes(process.argv[2]) ? process.argv[2] : 'each', N = +(process.argv[MODE === 'each' ? 2 : 3] ?? 100);
 export const SKILL = { novice: { pace: 3.4, see: .35, err: .12 }, average: { pace: 2.4, see: .5, err: .07 }, expert: { pace: 1.5, see: .75, err: .03 } };
-export const ART = Array.from({ length: 16 }, (_, i) => ({ id: 'a' + i, title: '', artist: '', date: '', file: '', subject: '', w: 1536, h: 1024, marks: {} }));
+export const ART = Array.from({ length: 73 }, (_, i) => ({ id: 'a' + i, title: '', artist: '', date: '', file: '', subject: '', w: 1536, h: 1024, marks: {} }));
 const shuffle = (a, r) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export function bot(round, s, rng, boosters) {
   const gauss = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(6.283 * rng()), stop = () => round.over || round.between;
@@ -22,19 +24,63 @@ export function bot(round, s, rng, boosters) {
     const c = round.loose().sort((a, b) => b.members.length - a.members.length)[0]; if (c) { round.table.move(c, 0, 0); round.drop(c); }
   }
 }
+/** Colours as a painting might have them: part of it is sky, the rest is all different. */
+const looksFor = (n, rng) => { const sky = .05 + rng() * .3; return Array.from({ length: n }, () => (rng() < sky ? [60, 0, 0] : [rng() * 100, rng() * 120 - 60, rng() * 120 - 60])); };
 export function paint(camp, canvas, sk, rng, curios, boosters) {
   const layout = camp.layout(canvas), n = layout.rows * layout.cols, rand = () => Math.floor(rng() * 2 ** 24);
-  const board = { rows: layout.rows, cols: layout.cols, seed: rand(), layout };
-  const r = new Round({ board, time: 1, target: 1e9, curios, boss: camp.boss()?.id ?? null, memo: {}, studies: camp.studies, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap });
-  boosters = [...boosters]; let done = 0, used = 0;
+  const board = { rows: layout.rows, cols: layout.cols, seed: rand(), layout, cut: canvas.cut, looks: looksFor(n, rng) };
+  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, curios, polish: camp.run.polish, alike: camp.rules.alike, boss: camp.boss()?.id ?? null, memo: camp.deals ? camp.run.memo : {}, studies: camp.studies, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap });
+  if (!camp.deals) boosters = [...boosters]; let done = 0, used = 0;
   for (;;) { const t0 = r.clock; bot(r, sk, rng, boosters); if ([...r.active].every((p) => r.table.clusterOf(p).locked)) done++; used += t0 - r.clock; if (r.over) break; r.patch(); r.nextLevel(); }
   return { score: r.score, done, used, round: r };
 }
 const pc = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(a.length * p)], share = (a, f) => (Math.round(a.filter(f).length / a.length * 100) + '%').padStart(4);
+/** Tools a player who reads them would want: those that always pay. */
+const LIKED = ['glue', 'hot', 'solo', 'candle', 'gamble', 'stamp', 'clean', 'fine', 'splatter', 'swatches', 'chain', 'spark', 'thread', 'years', 'negative', 'missing', 'block', 'encore', 'primed', 'varnishing', 'pentimento', 'glaze', 'table', 'wheel', 'clock'];
+/** A whole campaign, with the shopping done in between. */
+export function whole(seed, sk, rules) {
+  const camp = new Campaign(seed, ART, undefined, rules), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
+  const want = (o) => (o.kind === 'curio' ? (LIKED.includes(o.id) ? 2 : 1) : 0);
+  for (let g = 0; camp.phase !== 'done' && g < 40; g++) {
+    if (camp.phase === 'choice') { const two = camp.choices(); camp.choose(two.find((c) => !c.special) ?? two[0]); }
+    const index = camp.index, o = paint(camp, camp.canvas, sk, rng, run.curios, run.boosters), end = camp.finish(o.round);
+    log.push({ index, met: end.met, ratio: o.score / camp.canvas.goal, done: o.done });
+    if (camp.phase !== 'shop') break;
+    if (camp.gift.length) camp.take(camp.gift[0]);
+    if (camp.studyOffer.length) camp.takeStudy(camp.studyOffer[0]);
+    for (let turn = 0; turn < 3; turn++) {
+      const shelf = run.shelves.find((s) => s !== 'boosters') ?? run.shelves[0];
+      if (shelf && run.curios.length < run.toolSlots) { camp.open(shelf); for (const x of [...run.offers].sort((a, b) => want(b) - want(a))) if (want(x) && (want(x) > 1 || turn > 0)) run.buy(x); }
+      if (run.curios.length >= run.toolSlots || run.coins < run.rerollCost + 6 || !camp.reroll()) break;
+    }
+    if (camp.spares < 2 && run.coins >= camp.sparePrice + 4) camp.buySpare();
+    for (const id of run.curios) run.polishUp(id);
+    for (const x of run.offers) if (x.kind === 'booster') run.buy(x);
+    camp.leaveShop();
+  }
+  return { won: camp.won, log, reached: camp.index, left: camp.spares };
+}
 export const items = (k, rng, kind) => { const n = Math.min(5, k), ids = shuffle(CURIOS.map((c) => c.id), rng); return [kind === 'none' ? [] : kind === 'good' ? ['glue', 'encore', 'candle', 'block', 'hot'].slice(0, n) : ids.slice(0, n), kind === 'none' ? [] : [shuffle(BOOSTERS.map((b) => b.id), rng)[0]]]; };
 if (process.argv[1]?.endsWith('campaign-check.mjs')) {
-  const SHAPES = ['rect', 'outside', 'frame', 'cross', 'steps'];
-  for (const [i, p] of STANDARD.entries()) for (const how of p.boss || i === 0 ? ['rect'] : i % 2 === 0 || i === 1 ? SHAPES : ['rect']) {
+  const SHAPES = ['rect', 'outside', ...Object.keys(MASKS)];
+  if (MODE === 'whole') for (const [name, rules] of Object.entries(PRESETS)) for (const [sn, sk] of Object.entries(SKILL)) {
+    const all = Array.from({ length: N }, (_, s) => whole(s * 31 + 7, sk, rules));
+    const at = STANDARD.map((_, i) => { const tries = all.flatMap((a) => a.log.filter((l) => l.index === i)); return tries.length ? `${share(tries, (l) => l.met).trim()}×${pc(tries.map((l) => l.ratio), .5).toFixed(1)}` : '-'; });
+    console.log(`${name.padEnd(7)} ${sn.padEnd(8)} won ${share(all, (a) => a.won)} | reached ${(all.reduce((x, a) => x + a.reached + 1, 0) / N).toFixed(1)} | met × median score/goal: ${at.join('  ')}`);
+  }
+  if (MODE === 'daily') {
+    const out = {};
+    for (let d = 0; d < N; d++) {
+      const c = daily(new Date(Date.UTC(2026, 11, 3) + d * 864e5).toISOString().slice(0, 10), ART), layout = boardLayout(c.board), rng = makeRng(d + 5), n = layout.rows * layout.cols, colors = Array.from({ length: n }, () => Math.floor(rng() * 2 ** 24));
+      for (const [sn, sk] of Object.entries(SKILL)) {
+        const r = new Round({ board: { rows: layout.rows, cols: layout.cols, seed: c.seed, layout, cut: c.cut, looks: looksFor(n, rng) }, time: 1, target: c.goal, curios: c.curios, boss: c.boss, memo: {}, levels: customLevels(c, layout, colors, c.seed) }), boosters = [...c.boosters];
+        for (;;) { bot(r, sk, rng, boosters); if (r.over) break; r.patch(); r.nextLevel(); }
+        (out[sn + (c.boss ? ' boss' : '')] ??= []).push({ ratio: r.score / c.goal, each: r.score / layout.cells.length });
+      }
+    }
+    for (const [k, v] of Object.entries(out)) console.log(k.padEnd(14), 'met', share(v, (o) => o.ratio >= 1), 'score/goal p10/p50/p90', [.1, .5, .9].map((p) => pc(v.map((o) => o.ratio), p).toFixed(2)).join(' '), 'a piece', pc(v.map((o) => o.each), .5).toFixed(0));
+  }
+  if (MODE === 'each') for (const [i, p] of STANDARD.entries()) for (const how of p.boss || i === 0 ? ['rect'] : i % 2 === 0 || i === 1 ? SHAPES : ['rect']) {
     const row = {};
     for (const [sn, sk] of Object.entries(SKILL)) for (const it of ['none', 'random', 'good']) row[sn + '/' + it] = Array.from({ length: N }, (_, s) => {
       const rng = makeRng(s * 97 + i * 13 + 5), camp = new Campaign(s * 31 + 7, ART); camp.index = i;

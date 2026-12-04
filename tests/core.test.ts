@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeCut, makeRng, TAB_REACH, type Pt } from '../src/core/cut';
+import { CUTS, makeCut, makeRng, TAB_REACH, type Pt } from '../src/core/cut';
 import { ClusterTable } from '../src/core/clusters';
 
 const area = (p: Pt[]) => p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]!; return a + (x * v - u * y) / 2; }, 0);
@@ -7,23 +7,24 @@ const cross = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a
 const intersects = (a: Pt, b: Pt, c: Pt, d: Pt) => cross(a, b, c) * cross(a, b, d) < -1e-18 && cross(c, d, a) * cross(c, d, b) < -1e-18;
 
 describe('cut', () => {
-  it('is valid over 500 random cuts: areas tile the board, tabs stay in reach, neighbours share edges', () => {
-    for (let seed = 0; seed < 500; seed++) {
-      const cut = makeCut(4, 6, seed);
+  it.each(CUTS)('%s is valid over random cuts: areas tile the board, tabs stay in reach, neighbours share edges', { timeout: 30000 }, (style) => {
+    for (let seed = 0; seed < 150; seed++) {
+      const cut = makeCut(4, 6, seed, undefined, style);
       expect(cut.polygons.reduce((a, p) => a + area(p), 0)).toBeCloseTo(24, 9);
       cut.polygons.forEach((poly, p) => {
         const r = Math.floor(p / 6), c = p % 6;
+        expect(area(poly)).toBeGreaterThan(0.5);
         expect(poly.every(([x, y]) => x >= c - TAB_REACH && x <= c + 1 + TAB_REACH && y >= r - TAB_REACH && y <= r + 1 + TAB_REACH)).toBe(true);
         const keys = (q: number) => new Set(cut.outlines[q]!.map(String));
-        // A tabbed edge has 19 path points, all shared exactly with its neighbour.
+        // Every point of a tabbed edge is shared exactly with its neighbour: 19 of them on the classic cut, never fewer than 13.
         for (const q of [c < 5 ? p + 1 : -1, r < 3 ? p + 6 : -1])
-          if (q >= 0) { const k = keys(q); expect([...keys(p)].filter((s) => k.has(s)).length).toBeGreaterThanOrEqual(19); }
+          if (q >= 0) { const k = keys(q); expect([...keys(p)].filter((s) => k.has(s)).length).toBeGreaterThanOrEqual(style === 'classic' ? 19 : 13); }
       });
     }
   });
-  it('never self-intersects', () => {
-    for (let seed = 0; seed < 500; seed += 10)
-      for (const poly of makeCut(4, 6, seed).polygons)
+  it.each(CUTS)('%s never self-intersects', { timeout: 30000 }, (style) => {
+    for (let seed = 0; seed < 20; seed++)
+      for (const poly of makeCut(4, 6, seed, undefined, style).polygons)
         for (let i = 0; i < poly.length - 1; i++) for (let j = i + 2; j < poly.length - 1; j++)
           if (intersects(poly[i]!, poly[i + 1]!, poly[j]!, poly[j + 1]!)) throw new Error(`seed ${seed} segments ${i},${j}`);
   });

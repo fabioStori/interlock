@@ -81,6 +81,12 @@ export class Fx {
     this.words.append(el);
   }
 
+  /** Fades every effect, to leave a clear view. 1 shows them in full. */
+  fade(v: number): void {
+    this.layer.alpha = v;
+    this.words.style.opacity = v < 1 ? String(v) : '';
+  }
+
   update(dt: number): void {
     this.shakePower *= Math.exp(-dt * 9);
     this.shakeX = (Math.random() - 0.5) * 2 * this.shakePower;

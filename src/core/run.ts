@@ -1,6 +1,7 @@
 // A run: nine timed rounds in three galleries, with a shop between rounds.
 import { makeRng } from './cut.ts';
-import { BOSSES, CURIOS, CURIO_SHELVES, SHELVES, booster, curio, gentleFirst, polishCost, worth, type Boss, type Curio, type ShelfId } from './items.ts';
+import { CUTS, type CutStyle } from './cut.ts';
+import { BOSSES, CURIOS, CURIO_SHELVES, LEVELS, SHELVES, booster, curio, gentleFirst, modsFor, polishCost, worth, type Boss, type Curio, type ShelfId } from './items.ts';
 import type { Round } from './round.ts';
 
 export interface RoundPlan { rows: number; cols: number; time: number; target: number; boss: boolean }
@@ -38,6 +39,10 @@ export class Run {
   shelf: ShelfId | null = null;
   offers: Offer[] = [];
   rerollCost = 2;
+  /** What can be held, and how far a tool can be polished. */
+  toolSlots = CURIO_SLOTS;
+  supplySlots = BOOSTER_SLOTS;
+  topLevel = LEVELS;
   readonly seed: number;
   private readonly rng: () => number;
   private readonly bosses: Boss[];
@@ -61,6 +66,14 @@ export class Run {
   private drawn = 0;
   nextPicture(): number { return this.pictures[this.drawn++ % this.pictures.length]!; }
 
+  /** How the pieces are cut: the usual way in the first gallery. */
+  cut(i = this.index): CutStyle {
+    const rng = makeRng(this.seed ^ (i * 7919 + 77));
+    return i < 3 || rng() < 0.4 ? 'classic' : CUTS[1 + Math.floor(rng() * (CUTS.length - 1))]!;
+  }
+  /** Places for supplies, with what the tools add. */
+  get supplyRoom(): number { return this.supplySlots + modsFor(this.curios, this.polish).supplies; }
+
   payout(r: Round): Payout {
     const base = this.plan().boss ? 6 : 4, time = Math.min(5, Math.floor(r.clock / 8));
     const paintings = r.paintings * (1 + r.mods.clearCoins), flawless = r.mistakes === 0 ? 2 : 0;
@@ -76,7 +89,7 @@ export class Run {
   }
   buy(o: Offer): boolean {
     const list = o.kind === 'curio' ? this.curios : this.boosters;
-    if (o.sold || this.coins < o.price || list.length >= (o.kind === 'curio' ? CURIO_SLOTS : BOOSTER_SLOTS)) return false;
+    if (o.sold || this.coins < o.price || list.length >= (o.kind === 'curio' ? this.toolSlots : this.supplyRoom)) return false;
     this.coins -= o.price;
     o.sold = true;
     list.push(o.id);
@@ -88,10 +101,12 @@ export class Run {
     this.coins += kind === 'curio' ? worth(curio(id), this.level(id)) : worth(booster(id));
     if (kind === 'curio') delete this.polish[id];
   }
+  /** The next polish of a tool, or null if it cannot go higher. */
+  polishCost(id: string): number | null { return this.level(id) >= this.topLevel ? null : polishCost(this.level(id)); }
   level(id: string): number { return this.polish[id] ?? 1; }
   /** Raises a tool one level. */
   polishUp(id: string): boolean {
-    const cost = polishCost(this.level(id));
+    const cost = this.polishCost(id);
     if (!this.curios.includes(id) || cost === null || this.coins < cost) return false;
     this.coins -= cost;
     this.polish[id] = this.level(id) + 1;
@@ -121,8 +136,8 @@ export class Run {
   /** Opens one of the two. The other is gone. */
   open(id: ShelfId, pool: readonly Curio[] = CURIOS, rng = this.rng): boolean {
     if (!this.shelves.includes(id)) return false;
-    const kind = id === 'boosters' ? 'booster' : 'curio';
-    this.offers = this.shuffled(this.goods(id, pool), rng).slice(0, SHELF_SIZE).map((x): Offer => ({ kind, id: x, price: (kind === 'curio' ? curio(x) : booster(x)).price, sold: false }));
+    const kind = id === 'boosters' ? 'booster' : 'curio', { discount } = modsFor(this.curios, this.polish);
+    this.offers = this.shuffled(this.goods(id, pool), rng).slice(0, SHELF_SIZE).map((x): Offer => ({ kind, id: x, price: Math.max(1, (kind === 'curio' ? curio(x) : booster(x)).price - discount), sold: false }));
     this.shelf = id;
     this.shelves = [];
     return true;

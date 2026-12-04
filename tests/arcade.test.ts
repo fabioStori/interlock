@@ -22,6 +22,8 @@ const kind = <T extends GameEvent['type']>(events: GameEvent[], type: T) => even
 const join = (r: Round, a: number, b: number) => { const c = r.table.clusterOf(a); return place(r, b, c.x, c.y); };
 /** Unpacks the whole box so any piece can be used. */
 const unpack = (r: Round) => { r.box.forEach((p, i) => r.table.move(r.table.clusterOf(p), 30 + i * 9, 30)); r.box = []; };
+/** Puts everything else in place. */
+const leave = (r: Round, keep: number[]) => { unpack(r); for (const c of [...r.loose()]) if (!keep.includes(c.members[0]!)) { r.table.move(c, 0, 0); r.table.release(c); } };
 
 describe('a round', () => {
   it('scores chips × mult, and faster fits score more', () => {
@@ -144,7 +146,6 @@ describe('a round', () => {
 
 describe('specials', () => {
   /** Places everything but these, by hand, without earning marks. */
-  const leave = (r: Round, keep: number[]) => { unpack(r); for (const c of [...r.loose()]) if (!keep.includes(c.members[0]!)) { r.table.move(c, 0, 0); r.table.release(c); } };
   it('a comet turns when its own line is done', () => {
     const r = make({}, 4, 5);
     leave(r, [0, 5, 9, 18]);
@@ -167,7 +168,7 @@ describe('specials', () => {
     expect(r.specials.size).toBe(0);
     expect(r.pot).toBe(FIZZLE);
   });
-  it('there are six supplies', () => { expect(BOOSTERS.map((b) => b.id)).toEqual(['knife', 'hourglass', 'ice', 'magnet', 'wand', 'numbers']); });
+  it('there are nine supplies', () => { expect(new Set(BOOSTERS.map((b) => b.id)).size).toBe(9); });
 });
 
 describe('boosters', () => {
@@ -318,6 +319,21 @@ describe('look-alikes', () => {
     for (const p of r.primed) expect(r.table.clusterOf(p).locked).toBe(true);
     expect(r.pot).toBe(r.primed.length * r.primedPay);
     expect(r.primedPay).toBeGreaterThan(0);
+  });
+  it('can be switched off', () => {
+    const r = make({ alike: false, board: { rows: 4, cols: 6, seed: 3, looks: looks(24, 1) } }, 4, 6);
+    expect([r.primed, r.pot]).toEqual([[], 0]);
+  });
+  it('make the painted-in tools pay, and so do bonus pieces', () => {
+    const board = { rows: 4, cols: 6, seed: 3, looks: looks(24, 1) };
+    const plain = make({ board }, 4, 6), under = make({ board, curios: ['undercoat'] }, 4, 6), ground = make({ board, curios: ['ground'] }, 4, 6);
+    expect(under.pot).toBeGreaterThan(plain.pot);
+    expect(ground.combo).toBe(Math.min(10, ground.primed.length));
+    for (const curios of [['undercoat'], ['drybrush']]) {
+      const run = (with_: string[]) => { const r = make({ curios: with_ }, 4, 5); r.running = true; leave(r, [0, 1, 2, 3, 4, 7, 12]); r.specials.set(0, 'row'); const before = r.clock; home(r, 0); return [r.score + r.pot, r.clock - before] as const; };
+      const a = run([]), b = run(curios);
+      expect(b[curios[0] === 'undercoat' ? 0 : 1]).toBeGreaterThan(a[curios[0] === 'undercoat' ? 0 : 1]);
+    }
   });
 });
 

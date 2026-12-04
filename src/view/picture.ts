@@ -1,6 +1,5 @@
 // Crops a painting to the grid, brightens it a little, and reads each piece's colours.
 import { cropOf } from '../core/marks';
-import type { Layout } from '../core/layout';
 
 export interface Picture { canvas: HTMLCanvasElement; sketch: HTMLCanvasElement; looks: Float32Array[]; colors: number[] }
 
@@ -32,7 +31,7 @@ function surface(w: number, h: number, readBack = false) {
   return { c, g: c.getContext('2d', { willReadFrequently: readBack })! };
 }
 
-export function preparePicture(img: HTMLImageElement, rows: number, cols: number, layout?: Layout): Picture {
+export function preparePicture(img: HTMLImageElement, rows: number, cols: number): Picture {
   const cell = Math.min(256, Math.floor(1536 / cols)), w = cols * cell, h = rows * cell;
   const crop = cropOf(img.naturalWidth, img.naturalHeight, rows, cols);
   const a = surface(w, h);
@@ -66,6 +65,5 @@ export function preparePicture(img: HTMLImageElement, rows: number, cols: number
     const [x, y, z] = rgb.map((v) => Math.round(255 * Math.min(1, Math.max(0, mean + (v - mean) * 2 + 0.22))));
     colors.push((x! << 16) | (y! << 8) | z!);
   }
-  if (layout) for (let p = 0; p < rows * cols; p++) if (!layout.has(p)) for (const s of [a, b]) s.g.clearRect((p % cols) * cell, Math.floor(p / cols) * cell, cell, cell);
   return { canvas: a.c, sketch: b.c, looks, colors };
 }

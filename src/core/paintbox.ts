@@ -18,13 +18,13 @@ export function cost(p: Pack): number {
   return p.curios.reduce((a, id) => a + curio(id).price, 0) + p.boosters.reduce((a, id) => a + booster(id).price, 0) + p.coins + spare;
 }
 /** A stored pack, as far as it can be read and still fits. */
-export function readPack(x: unknown, owned: readonly string[], bosses: number): Pack {
+export function readPack(x: unknown, owned: readonly string[], bosses: number, slots = CURIO_SLOTS): Pack {
   const o = (x && typeof x === 'object' ? x : {}) as Partial<Record<keyof Pack, unknown>>, list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((id) => typeof id === 'string') : []), n = (v: unknown) => (Number.isInteger(v) ? (v as number) : 0);
   const p: Pack = { curios: list(o.curios).filter((id) => owned.includes(id)), boosters: list(o.boosters).filter((id) => booster(id)), coins: n(o.coins), spares: n(o.spares) };
-  return allowed(p, owned, bosses) ? p : EMPTY;
+  return allowed(p, owned, bosses, slots) ? p : EMPTY;
 }
 /** Boosters packed come after the two that always come along. */
-export function allowed(p: Pack, owned: readonly string[], bosses: number): boolean {
-  return cost(p) <= budget(bosses) && p.curios.length <= CURIO_SLOTS && new Set(p.curios).size === p.curios.length && p.curios.every((id) => owned.includes(id))
+export function allowed(p: Pack, owned: readonly string[], bosses: number, slots = CURIO_SLOTS): boolean {
+  return cost(p) <= budget(bosses) && p.curios.length <= slots && new Set(p.curios).size === p.curios.length && p.curios.every((id) => owned.includes(id))
     && p.boosters.length <= BOOSTER_SLOTS - 2 && p.boosters.every((id) => booster(id)) && p.coins >= 0 && p.coins <= MOST_COINS && p.spares <= 1 && p.spares >= -FEWER;
 }

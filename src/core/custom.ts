@@ -1,4 +1,5 @@
 // A custom game: one painting with every rule chosen by the player, and the address that brings it back.
+import { CUTS, type CutStyle } from './cut.ts';
 import { BOOSTERS, BOSSES, CURIOS, EYES, VILLAINS, type Boss } from './items.ts';
 import { makeLayout, MASKS, SHAPE_NAMES, shapeLayout, type Layout, type Shape } from './layout.ts';
 import type { Level } from './round.ts';
@@ -17,11 +18,14 @@ export interface Custom {
   /** Points; 0 for no goal. */
   goal: number;
   boss: string | null;
+  cut: CutStyle;
+  /** Look-alike pieces are painted in when a level starts. */
+  alike: boolean;
   curios: string[];
   boosters: string[];
   seed: number | null;
 }
-export const PLAIN: Custom = { art: null, board: '5x7', split: '3', secs: 60, goal: 0, boss: null, curios: [], boosters: [], seed: null };
+export const PLAIN: Custom = { art: null, board: '5x7', split: '3', secs: 60, goal: 0, boss: null, cut: 'classic', alike: true, curios: [], boosters: [], seed: null };
 export const ALL_BOSSES: Boss[] = [...new Map([...BOSSES, ...VILLAINS].map((b) => [b.id, b])).values()];
 export const SPLITS: [Split, string][] = [['1', 'One level'], ['3', 'Three levels'], ['outside', 'Three levels, border first']];
 type Odd = Exclude<Shape, 'rect'>;
@@ -56,13 +60,15 @@ export function fromQuery(q: URLSearchParams): Custom {
     secs: secs === null ? PLAIN.secs : secs && Math.max(5, secs),
     goal: n('goal', 1e9) ?? 0,
     boss: ALL_BOSSES.some((b) => b.id === boss) ? boss : null,
+    cut: CUTS.find((x) => x === q.get('cut')) ?? PLAIN.cut,
+    alike: q.get('alike') !== '0',
     curios: [...new Set(list('curios', [...CURIOS, ...EYES]))].slice(0, CURIO_SLOTS),
     boosters: list('boosters', BOOSTERS).slice(0, BOOSTER_SLOTS),
     seed: n('seed', 2 ** 31 - 1),
   };
 }
 export function toQuery(c: Custom): string {
-  const all: [string, string | number | null][] = [['mode', 'custom'], ['art', c.art], ['board', c.board], ['levels', c.split], ['secs', c.secs], ['goal', c.goal || null], ['boss', c.boss], ['curios', c.curios.join()], ['boosters', c.boosters.join()], ['seed', c.seed]];
+  const all: [string, string | number | null][] = [['mode', 'custom'], ['art', c.art], ['board', c.board], ['levels', c.split], ['secs', c.secs], ['goal', c.goal || null], ['boss', c.boss], ['cut', c.cut === PLAIN.cut ? null : c.cut], ['alike', c.alike ? null : 0], ['curios', c.curios.join()], ['boosters', c.boosters.join()], ['seed', c.seed]];
   return `?${all.filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${k}=${v}`).join('&')}`;
 }
 

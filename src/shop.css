@@ -1,6 +1,6 @@
 /* Drawings of tools and supplies, the shop, and the paintbox. Colours come from the look; a kind keeps its own in all of them. */
 .kind-slams { --kind: #e2483f; } .kind-studio { --kind: #d98a12; } .kind-makers { --kind: #2f9e57; }
-.kind-specials { --kind: #8a4fe0; } .kind-subjects { --kind: #2d7be0; } .kind-boosters { --kind: #0f97a0; } .kind-counter { --kind: #6b7086; }
+.kind-specials { --kind: #8a4fe0; } .kind-fills { --kind: #a8552c; } .kind-subjects { --kind: #2d7be0; } .kind-boosters { --kind: #0f97a0; } .kind-counter { --kind: #6b7086; }
 
 .tile { --size: 56px; position: relative; display: inline-grid; place-items: center; width: var(--size); height: var(--size); flex: none; border-radius: 22%; background: var(--kind, #6b7086) linear-gradient(#fff4, #0000 55%); box-shadow: inset 0 0 0 2px #fff6, 0 2px 0 #0005; }
 .tile .art, #guide .tile svg.art { display: block; width: 84%; height: 84%; filter: drop-shadow(0 1.5px 0 #0004); overflow: visible; }
@@ -81,7 +81,7 @@ body:not(.phone) #card:has(.budget) .foot-row { bottom: -16px; }
 
 /* What the player has */
 #card .shop :is(.slots, .supplies) { list-style: none; margin: 0; padding: 0; max-width: none; display: grid; gap: 8px; line-height: 1.2; }
-#card .shop .slots { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#card .shop .slots { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 .slot { position: relative; border-radius: var(--radius); background: var(--paper); color: var(--ink); min-width: 0; }
 .slot.empty { background: none; color: var(--text); border: 2px dashed #8889; box-shadow: none; display: grid; place-items: center; text-align: center; min-height: 60px; }
 .slot.tool { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 7px 7px; border: 3px solid var(--kind); text-align: center; cursor: grab; box-shadow: 0 2px 0 #0004; }
@@ -164,3 +164,36 @@ body.short #card:not(:has(.shop)) .foot-row { bottom: -10px; }
 .help .stocks { margin: 0; }
 .stock.held { border-color: #c2447e; }
 .studies { display: flex; flex-direction: column; align-items: center; gap: 5px; margin: 8px auto; padding: 8px 16px; width: fit-content; max-width: 100%; background: var(--inset); border-radius: var(--radius); text-align: left; font-weight: 400; }
+
+/* Before a campaign: how hard, and which paintings. */
+#card:has(.themes) { width: min(1060px, 100vw - 32px); }
+.stocks.four { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.stock.level { padding: 8px 10px; }
+.stock.level b { font-size: 18px; }
+#card .rules { max-width: none; margin: -4px 0 14px; font-size: 14px; text-align: left; }
+.rules.own { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
+.stock.step { padding: 5px 9px 5px 11px; }
+.stock.step > span b { font-size: 18px; }
+.themes h4 { margin: 0 0 5px; font-size: 14px; text-align: left; font-weight: 700; }
+.stock.theme { padding: 5px 9px 5px 5px; }
+.stock.theme img { width: 76px; height: 60px; object-fit: cover; border: 3px solid #d9a02b; flex: none; }
+.stock .count { opacity: .75; margin-top: 2px; }
+.how { text-align: left; margin: 4px 0 14px; padding: 6px 12px; background: var(--inset); border-radius: var(--radius); }
+.how summary, .label summary { cursor: pointer; }
+.how summary { font-weight: 700; }
+#card p.which { opacity: .85; margin-top: 2px; }
+/* What hangs beside a painting. */
+.label { width: fit-content; max-width: min(56ch, 100%); margin: 10px auto; padding: 8px 14px; text-align: left; background: #fffdf6; color: #26201c; border-radius: 2px; box-shadow: 0 2px 5px #0005; font-size: 14px; font-weight: 400; line-height: 1.35; }
+#card .label p { margin: 0; text-wrap: pretty; }
+#card .label p + p, #card .label b + p, #card .label summary + p { margin-top: 5px; }
+#card .label .more { border-top: 1px solid #0003; padding-top: 5px; }
+.label.note { border-left: 5px solid #d9a02b; width: auto; }
+.plainbtn { all: unset; cursor: pointer; }
+.plainbtn:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.plainbtn:hover .hung img { filter: brightness(1.08); }
+.wall .plainbtn { width: 128px; }
+.hung.close img { max-height: min(400px, 46vh); }
+body.phone .stocks.four { grid-template-columns: 1fr 1fr; }
+body.phone .rules.own { grid-template-columns: 1fr 1fr; }
+body.phone .wall .plainbtn { width: calc(33% - 8px); }
+body.phone .wall .plainbtn .hung { width: 100%; }

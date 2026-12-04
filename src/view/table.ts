@@ -13,6 +13,8 @@ const CELL = 100; // world units per cell
 const FINGER = 46; // how far above a finger a held piece floats, in px
 /** One colour and one icon per Eye, so colour is never the only signal. */
 export const EYE_COLORS: Record<Eye, number> = { face: 0xff2f86, tree: 0x2fd45b, edge: 0xffc21f, colour: 0xa56bff };
+/** How far marks and effects fade while a piece is held. */
+const DIM = 0.16;
 const RAINBOW = [0xff5a4f, 0xffd23f, 0x2fc878, 0x3f8cff, 0x9a63ff];
 
 interface PieceView {
@@ -54,6 +56,8 @@ export class TableView {
   lit: Eye[] = [];
   private guesses: Graphics | null = null; // Colour Eye: places that look like the held piece
   private guessing = -1;
+  /** 0 at rest, 1 while a piece is held. */
+  private dim = 0;
   private side = 2.5;
   private trays = new Graphics();
   /** The layout for an upright phone: loose pieces above and below the canvas. */
@@ -99,7 +103,7 @@ export class TableView {
     this.picture = picture;
     const { rows, cols, seed } = round.board;
     if (round.tall !== this.tall) round.arrange(this.tall);
-    this.cut = makeCut(rows, cols, seed, round.layout);
+    this.cut = makeCut(rows, cols, seed, round.layout, round.board.cut);
     this.atlas = buildAtlas(this.cut, picture.canvas);
     this.drawBoard(sketch);
     this.preview = true;
@@ -117,7 +121,7 @@ export class TableView {
     this.syncLevel();
     this.syncMarks();
     this.syncEyes();
-    this.showPrimed(round.primed);
+    this.showPrimed(round.primed, round.alike);
     this.pourIn(this.pieces.map((_, p) => p).filter((p) => round.isLoose(p)));
   }
 
@@ -242,7 +246,8 @@ export class TableView {
         const at = this.screen(e.piece);
         this.pieces[e.piece]!.glow = 1;
         this.after(0.25, () => { sounds.special(); fx.word(SPECIAL_NAMES[e.kind], at.x, at.y - 34, 'special'); });
-      } else if (e.type === 'primed') this.showPrimed(e.pieces);
+      } else if (e.type === 'primed') this.showPrimed(e.pieces, e.alike);
+      else if (e.type === 'gesso') this.flashFills(e.pieces, Math.round(e.chips / e.pieces.length), 0.05);
       else if (e.type === 'turn') this.pieces[e.piece]!.glow = 1;
       else if (e.type === 'fizzle') {
         const at = this.screen(e.piece);
@@ -251,14 +256,21 @@ export class TableView {
     }
   }
 
-  /** Look-alikes that were painted in before the start flash, with what they paid. */
-  private showPrimed(list: number[]): void {
-    if (!list.length) return;
-    list.forEach((p, i) => this.after(0.5 + i * 0.12, () => {
+  /** Pieces that were painted in before a start flash, with what they paid. The look-alikes among them are counted out loud. */
+  private showPrimed(list: number[], alike: number): void {
+    this.flashFills(list, this.round.primedPay, 0.5);
+    if (!alike) return;
+    this.after(0.5 + list.length * 0.12, () => {
+      const { x, y, w } = this.canvasRect;
+      this.fx.word(alike === 1 ? '1 look-alike painted in' : `${alike} look-alikes painted in`, x + w / 2, y + 24, 'notice');
+    });
+  }
+  private flashFills(list: number[], pay: number, start: number): void {
+    list.forEach((p, i) => this.after(start + i * 0.12, () => {
       this.pieces[p]!.glow = 1;
       this.fx.splash(...this.home(p), this.picture.colors[p]!, 8, 0.7);
       const at = this.screen(p);
-      this.fx.word(`+${this.round.primedPay}`, at.x, at.y - 6, 'chips');
+      if (pay) this.fx.word(`+${pay}`, at.x, at.y - 6, 'chips');
     }));
   }
 
@@ -365,6 +377,14 @@ export class TableView {
       s.height = h;
       s.alpha = alpha;
       to.addChild(s);
+      // Nothing is painted where there are no cells.
+      if (cells.length < this.cut.rows * cols) {
+        const m = new Graphics();
+        for (const p of cells) m.rect((p % cols) * CELL, Math.floor(p / cols) * CELL, CELL, CELL);
+        s.addChild(m.fill(0xffffff));
+        m.scale.set(1 / s.scale.x, 1 / s.scale.y);
+        s.mask = m;
+      }
       return s;
     };
     add(this.picture.sketch, sketch, this.boardLayer);
@@ -494,17 +514,17 @@ export class TableView {
       const line = this.cut.polygons[p]!.flatMap(([x, y]) => [(x - c) * CELL, (y - r) * CELL]);
       on.forEach((s, k) => rim.addChild(new Graphics().poly(line).stroke({ width: Math.max(2, 9 - k * 4), color: EYE_COLORS[s], join: 'round' })));
       on.forEach((s, k) => { const b = eyeIcon(s); b.position.set(84 - k * 30, 16); rim.addChild(b); });
-      this.views.get(round.table.clusterOf(p).id)!.pieces.addChild(rim);
+      const to = this.views.get(round.table.clusterOf(p).id)!.pieces;
+      to.addChild(rim);
+      if (v.mark) to.addChild(v.mark);
+      if (v.tag) to.addChild(v.tag); // the number stays on top
     });
   }
   /** Colour Eye: lights the places whose colours match the piece in hand. */
   private syncGuesses(): void {
     const g = this.guesses, h = this.held, { cols } = this.cut;
     if (!g) return;
-    const at = h && this.lit.includes('colour') ? h.cluster.members.reduce((a, p) => {
-      const far = (q: number) => Math.hypot(h.dx - (q % cols) - 0.5, h.dy - Math.floor(q / cols) - 0.5);
-      return far(p) < far(a) ? p : a;
-    }) : -1;
+    const at = h && this.lit.includes('colour') ? this.grabbed(h) : -1;
     if (at === this.guessing) return;
     this.guessing = at;
     g.clear();
@@ -512,6 +532,11 @@ export class TableView {
     const c = curio('colour-eye');
     for (const q of this.round.matches(at, valueOf(c, this.round.spec.polish?.[c.id]))) g.roundRect((q % cols) * CELL + 8, Math.floor(q / cols) * CELL + 8, CELL - 16, CELL - 16, 14);
     g.fill({ color: EYE_COLORS.colour, alpha: 0.34 }).stroke({ width: 6, color: EYE_COLORS.colour });
+  }
+  /** The piece of a held cluster that lies under the pointer. */
+  private grabbed(h: Held): number {
+    const { cols } = this.cut, far = (q: number) => Math.hypot(h.dx - (q % cols) - 0.5, h.dy - Math.floor(q / cols) - 0.5);
+    return h.cluster.members.reduce((a, p) => (far(p) < far(a) ? p : a));
   }
   setEyes(list: Eye[]): void {
     this.lit = list;
@@ -549,6 +574,7 @@ export class TableView {
     for (const p of cluster.members) { const v = this.pieces[p]!; v.ox = v.oy = v.wait = 0; }
     this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, lastX: cluster.x * CELL, fromX: cluster.x, fromY: cluster.y, rise: e.pointerType === 'touch' ? FINGER / this.cellPx : 0, risen: 0, downX: e.clientX, downY: e.clientY };
     this.looseLayer.addChild(this.views.get(cluster.id)!.root); // bring to front
+    if (this.lit.includes('colour') && this.round.hold(this.grabbed(this.held))) this.syncMarks();
     this.app.canvas.style.cursor = 'grabbing';
     sounds.pick();
     this.endPreview();
@@ -617,7 +643,8 @@ export class TableView {
       view.flash.position.set(x, y);
       const cx = x + (PAD + 0.5) * CELL, cy = y + (PAD + 0.5) * CELL;
       view.mark?.position.set(cx, cy);
-      view.tag?.position.set(cx, cy + (view.mark ? 34 : 0));
+      view.tag?.position.set(cx - (view.mark ? 24 : 0), cy + (view.mark ? 26 : 0));
+      view.tag?.scale.set(view.mark ? 0.8 : 1);
       view.rim?.position.set(x + PAD * CELL, y + PAD * CELL);
     }
   }
@@ -665,8 +692,26 @@ export class TableView {
     }
     this.drawGhost();
     this.syncGuesses();
+    this.clearView(ease);
     if (this.finished && this.revealing) this.finished.alpha = Math.min(1, this.finished.alpha + dt * 3);
     else if (this.finished && !this.preview) this.finished.alpha = Math.max(0, this.finished.alpha - dt * 5);
+  }
+
+  /** While a piece is held, marks and effects fade, so that the picture can be seen. What tells where the held piece goes stays. */
+  private clearView(ease: number): void {
+    const to = this.held ? 1 : 0;
+    this.dim = Math.abs(to - this.dim) < 0.01 ? to : this.dim + (to - this.dim) * ease * 0.6;
+    const faded = 1 - this.dim * (1 - DIM), members = this.held?.cluster.members ?? [];
+    this.fx.fade(faded);
+    if (this.places) this.places.alpha = faded;
+    const own = new Set(members.map((p) => String(this.round.numbers.get(p) ?? '')));
+    for (const tag of this.numbers?.children ?? []) tag.alpha = 0.92 * (own.has(tag.label) ? 1 : faded);
+    const held = new Set(members);
+    this.pieces.forEach((v, p) => {
+      if (v.mark) v.mark.alpha = faded;
+      if (v.rim) v.rim.alpha = faded;
+      if (v.tag) v.tag.alpha = held.has(p) ? 1 : faded;
+    });
   }
 
   private clear(): void {
@@ -677,7 +722,7 @@ export class TableView {
     this.ghost = null;
     this.ghostKey = '';
     this.revealing = false;
-    this.finished?.destroy();
+    this.finished?.destroy({ children: true });
     this.finished = null;
     for (const v of this.views.values()) v.root.destroy({ children: true });
     this.views.clear();
@@ -686,6 +731,7 @@ export class TableView {
     this.patches = this.cover = this.places = this.numbers = this.guesses = null;
     this.numbersKey = '';
     this.guessing = -1;
+    this.dim = 0;
     this.level = this.patchCount = -1;
     this.boardLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     for (const t of this.textures) t.destroy(true);

@@ -16,6 +16,23 @@ export function connected(layout: Layout, cells: readonly number[]): boolean {
   return left.size === 0;
 }
 
+/** The parts of a board that never touch, the smaller ones first. Most boards are one. */
+export function islands(layout: Layout): number[][] {
+  const left = new Set(layout.cells), out: number[][] = [];
+  for (const p of layout.cells) {
+    if (!left.delete(p)) continue;
+    const part = [p];
+    for (let i = 0; i < part.length; i++) for (const q of layout.neighbours(part[i]!)) if (left.delete(q)) part.push(q);
+    out.push(part.sort((a, b) => a - b));
+  }
+  return out.sort((a, b) => a.length - b.length || a[0]! - b[0]!);
+}
+/** The pieces in each level of a board split in three. */
+export function levelSizes(layout: Layout): number[] {
+  const parts = islands(layout);
+  return parts.length === 3 ? parts.map((x) => x.length) : sizes(layout.cells.length);
+}
+
 const colour = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255] as const;
 export const distance = (a: number, b: number): number => { const x = colour(a), y = colour(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 /** How easy a section reads: the middle piece's distance to its closest lookalike. */
@@ -26,6 +43,8 @@ export function readable(cells: readonly number[], d: (a: number, b: number) => 
 
 /** Swaps cells between touching sections while the dullest section gets more readable and all stay in one piece. */
 export function fittedSections(layout: Layout, colors: readonly number[], seed: number, rounds = 1200): number[][] {
+  const parts = islands(layout);
+  if (parts.length === 3) return parts;
   const rng = makeRng(seed ^ 0x51ce), size = sizes(layout.cells.length), memo = new Map<number, number>();
   const d = (a: number, b: number) => { const k = Math.min(a, b) * 4096 + Math.max(a, b); let v = memo.get(k); if (v === undefined) memo.set(k, (v = distance(colors[a] ?? 0, colors[b] ?? 0))); return v; };
   const score = (s: number[][]) => Math.min(...s.map((c) => readable(c, d)));

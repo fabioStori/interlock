@@ -5,29 +5,29 @@ import { ALL_BOSSES, BOARDS, boardLayout, boardName, customLevels, fromQuery, PL
 import { guideHtml } from '../src/guide';
 import { makeCut } from '../src/core/cut';
 import { CHAIN_CAP, curio } from '../src/core/items';
-import { makeLayout, shapeLayout, type Layout, type Shape } from '../src/core/layout';
+import { MASKS, makeLayout, shapeLayout, type Layout, type Shape } from '../src/core/layout';
 import { markedPieces } from '../src/core/marks';
 import { Round, SECOND_POINTS, type GameEvent, type RoundSpec } from '../src/core/round';
-import { connected, fittedSections, outsideIn, sizes } from '../src/core/sections';
+import { connected, fittedSections, islands, levelSizes, outsideIn } from '../src/core/sections';
 import { EMPTY, allowed, budget, readPack } from '../src/core/paintbox';
 import { LOOK_ORDER, unlocked } from '../src/view/looks';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
-const SHAPES: Exclude<Shape, 'rect'>[] = ['frame', 'cross', 'steps'];
+const SHAPES = Object.keys(MASKS) as Exclude<Shape, 'rect'>[];
 const boards: [string, Layout][] = [['rect', makeLayout(5, 7)], ['boss', makeLayout(7, 10)], ...SHAPES.flatMap((s): [string, Layout][] => [[s, shapeLayout(s)], [`${s} large`, shapeLayout(s, true)]])];
 const noise = (n: number, seed: number) => Array.from({ length: n }, (_, p) => (Math.imul(p + 7, 2654435761 ^ (seed * 977)) >>> 8) & 0xffffff);
 const kind = <T extends GameEvent['type']>(events: GameEvent[], type: T) => events.find((e) => e.type === type) as Extract<GameEvent, { type: T }> | undefined;
 
 describe.each(boards)('the %s board', (_name, layout) => {
   it('is in one piece, and every place can be reached', () => {
-    expect(connected(layout, layout.cells)).toBe(true);
+    expect(islands(layout).length).toBe(_name.startsWith('triptych') ? 3 : 1);
     for (const p of layout.cells) expect(layout.inside((p % layout.cols) + 0.5, Math.floor(p / layout.cols) + 0.5)).toBe(p);
     for (const p of layout.cells) for (const q of layout.neighbours(p)) expect(layout.neighbours(q)).toContain(p);
   });
 
   it.each([1, 2, 3, 4, 5])('splits into three connected sections, seed %i', (seed) => {
     const parts = fittedSections(layout, noise(layout.rows * layout.cols, seed), seed, 120);
-    expect(parts.map((p) => p.length)).toEqual(sizes(layout.cells.length));
+    expect(parts.map((p) => p.length)).toEqual(levelSizes(layout));
     expect([...parts.flat()].sort((a, b) => a - b)).toEqual([...layout.cells]);
     for (const p of parts) expect(connected(layout, p)).toBe(true);
   });
@@ -183,22 +183,22 @@ describe('a campaign', () => {
     }
     expect(seen.size).toBe(10);
     expect(bosses.size).toBe(3);
-    expect(special).toBe(3);
+    expect(special).toBe(4);
     expect(c.phase).toBe('done');
   });
 
-  it('covers three misses with spare canvases, each with a study to choose, then ends', () => {
+  it('covers three misses with spare canvases, with a study to choose while there is room, then ends', () => {
     const c = new Campaign(3, art);
     for (let n = 1; n <= 3; n++) {
       expect(play(c, false)).toMatchObject({ spare: true, lost: false, again: false, reward: null });
       expect(c.spares).toBe(SPARES - n);
-      expect(c.studyOffer.length).toBe(3);
+      expect(c.studyOffer.length).toBe(n <= c.rules.studies ? 3 : 0);
       expect(c.studyOffer.some((id) => c.studies.includes(id))).toBe(false);
       const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;
       expect([back.studyOffer, back.studies]).toEqual([c.studyOffer, c.studies]);
       expect(c.takeStudy('none')).toBe(false);
-      expect(c.takeStudy(c.studyOffer[0]!)).toBe(true);
-      expect([c.studies.length, c.studyOffer]).toEqual([n, []]);
+      if (c.studyOffer.length) expect(c.takeStudy(c.studyOffer[0]!)).toBe(true);
+      expect([c.studies.length, c.studyOffer]).toEqual([Math.min(n, c.rules.studies), []]);
       c.leaveShop();
       expect(c.index).toBe(n);
     }
@@ -329,7 +329,7 @@ describe('custom games', () => {
     }
   });
   it('come back from their own address', () => {
-    const full: Custom = { art: art[2]!.id, board: 'frame-large', split: 'outside', secs: 0, goal: 9000, boss: 'miser', curios: ['glue', 'face-eye'], boosters: ['ice', 'ice', 'wand'], seed: 12 };
+    const full: Custom = { art: art[2]!.id, board: 'frame-large', split: 'outside', secs: 0, goal: 9000, boss: 'miser', cut: 'key', alike: false, curios: ['glue', 'face-eye'], boosters: ['ice', 'ice', 'wand'], seed: 12 };
     for (const c of [PLAIN, full, ...ALL_BOSSES.map((b) => ({ ...PLAIN, boss: b.id }))]) expect(read(toQuery(c))).toEqual(c);
   });
   it('ignore what cannot be read', () => {

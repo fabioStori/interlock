@@ -2,8 +2,11 @@
 import { booster, curio } from './core/items';
 
 export const params = new URLSearchParams(location.search);
-/** Custom games read the address by themselves, so it changes nothing else. */
-export const custom = params.get('mode') === 'custom' || params.get('auto') === 'custom';
+const asked = (mode: string): boolean => params.get('mode') === mode || params.get('auto') === mode;
+/** The daily challenge, by its address. */
+export const daily = asked('daily');
+/** Custom games and daily challenges read the address by themselves, so it changes nothing else. */
+export const custom = asked('custom') || daily;
 export const has = (name: string): boolean => params.has(name);
 export const text = (name: string): string | null => params.get(name);
 /** A whole number within bounds, or null. */

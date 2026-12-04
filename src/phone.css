@@ -157,6 +157,8 @@ body.phone .foot :is(.link, a) { display: inline-block; padding: 6px 2px; }
 /* What each card does, which a mouse reads by hovering. */
 body.phone .doors { gap: 8px; flex-wrap: nowrap; }
 body.phone .door { width: 50%; padding: 10px 4px; font-size: 13px; }
+body.phone .doors.three { flex-wrap: wrap; }
+body.phone .doors.three .door { width: calc(50% - 4px); }
 body.phone .door b { font-size: 17px; line-height: 1.1; }
 body.phone .door .covered { width: 96%; height: 92px; }
 body.phone .door.special { outline-offset: -6px; }

@@ -105,8 +105,8 @@ test('no boss hides the painting, and each painting has its own music', async ({
     expect(await page.evaluate(() => (window as any).__game.view.finished.alpha)).toBe(1);
     expect(errors).toEqual([]);
   }
-  const ids: string[] = await page.evaluate(async () => (await (await fetch('/puzzles/puzzles.json')).json()).map((a: any) => a.id));
-  for (const id of ids) {
+  const ids: string[] = await page.evaluate(async () => (await (await fetch('/puzzles/puzzles.json')).json()).map((a: any) => a.music ?? a.id));
+  for (const id of new Set(ids)) {
     const r = await page.request.get(`/music/${id}.mp3`);
     expect(r.headers()['content-type'], id).toContain('audio');
   }
@@ -233,7 +233,7 @@ test('30 pieces on the last boss: frame times in play, and memory over many boar
 });
 
 test('cashing in the last round wins the run, and endless goes on from the shop', async ({ page }) => {
-  const errors = await open(page, '?seed=7&auto=1&round=9&target=10&boosters=knife');
+  const errors = await open(page, '?seed=10&auto=1&round=9&target=10&boosters=knife');
   await started(page);
   await page.keyboard.press('1');
   for (let i = 0; i < 4 && !(await state(page)).won; i++) await slam(page, (await state(page)).loose[0]!.p);

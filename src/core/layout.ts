@@ -32,13 +32,19 @@ export function makeLayout(rows: number, cols: number, mask: (r: number, c: numb
   };
 }
 
-export type Shape = 'rect' | 'frame' | 'cross' | 'steps';
-export const SHAPE_NAMES: Record<Shape, string> = { rect: 'Rectangle', frame: 'Frame', cross: 'Cross', steps: 'Staircase' };
+export type Shape = 'rect' | 'frame' | 'cross' | 'steps' | 'tondo' | 'arch' | 'fan' | 'lozenge' | 'triptych';
+export const SHAPE_NAMES: Record<Shape, string> = { rect: 'Rectangle', frame: 'Frame', cross: 'Cross', steps: 'Staircase', tondo: 'Tondo', arch: 'Arch', fan: 'Fan', lozenge: 'Lozenge', triptych: 'Triptych' };
 /** Odd boards in two sizes; `#` is a cell. */
 export const MASKS: Record<Exclude<Shape, 'rect'>, readonly [readonly string[], readonly string[]]> = {
   frame: [['######', '######', '##..##', '##..##', '######', '######'], ['########', '########', '##....##', '##....##', '##....##', '########', '########']],
   cross: [['..##..', '..##..', '######', '######', '..##..', '..##..'], ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..']],
   steps: [['##....', '####..', '######', '######', '..####', '....##'], ['####....', '######..', '########', '########', '..######', '....####']],
+  tondo: [['..###..', '.#####.', '#######', '#######', '.#####.', '..###..'], ['..#####..', '.#######.', '#########', '#########', '#########', '.#######.', '..#####..']],
+  arch: [['..##..', '.####.', '######', '######', '######', '######'], ['..####..', '.######.', '########', '########', '########', '########', '########']],
+  fan: [['..####..', '.######.', '########', '###..###', '##....##'], ['...####...', '.########.', '##########', '##########', '####..####', '###....###']],
+  lozenge: [['..##..', '.####.', '######', '######', '.####.', '..##..'], ['...##...', '..####..', '.######.', '########', '########', '.######.', '..####..', '...##...']],
+  // Three panels that never touch: each is a level.
+  triptych: [['##.###.##', '##.###.##', '##.###.##', '##.###.##'], ['##.####.##', '##.####.##', '##.####.##', '##.####.##', '##.####.##', '##.####.##']],
 };
 export function shapeLayout(shape: Exclude<Shape, 'rect'>, large = false): Layout {
   const m = MASKS[shape][large ? 1 : 0];

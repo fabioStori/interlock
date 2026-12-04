@@ -1,5 +1,8 @@
 // What is kept between visits, all in local storage.
 import type { Save } from './core/campaign';
+import { collection, type Collection } from './core/collections';
+import { readDaily, type DailyLog } from './core/daily';
+import { isDifficulty, type DifficultyId } from './core/difficulty';
 import { curio } from './core/items';
 import { isLook, unlocked, type LookId } from './view/looks';
 
@@ -12,7 +15,7 @@ export function store(key: string, value: unknown): void { try { localStorage.se
 export const BEST = 'interlock.best', LOG = 'interlock.rounds', TAUGHT = 'interlock.taught', PAINTINGS = 'interlock.paintings', MUSIC = 'interlock.music';
 /** The last custom setup, as an address. */
 export const CUSTOM = 'interlock.custom';
-const SAVE = 'interlock.save', GALLERY = 'interlock.gallery', LOOKS = 'interlock.looks', KEEPSAKE = 'interlock.keepsake', PAINTBOX = 'interlock.paintbox', PACK = 'interlock.pack', TIPS = 'interlock.tips';
+const SAVE = 'interlock.save', GALLERY = 'interlock.gallery', LOOKS = 'interlock.looks', KEEPSAKE = 'interlock.keepsake', PAINTBOX = 'interlock.paintbox', PACK = 'interlock.pack', TIPS = 'interlock.tips', CHOICE = 'interlock.campaign', NOTES = 'interlock.notes', DAILY = 'interlock.daily';
 
 export const readSave = (): Save | null => stored<Save | null>(SAVE, null);
 export const writeSave = (s: Save | null): void => store(SAVE, s);
@@ -26,6 +29,31 @@ export const keep = (ids: readonly string[]): void => { store(PAINTBOX, [...new 
 /** What was packed last time. */
 export const lastPack = (): unknown => stored<unknown>(PACK, null);
 export const keepPack = (p: object): void => store(PACK, p);
+
+/** How the last campaign was set up: its difficulty, its collection, and the player's own rules. */
+export interface Choice { difficulty: DifficultyId; own: unknown; collection: string }
+export function lastChoice(): Choice {
+  const c = stored<Partial<Choice>>(CHOICE, {});
+  return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: collection(c.collection).id };
+}
+/** True until a campaign was set up once. */
+export const newcomer = (): boolean => stored<unknown>(CHOICE, null) === null;
+export const keepChoice = (c: Choice): void => store(CHOICE, c);
+
+/** How many notes of each collection have been earned. */
+export function notesOf(c: Collection): number {
+  const n = stored<Record<string, unknown>>(NOTES, {})[c.id];
+  return typeof n === 'number' && Number.isFinite(n) && c.notes ? Math.min(c.notes.length, Math.max(0, Math.round(n))) : 0;
+}
+/** Notes come in order, whichever boss is beaten. The next one, if any is left. */
+export function earnNote(c: Collection): string | null {
+  const n = notesOf(c), note = c.notes?.[n] ?? null;
+  if (note) store(NOTES, { ...stored<Record<string, unknown>>(NOTES, {}), [c.id]: n + 1 });
+  return note;
+}
+
+export const dailyLog = (today: string): DailyLog => readDaily(stored<unknown>(DAILY, null), today);
+export const keepDaily = (log: DailyLog): void => store(DAILY, log);
 
 /** True the first time a tip is asked for. */
 export function firstTip(id: string): boolean {

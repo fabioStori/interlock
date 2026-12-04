@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music } from './audio/music';
 import { setVolume, sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, esc, galleryHtml, looksHtml, num, payRows, plural, shopHtml, sparesText, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, payRows, plural, shopHtml, sparesText, textOf, tipHtml, type Service } from './cards';
 import { Coach } from './coach';
 import { CustomUi } from './custom-ui';
 import { fromQuery } from './core/custom';
@@ -12,11 +12,12 @@ import { phone, say, short, touch, watch } from './device';
 import { pips, tile } from './icons';
 import { guideHtml, readyHtml, turnTo, type Page } from './guide';
 import { STANDARD, type Art } from './core/campaign';
+import { dayKey, dayNumber } from './core/daily';
 import { booster, curio, type Eye, type ShelfId } from './core/items';
 import { Round, type BoardSpec, type GameEvent } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
-import { BEST, firstTip, gallery, keepLook, LOG, MUSIC, PAINTINGS, store, stored, TAUGHT, wardrobe } from './store';
+import { BEST, dailyLog, firstTip, gallery, keepLook, LOG, MUSIC, PAINTINGS, store, stored, TAUGHT, wardrobe } from './store';
 import { Fx } from './view/fx';
 import { isLook, wear, type LookId } from './view/looks';
 import { loadImage, preparePicture, type Picture } from './view/picture';
@@ -83,7 +84,7 @@ async function main(): Promise<void> {
     const got = await (next ?? drawPainting());
     next = drawPainting();
     const { rows, cols } = run.plan(), picture = preparePicture(got.img, rows, cols);
-    return { board: { rows, cols, seed: randomSeed(), looks: picture.looks }, picture, info: got.info };
+    return { board: { rows, cols, seed: randomSeed(), looks: picture.looks, ...(mode === 'arcade' ? { cut: run.cut() } : {}) }, picture, info: got.info };
   }
   const sketch = () => [0.5, 0.36, 0.24][Math.min(2, Math.floor(run.index / 3))]!;
   /** The reference shows the same crop and colours as the board. */
@@ -128,8 +129,8 @@ async function main(): Promise<void> {
     syncEyes();
     view.blocked = false;
     playing = true;
-    music.play(b.info.id);
-    if (round.primed.length && !round.mods.prepaint) view.after(1.2, () => tip('alike', 'Pieces that look alike were <b>painted in</b> for you, and fill the palette.'));
+    music.play(b.info.music ?? b.info.id);
+    if (round.primed.length && round.alike) view.after(1.2, () => tip('alike', 'Pieces that look alike were <b>painted in</b> for you, and fill the palette.'));
     if (ownedEyes().length) view.after(3, () => tip('eyes', `An <b>Eye</b> lights up pieces and the places they go. ${say('Press <kbd>E</kbd>', 'Tap it')} to turn it off and on.`));
   }
   const startRound = (practice = false) => once(async () => {
@@ -314,14 +315,14 @@ async function main(): Promise<void> {
   }
 
   function drawCards(): void {
-    $('curios').innerHTML = Array.from({ length: CURIO_SLOTS }, (_, i) => {
+    $('curios').innerHTML = Array.from({ length: Math.max(run.toolSlots, run.curios.length) }, (_, i) => {
       const c = run.curios[i] ? curio(run.curios[i]!) : null;
       if (!c) return '<div class="chip empty" title="Room for a tool"></div>';
       const level = run.level(c.id), tip = `<span class="tip"><b class="who">${esc(c.name)} ${level > 1 ? pips(level) : ''}</b>${textOf(c, mode !== 'arcade', level)}${c.eye ? say(' (E)', '') : ''}</span>`;
       const body = `<span class="icon">${tile(c.id, level)}</span><span class="name">${esc(c.name)}</span>${tip}`;
       return c.eye ? `<button class="chip eye" data-id="${c.id}" data-eye="${c.eye}" aria-pressed="${!eyesOff.has(c.eye)}" style="--eye:#${EYE_COLORS[c.eye].toString(16)}">${body}</button>` : `<div class="chip" tabindex="0" data-id="${c.id}">${body}</div>`;
     }).join('');
-    $('boosters').innerHTML = Array.from({ length: BOOSTER_SLOTS }, (_, i) => {
+    $('boosters').innerHTML = Array.from({ length: Math.max(run.supplyRoom, run.boosters.length) }, (_, i) => {
       const b = run.boosters[i] ? booster(run.boosters[i]!) : null;
       return b ? `<button class="chip" data-slot="${i}"><span class="icon">${tile(b.id)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)}</b>${textOf(b, mode !== 'arcade')}</span></button>` : '<div class="chip empty" title="Room for a supply"></div>';
     }).join('');
@@ -452,7 +453,7 @@ async function main(): Promise<void> {
   }
   function newCampaign(): void { unlockAudio(); mode = 'campaign'; camp.fresh(randomSeed(), true); }
   function title(): void {
-    const best = stored(BEST, 0), save = camp.saved();
+    const best = stored(BEST, 0), save = camp.saved(), played = dailyLog(dayKey(new Date()));
     halt();
     mode = 'arcade';
     document.body.classList.add('title');
@@ -461,6 +462,7 @@ async function main(): Promise<void> {
     card(`<h1>Interlock</h1><p>Old masters, fast hands. Rebuild paintings against the clock.</p><div class="fan">${fan}</div>
       <div class="row modes"><button class="mode main" id="campaign">${save ? `<b>Continue</b><span>Painting ${save.nextUp + 1} of ${STANDARD.length}, ${sparesText(save.spares)} left</span>` : `<b>Campaign</b><span>${STANDARD.length} paintings, 3 bosses, saved as you go</span>`}</button>
         <button class="mode" id="go"><b>Arcade</b><span>${ROUNDS.length} quick rounds. One miss ends it</span></button>
+        <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
       <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button></div>
       ${best ? `<p>Best arcade run: ${num(best)}</p>` : ''}
@@ -474,11 +476,28 @@ async function main(): Promise<void> {
     $('go').onclick = () => taught('arcade', newRun);
     $('custom').onclick = () => { unlockAudio(); own.form(); };
     $('learn').onclick = () => practice('title');
-    $('hall').onclick = () => { card(galleryHtml(art, gallery(), base)); $('home').onclick = title; };
+    $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
+    $('hall').onclick = () => hall();
     $('looks').onclick = looks;
     $('campaign').focus();
     music.play('title');
     music.hush(false);
+  }
+  function hall(): void {
+    const hung = gallery();
+    card(galleryHtml(art, hung, base));
+    $('home').onclick = title;
+    for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => {
+      const id = b.dataset.label!, at = $('card').scrollTop;
+      card(labelHtml(art.find((a) => a.id === id)!, hung[id]!, base));
+      $('card').scrollTop = 0;
+      $('back').onclick = () => {
+        hall();
+        $('card').scrollTop = at;
+        $('card').querySelector<HTMLElement>(`[data-label="${id}"]`)?.focus({ preventScroll: true });
+      };
+      $('back').focus();
+    };
   }
   function looks(): void {
     card(looksHtml(wardrobe().bosses, document.body.dataset.look as LookId));
@@ -633,7 +652,7 @@ async function main(): Promise<void> {
     if (e.key === 'g' || e.key === 'G') { if (guide.open) guide.close(); else openGuide(); return; }
     if (guide.open) return; // Escape closes it by itself
     if (e.key === 'Escape' || e.key === 'p') { if (paused) resume(); else pause(); }
-    else if (e.key >= '1' && e.key <= '3') useBooster(+e.key - 1);
+    else if (e.key >= '1' && e.key <= '9') useBooster(+e.key - 1);
     else if (e.key === 'e' || e.key === 'E') flipEyes(ownedEyes());
     else if (e.key === ' ' && !$('cash').hidden && $('overlay').hidden) { e.preventDefault(); cashIn(); }
   });
@@ -651,7 +670,10 @@ async function main(): Promise<void> {
   title();
   Object.assign(window, { __game: { view, camp, own, get round() { return round; }, get run() { return run; } } });
   const auto = ask.text('auto');
-  if (auto === 'custom') own.play(fromQuery(ask.params));
+  if (ask.daily) {
+    const asked = ask.text('day'), day = asked && dayNumber(asked) !== null ? asked : undefined;
+    if (auto === 'daily') own.playDaily(day); else own.dailyForm(day);
+  } else if (auto === 'custom') own.play(fromQuery(ask.params));
   else if (ask.custom) own.form(fromQuery(ask.params));
   else if (auto === 'campaign') { unlockAudio(); camp.fresh(randomSeed()); }
   else if (ask.has('auto')) newRun();

@@ -59,14 +59,51 @@ function edgePath(f: Family, sign: number): Path {
   ];
 }
 
+/** How the edges are cut. The rules are the same for all. */
+export type CutStyle = 'classic' | 'round' | 'dovetail' | 'wave' | 'point' | 'key';
+export const CUTS: CutStyle[] = ['classic', 'round', 'dovetail', 'wave', 'point', 'key'];
+export const CUT_NAMES: Record<CutStyle, string> = { classic: 'Classic', round: 'Round', dovetail: 'Dovetail', wave: 'Waves', point: 'Points', key: 'Keys' };
+
+/** Straight lines as a cubic path. */
+const lines = (pts: readonly Pt[]): Path => pts.flatMap((p, i): Path => {
+  if (!i) return [p];
+  const a = pts[i - 1]!, at = (t: number): Pt => [a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t];
+  return [at(1 / 3), at(2 / 3), p];
+});
+/** An edge in a style: the family moves it a little along the edge. */
+function styledPath(style: CutStyle, f: Family, sign: number): Path {
+  const m = 0.5 + (f.center - 0.5) * 0.8, k = f.height / 0.21, y = (v: number) => v * sign;
+  switch (style) {
+    case 'classic': return edgePath(f, sign);
+    case 'round': { // a wide disc on a narrow neck
+      const n = 0.06, h = 0.135, top = 0.25;
+      return [
+        [0, 0], [m * 0.5, 0], [m - n, y(-0.01)], [m - n, y(0.035)],
+        [m - n - 0.02, y(0.05)], [m - h, y(0.06)], [m - h, y(0.14)],
+        [m - h, y(0.2)], [m - h * 0.55, y(top)], [m, y(top)],
+        [m + h * 0.55, y(top)], [m + h, y(0.2)], [m + h, y(0.14)],
+        [m + h, y(0.06)], [m + n + 0.02, y(0.05)], [m + n, y(0.035)],
+        [m + n, y(-0.01)], [m + (1 - m) * 0.5, 0], [1, 0],
+      ];
+    }
+    case 'dovetail': return lines([[0, 0], [m - 0.07, 0], [m - 0.14 * k, y(0.2)], [m + 0.14 * k, y(0.2)], [m + 0.07, 0], [1, 0]]);
+    case 'point': return lines([[0, 0], [m - 0.08, 0], [m - 0.14, y(0.1)], [m, y(0.25)], [m + 0.14, y(0.1)], [m + 0.08, 0], [1, 0]]);
+    case 'key': return lines([[0, 0], [m - 0.05, 0], [m - 0.05, y(0.1)], [m - 0.13, y(0.1)], [m - 0.13, y(0.22)], [m + 0.13, y(0.22)], [m + 0.13, y(0.1)], [m + 0.05, y(0.1)], [m + 0.05, 0], [1, 0]]);
+    case 'wave': {
+      const a = Math.min(0.2, 0.17 * k), left: Path = [[0, 0], [0.18, 0], [0.15, y(a)], [0.29, y(a)], [0.42, y(a)], [0.44, y(a * 0.5)], [m, 0]];
+      return [...left, [1 - 0.44, y(-a * 0.5)], [1 - 0.42, y(-a)], [0.71, y(-a)], [0.85, y(-a)], [0.82, 0], [1, 0]];
+    }
+  }
+}
+
 const straight: Path = [[0, 0], [1 / 3, 0], [2 / 3, 0], [1, 0]];
 
 /** Missing cells get an empty outline; edges that face them are straight. */
-export function makeCut(rows: number, cols: number, seed: number, layout: Layout = makeLayout(rows, cols)): Cut {
+export function makeCut(rows: number, cols: number, seed: number, layout: Layout = makeLayout(rows, cols), style: CutStyle = 'classic'): Cut {
   const rng = makeRng(seed);
   const fams = families(rng);
   const edge = (interior: boolean): Path =>
-    interior ? edgePath(fams[Math.floor(rng() * fams.length)]!, rng() < 0.5 ? 1 : -1) : straight;
+    interior ? styledPath(style, fams[Math.floor(rng() * fams.length)]!, rng() < 0.5 ? 1 : -1) : straight;
 
   const horizontal: Path[][] = [];
   for (let r = 0; r <= rows; r++) {

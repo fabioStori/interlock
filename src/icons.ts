@@ -66,6 +66,25 @@ const ART: Record<string, string> = {
   lift: canvasOn(8, 12, 48, 44, S) + f('M8 48V42l12-9 9 8 8-6 10 9v8H12z', G, 'stroke-width="2"') + f('M5 7h54v17q-4 8-9 0q-5 10-11 1q-6 13-14 2q-7 8-11 0q-5 6-9-1z', V),
   canvas: canvasOn(8, 10, 48, 44, S) + f('M12 50V42l10-9 9 8 8-6 13 10v5z', G, 'stroke-width="2"') + c(42, 24, 5, Y),
   coin: c(32, 32, 24, Y) + c(32, 32, 17, O, 'stroke-width="2"') + `<text x="32" y="41" text-anchor="middle" font-size="26" font-weight="900" fill="${K}" stroke="none" font-family="sans-serif">$</text>`,
+  negative: b(8, 8, 48, 48, W, 3) + f('M8 11q0-3 3-3h21q-8 12 0 18t0 30H11q-3 0-3-3z', V, 'stroke-width="2"') + jig(34, 20, 0.6, 'none'),
+  missing: jig(4, 4, 0.8, B) + jig(33, 4, 0.8, B) + jig(4, 33, 0.8, B) + `<g stroke-dasharray="5 5">${jig(35, 35, 0.78, 'none')}</g>` + spark(46, 46, 8),
+  varnishing: f('M12 14h24v8q8 3 8 12v22q0 4-4 4H8q-4 0-4-4V34q0-9 8-12z', O) + b(10, 6, 28, 10, M, 2) + b(4, 36, 40, 14, W, 0) + c(48, 20, 13, W) + l('M48 12v8l6 4'),
+  clean: `<g transform="translate(-4 -4)">${brush(W)}</g>` + spark(50, 46, 10) + spark(16, 14, 8, S) + c(34, 54, 4, S) + c(56, 26, 3, S),
+  years: b(10, 8, 40, 50, W, 3) + b(10, 8, 40, 12, R, 3) + l('M20 4v9M40 4v9') + l('M19 30v18M26 30v18M33 30v18M15 46l23-15', V, 3.5),
+  pochade: f('M6 30h52v26q0 3-3 3H9q-3 0-3-3z', T) + f('M6 30L12 6h40l6 24z', S) + f('M12 28l8-11 7 6 8-9 15 14z', G, 'stroke-width="2"') + c(18, 44, 5, R, 'stroke-width="2"') + c(32, 44, 5, Y, 'stroke-width="2"') + c(46, 44, 5, B, 'stroke-width="2"'),
+  dealer: canvasOn(6, 6, 44, 36, S) + f('M10 38v-5l9-8 8 7 6-5 13 8v3z', G, 'stroke-width="2"') + f('M30 38l10-8h18v22H40l-10-8z', Y) + c(38, 41, 2.5, K, bare) + `<text x="49" y="47" text-anchor="middle" font-size="16" font-weight="900" fill="${K}" stroke="none" font-family="sans-serif">$</text>`,
+  undercoat: canvasOn(6, 8, 52, 48, W) + f('M12 14h40v13q-5 6-9 0-5 12-11 3-6 9-11-2-5 5-9-1z', O, 'stroke-width="2"') + l('M16 42h18M16 48h10', M, 3),
+  pentimento: canvasOn(6, 8, 52, 48, Y) + `<g opacity=".55">${c(25, 28, 8, P)}${f('M12 50q2-14 13-14t13 14z', P)}</g>` + c(38, 28, 8, '#ffd9b0') + f('M25 50q2-14 13-14t13 14z', B, 'stroke-width="2"'),
+  glaze: jig(6, 18, 0.95, G) + f('M26 8h30v30H26z', S, 'fill-opacity=".8"') + l('M32 14l12 12M32 24l6 6', W, 4),
+  assistant: c(32, 16, 11, '#ffd9b0') + f('M18 15q1-13 14-13t14 13q-14-6-28 0z', T) + f('M12 60q0-30 20-30t20 30z', M) + f('M24 32h16l3 28H21z', W, 'stroke-width="2"') + c(28, 46, 3, R, bare) + c(36, 51, 3.500, B, bare) + c(33, 41, 2.500, G, bare),
+  ground: f('M4 46q14-8 28 0t28 0v14H4z', T) + canvasOn(10, 6, 44, 36, O) + l('M18 30q8-12 14-4t14-6', R, 4),
+  drybrush: l('M8 58q14-6 24-14M12 60q12-4 20-12M6 53q12-4 22-12', B, 2.5) + `<g transform="translate(8 -10) scale(.95)">${brush(B)}</g>` + c(14, 18, 10, W) + l('M14 12v6l4 3', K, 2.5),
+  society: b(6, 4, 52, 56, Y, 4) + b(13, 11, 38, 42, V, 1) + f('M17 53q2-15 15-15t15 15z', R, 'stroke-width="2"') + c(32, 28, 9, '#ffd9b0') + f('M22 24q-1-10 10-10t10 10q-10-4-20 0z', K, bare) + c(27, 47, 2, W, bare) + c(32, 49, 2, W, bare) + c(37, 47, 2, W, bare),
+  pleinair: f('M6 24q26-30 52 0z', R) + f('M22 24q4-16 10-18 6 2 10 18z', W, 'stroke-width="2"') + l('M32 24v34', T, 4) + canvasOn(34, 32, 26, 22, S) + leaf(14, 42, 8) + l('M14 54v6', T, 4),
+  connoisseur: canvasOn(2, 20, 22, 28, R) + canvasOn(40, 20, 22, 28, B) + canvasOn(17, 10, 30, 36, Y) + c(38, 42, 11, S, 'fill-opacity=".85"') + l('M46 50l10 10', T, 6),
+  gesso: f('M10 22h44l-4 34q-18 6-36 0z', M) + `<ellipse cx="32" cy="22" rx="22" ry="8" fill="${W}"/>` + f('M14 24q8 6 15 5v12q-3 5-6 0v-5q-4 4-8-1z', W, 'stroke-width="2"') + `<g transform="translate(12 -16) scale(.75)">${brush(W)}</g>`,
+  roller: b(8, 8, 40, 18, R, 5) + l('M48 17h8v16H32v6', K, 4) + b(27, 38, 10, 22, T, 4) + l('M14 13h24', W, 3),
+  turps: b(26, 4, 12, 10, T, 2) + f('M24 14h16v8q12 4 12 14v18q0 6-6 6H18q-6 0-6-6V36q0-10 12-14z', G) + b(12, 34, 40, 16, W, 0) + f('M32 35q6 7 6 10a6 6 0 0 1-12 0q0-3 6-10z', B, 'stroke-width="2"'),
   ticket: b(6, 8, 24, 48, T, 3) + b(34, 8, 24, 48, T, 3) + l('M8 24h20M8 40h20M36 24h20M36 40h20', K, 3) + c(14, 18, 3, R) + c(22, 34, 3, B) + c(42, 34, 3, G) + c(50, 18, 3, Y) + c(44, 50, 3, P),
   box: f('M6 28h52v28q0 3-3 3H9q-3 0-3-3z', T) + f('M6 28L12 8h40l6 20z', O) + c(18, 20, 4, R, 'stroke-width="2"') + c(32, 18, 4, Y, 'stroke-width="2"') + c(46, 20, 4, B, 'stroke-width="2"') + b(27, 26, 10, 10, Y, 2),
   gift: b(8, 26, 48, 32, R, 3) + b(5, 17, 54, 12, P, 3) + b(28, 17, 8, 41, Y, 0) + f('M32 17Q16 14 18 6q8-4 14 11q6-15 14-11q2 8-14 11z', Y),
@@ -77,7 +96,7 @@ const ART: Record<string, string> = {
 export const art = (id: string): string => `<svg class="art" viewBox="0 0 64 64" aria-hidden="true"><g stroke="${K}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${ART[id] ?? ART.canvas}</g></svg>`;
 export const has = (id: string): boolean => id in ART;
 
-const SHELF_ICON: Record<ShelfId, string> = { slams: 'block', studio: 'candle', makers: 'splatter', specials: 'powder', subjects: 'colour-eye', boosters: 'knife' };
+const SHELF_ICON: Record<ShelfId, string> = { slams: 'block', studio: 'candle', makers: 'splatter', specials: 'powder', subjects: 'colour-eye', fills: 'undercoat', boosters: 'knife' };
 export const shelfIcon = (id: ShelfId): string => `<span class="tile kind-${id}">${art(SHELF_ICON[id])}</span>`;
 /** A card's tile: its drawing, its kind's colour, and its effect in a few characters. */
 export function tile(id: string, level = 1, badge = true): string {

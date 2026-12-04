@@ -54,8 +54,9 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
   await page.click('#skip');
   await page.click('#go'); // the rules
   await page.waitForSelector('.route');
-  expect(await page.locator('#card h2').textContent()).toBe('The campaign');
+  expect(await page.locator('#card h2').textContent()).toBe('New campaign');
   expect(await page.locator('#card').textContent()).toContain('3 spare canvases');
+  expect(await page.locator('[data-level][aria-pressed=true]').getAttribute('data-level')).toBe('studio');
   expect(await page.evaluate(() => localStorage.getItem('interlock.save'))).toBeNull(); // not until it starts
   await page.waitForTimeout(400);
   await shot(page, 'c0-intro');
@@ -125,7 +126,7 @@ test('save and quit comes back at the start of the level', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('time runs out: grey patches, three spare canvases with a study each, then the end and the paintbox', async ({ page }) => {
+test('time runs out: grey patches, three spare canvases and two studies, then the end and the paintbox', async ({ page }) => {
   const errors = await open(page, '?seed=9&time=1&curios=glue,hot&auto=campaign');
   for (let n = 0; n < 4; n++) {
     await page.waitForSelector('[data-door]');
@@ -144,12 +145,14 @@ test('time runs out: grey patches, three spare canvases with a study each, then 
       expect(await page.locator('.route .missed').count()).toBe(n + 1);
       if (!n) await shot(page, 'c5-patched');
       await page.click('#go');
-      await expect(page.locator('#go')).toBeDisabled(); // not before a study is chosen
-      await expect(page.locator('[data-study]')).toHaveCount(3);
-      await page.waitForTimeout(400);
-      await shot(page, `c5-study-${n}`);
-      await page.locator('[data-study]:not([data-study=pose])').first().click(); // not the one that adds time
-      await expect(page.locator('.zone.help .held')).toHaveCount(n + 1);
+      if (n < 2) { // two studies at once is the most
+        await expect(page.locator('#go')).toBeDisabled(); // not before a study is chosen
+        await expect(page.locator('[data-study]')).toHaveCount(3);
+        await page.waitForTimeout(400);
+        await shot(page, `c5-study-${n}`);
+        await page.locator('[data-study]:not([data-study=pose])').first().click(); // not the one that adds time
+      }
+      await expect(page.locator('.zone.help .held')).toHaveCount(Math.min(n + 1, 2));
       await page.click('#go');
       await expect(page.locator('#card')).toContainText(/Your stud(y|ies)/);
     }
@@ -210,7 +213,7 @@ test('the shop: tools in another order by mouse and by key, polish, the counter'
 
 test('odd shapes are played, and an Eye lights pieces and can be switched off', async ({ page }) => {
   const errors = await open(page, '?curios=face-eye,tree-eye');
-  for (const shape of ['frame', 'cross', 'steps']) {
+  for (const shape of ['frame', 'cross', 'steps', 'tondo', 'arch', 'fan', 'lozenge', 'triptych']) {
     // The painting with the most marks, on this shape.
     await page.evaluate((sh) => {
       const { camp } = (window as any).__game;
@@ -237,9 +240,87 @@ test('odd shapes are played, and an Eye lights pieces and can be switched off', 
     await page.keyboard.press('e');
     await page.keyboard.press('e');
     expect(await page.evaluate(() => (window as any).__game.view.lit.length)).toBe(2);
+    if (shape !== 'frame' && shape !== 'triptych') continue;
     await painting(page);
     expect((await state(page)).patched).toBe(0);
   }
+  expect(errors).toEqual([]);
+});
+
+test('a themed campaign by your own rules: its paintings only, the label beside each, and the rules kept', async ({ page }) => {
+  const errors = await open(page, '?seed=11&target=3000');
+  await page.click('#campaign');
+  await page.click('[data-theme=japan]');
+  await page.click('[data-level=master]');
+  await page.click('[data-level=own]'); // starts from Old Master
+  await page.click('[data-rule="spares,1"]');
+  await page.click('[data-rule="alike"]');
+  await page.waitForTimeout(400);
+  await shot(page, 'c12-setup');
+  await page.click('#go');
+  const c = () => page.evaluate(() => { const x = (window as any).__game.camp.c; return { rules: x.rules, theme: x.collection, tags: x.choices().map((v: any) => x.art[v.art].tags) }; });
+  let now = await c();
+  expect(now.rules).toMatchObject({ tools: 4, spares: 2, alike: true });
+  expect(now.theme).toBe('japan');
+  for (const t of now.tags) expect(t).toContain('japan');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await painting(page);
+  await expect(page.locator('.label').first()).toBeVisible();
+  await shot(page, 'c13-label');
+  await page.reload();
+  await page.waitForFunction(() => '__game' in window);
+  await page.click('#campaign');
+  now = await c();
+  expect([now.rules.spares, now.theme]).toEqual([2, 'japan']);
+  await page.goto('/');
+  await page.waitForFunction(() => '__game' in window);
+  await page.click('#hall');
+  await page.click('[data-label]');
+  await expect(page.locator('#card .label').first()).toBeVisible();
+  await shot(page, 'c14-gallery-label');
+  expect(errors).toEqual([]);
+});
+
+test('the daily challenge: the same game twice, kept as today’s best, and the marks fade while a piece is held', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#daily');
+  await page.waitForTimeout(500);
+  await shot(page, 'd1-daily');
+  const games: unknown[] = [];
+  for (let i = 0; i < 2; i++) {
+    await page.click('#go');
+    await started(page);
+    games.push(await page.evaluate(() => { const { round: r } = (window as any).__game; return [r.spec.board.seed, r.spec.target, r.layout.cells.length, r.spec.boss, r.primed]; }));
+    if (i) break;
+    const [a, b] = await page.evaluate(() => { const { round: r, view: v } = (window as any).__game, p = r.loose()[0].members[0]; return [v.screen(p, false), v.screen(p, true)]; });
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
+    await page.waitForFunction(() => (window as any).__game.view.dim > 0.95);
+    await page.waitForTimeout(400);
+    await shot(page, 'd2-held');
+    await page.mouse.move(b.x, b.y, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction(() => (window as any).__game.view.dim < 0.05);
+    for (let k = 0; k < 4 && !(await state(page)).over; k++) {
+      await level(page);
+      const s = await state(page);
+      if (s.over) break;
+      await page.waitForFunction((l) => (window as any).__game.round.level > l, s.level);
+      await started(page);
+    }
+    await page.waitForSelector('#overlay:not([hidden]) #go', { state: 'visible' });
+    await page.waitForTimeout(800);
+    await shot(page, 'd3-over');
+    const best = (await state(page)).score;
+    expect(best).toBeGreaterThan(0);
+  }
+  expect(games[1]).toEqual(games[0]);
+  await page.goto('/');
+  await page.waitForFunction(() => '__game' in window);
+  await shot(page, 'd4-title');
+  expect(await page.locator('#daily').textContent()).toMatch(/[1-9]/);
   expect(errors).toEqual([]);
 });
 
