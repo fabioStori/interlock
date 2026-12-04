@@ -28,6 +28,8 @@ export class ClusterTable {
   readonly cols: number;
   readonly tolerance: number;
   readonly layout: Layout;
+  /** Pieces that never join anything: fakes. */
+  apart: ReadonlySet<number> = new Set();
 
   constructor(rows: number, cols: number, positions: ReadonlyArray<readonly [number, number]>, tolerance = 0.22, layout: Layout = makeLayout(rows, cols)) {
     this.rows = rows;
@@ -83,7 +85,7 @@ export class ClusterTable {
     for (const p of cluster.members)
       for (const q of this.neighbours(p)) {
         const other = this.clusterOf(q);
-        if (other === cluster) continue;
+        if (other === cluster || this.apart.has(p) || this.apart.has(q)) continue;
         const d = Math.hypot(other.x - cluster.x, other.y - cluster.y);
         if (d <= bestDistance) {
           bestDistance = d;

@@ -40,7 +40,7 @@ export interface Save {
   version: 1; seed: number; index: number; phase: Phase; spares: number; score: number; canvas: Canvas | null; resume: Resume | null;
   coins: number; curios: string[]; boosters: string[]; memo: Record<string, number>; offers: Offer[]; shelves?: ShelfId[]; shelf?: ShelfId | null; tries?: number; retry?: boolean; rerollCost: number; rerolls: number; freeRerolls: number;
   gallery: Hung[]; used: number[]; won: boolean; gift: string[];
-  polish?: Record<string, number>; extra?: number; bought?: number; lifted?: boolean; studies?: string[]; studyOffer?: string[];
+  polish?: Record<string, number>; extra?: number; guard?: number; bought?: number; lifted?: boolean; studies?: string[]; studyOffer?: string[];
   rules?: Rules; collection?: string;
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; total: number }
@@ -87,6 +87,8 @@ export class Campaign {
   bought = 0;
   /** The cloths are off the next two canvases. */
   lifted = false;
+  /** Seconds the museum adds to every level. */
+  guard = 0;
   private used: number[] = [];
   private rerolls = 0;
   private retry = false;
@@ -169,7 +171,7 @@ export class Campaign {
   marks(c: Canvas, i = this.index): Partial<Record<Subject, number[]>> { return marksOn(this.art[c.art]!, this.layout(c, i)); }
   levels(c: Canvas, colors: readonly number[]): Level[] {
     const layout = this.layout(c), parts = c.split === 'outside' ? outsideIn(layout) : fittedSections(layout, colors, this.boardSeed);
-    return parts.map((cells, i) => ({ cells, time: c.secs[i]! + this.run.extra, ...(i < 2 ? { pace: Math.round((c.goal * PACE[i]!) / 100) * 100 } : {}) }));
+    return parts.map((cells, i) => ({ cells, time: c.secs[i]! + this.run.extra + this.guard, ...(i < 2 ? { pace: Math.round((c.goal * PACE[i]!) / 100) * 100 } : {}) }));
   }
   levelSizes(c: Canvas): number[] {
     const l = this.layout(c);
@@ -276,7 +278,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, spares, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, tries, retry, run } = this;
-    return { version: 1, rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, bought: this.bought, lifted: this.lifted, studies: this.studies, studyOffer: this.studyOffer, tries, retry, shelves: run.shelves, shelf: run.shelf, seed, index, phase, spares, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), bought: this.bought, lifted: this.lifted, studies: this.studies, studyOffer: this.studyOffer, tries, retry, shelves: run.shelves, shelf: run.shelf, seed, index, phase, spares, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -294,7 +296,7 @@ export class Campaign {
       if (r?.kind === 'booster' && !booster(r.id)) r.id = BOOSTERS[0]!.id;
       if (r?.kind === 'curios') r.ids = r.ids.filter((id) => curio(id));
       const shelves = (copy.shelves ?? []).filter((x) => SHELVES[x]), shelf = copy.shelf && SHELVES[copy.shelf] ? copy.shelf : null;
-      Object.assign(c, { index: copy.index, phase: copy.phase, spares: copy.spares, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, tries: copy.tries ?? 0, retry: copy.retry ?? false, bought: copy.bought ?? 0, lifted: copy.lifted ?? false, studies: (copy.studies ?? []).filter((id) => study(id)), studyOffer: (copy.studyOffer ?? []).filter((id) => study(id)) });
+      Object.assign(c, { index: copy.index, phase: copy.phase, spares: copy.spares, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, tries: copy.tries ?? 0, retry: copy.retry ?? false, guard: copy.guard ?? 0, bought: copy.bought ?? 0, lifted: copy.lifted ?? false, studies: (copy.studies ?? []).filter((id) => study(id)), studyOffer: (copy.studyOffer ?? []).filter((id) => study(id)) });
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));
       Object.assign(c.run, { polish, extra: copy.extra ?? 0, coins: copy.coins, curios: copy.curios, boosters: copy.boosters, memo: copy.memo, offers: copy.offers, shelves, shelf, rerollCost: copy.rerollCost });
       return c;

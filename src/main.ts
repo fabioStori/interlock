@@ -18,7 +18,8 @@ import { booster, curio, type Eye, type ShelfId } from './core/items';
 import { Round, type BoardSpec, type GameEvent } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
-import { BEST, dailyLog, firstTip, gallery, keepLook, LOG, MUSIC, PAINTINGS, store, stored, TAUGHT, wardrobe } from './store';
+import { BEST, dailyLog, firstTip, gallery, keepLook, LOG, MUSIC, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
+import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
 import { isLook, wear, type LookId } from './view/looks';
 import { loadImage, preparePicture, type Picture } from './view/picture';
@@ -89,14 +90,16 @@ async function main(): Promise<void> {
   }
   const sketch = () => [0.5, 0.36, 0.24][Math.min(2, Math.floor(run.index / 3))]!;
   /** The reference shows the same crop and colours as the board. */
-  function showLid(i: Art, picture: Picture): void {
+  function showLid(i: Art, picture: Picture, second: Picture | null = null, secondInfo: Art | null = null): void {
     info = i;
-    const c = document.createElement('canvas');
-    c.width = 720;
-    c.height = Math.round((720 * picture.canvas.height) / picture.canvas.width);
-    c.getContext('2d')!.drawImage(picture.canvas, 0, 0, c.width, c.height);
+    const c = document.createElement('canvas'), w = second ? 360 : 720;
+    c.width = second ? w * 2 + 12 : w;
+    c.height = Math.round((w * picture.canvas.height) / picture.canvas.width);
+    const g = c.getContext('2d')!;
+    g.drawImage(picture.canvas, 0, 0, w, c.height);
+    if (second) { g.fillStyle = '#15102b'; g.fillRect(w, 0, 12, c.height); g.drawImage(second.canvas, w + 12, 0, w, c.height); } // Pastiche: both side by side
     $<HTMLImageElement>('lid').src = c.toDataURL('image/jpeg', 0.9);
-    $('lid-title').textContent = `${i.title}, ${i.artist}`;
+    $('lid-title').textContent = secondInfo ? `${i.title}, ${i.artist} · ${secondInfo.title}, ${secondInfo.artist}` : `${i.title}, ${i.artist}`;
     $<HTMLImageElement>('lid').alt = `The finished painting: ${i.title}`;
   }
 
@@ -120,18 +123,22 @@ async function main(): Promise<void> {
     clockless = !!b.clockless;
     $('hud').classList.toggle('boss', b.boss);
     $('target').textContent = Number.isFinite(round.spec.target) ? num(round.spec.target) : 'None';
-    showLid(b.info, b.picture);
+    showLid(b.info, b.picture, b.second ?? null, b.secondInfo ?? null);
     drawCards();
     drawLevels();
     closeCard();
     hideTip();
     fit();
-    view.load(round, b.picture, b.sketch);
+    view.load(round, b.picture, b.sketch, b.second ?? null);
     syncEyes();
     view.blocked = false;
     playing = true;
     music.play(b.info.music ?? b.info.id);
     if (round.primed.length && round.alike) view.after(1.2, () => tip('alike', 'Pieces that look alike were <b>painted in</b> for you, and fill the palette.'));
+    const r0 = round;
+    if (r0.spec.forgeries) view.after(1.6, () => tip('forgeries', 'Some pieces are <b>fakes</b>, a little off in colour. They never join. Drop one in the <b>bin for fakes</b> for paint and time; placing one is a mistake.'));
+    else if (r0.sleeping.length) view.after(1.6, () => tip('living', 'Finish a part with a coloured outline and it <b>comes alive</b>, helping you for the rest of the level.'));
+    else if (r0.spec.pastiche) view.after(1.6, () => tip('pastiche', `Two paintings, cut the same way. ${say('Click', 'Tap')} a piece to <b>turn it over</b>. A piece of the second painting pays more where its colours are close.`));
     if (ownedEyes().length) view.after(3, () => tip('eyes', `An <b>Eye</b> lights up pieces and the places they go. ${say('Press <kbd>E</kbd>', 'Tap it')} to turn it off and on.`));
   }
   const startRound = (practice = false) => once(async () => {
@@ -182,8 +189,11 @@ async function main(): Promise<void> {
         for (const id of e.curios) replay(document.querySelector(`#curios [data-id="${id}"]`), 'fire');
       } else if (e.type === 'join') { replay($('chips'), 'pop'); replay($('mult'), 'pop'); }
       else if (e.type === 'mistake') {
-        if (!e.forgiven) { replay($('flash'), 'on'); tip('mistake', 'A wrong place costs the palette, half the flow and time. <b>Not sure? Drop it on clear table</b>, which is free.'); }
-      } else if (e.type === 'special') tip('special', 'A <b>bonus piece</b>! Place the piece with the mark to set it off.');
+        if (e.forgery) { replay($('flash'), 'on'); tip('forgery', 'That was a <b>fake</b>: it is marked now. Drop it in the <b>bin for fakes</b>.'); }
+        else if (!e.forgiven) { replay($('flash'), 'on'); tip('mistake', 'A wrong place costs the palette, half the flow and time. <b>Not sure? Drop it on clear table</b>, which is free.'); }
+      } else if (e.type === 'unmasked' || e.type === 'alive') { replay($('chips'), 'pop'); }
+      else if (e.type === 'flip') sounds.pick();
+      else if (e.type === 'special') tip('special', 'A <b>bonus piece</b>! Place the piece with the mark to set it off.');
       else if (e.type === 'target') {
         if (mode !== 'arcade' && closing) continue; // told with the level, or as it completes itself
         sounds.target();
@@ -467,7 +477,7 @@ async function main(): Promise<void> {
         <button class="mode" id="go"><b>Arcade</b><span>${ROUNDS.length} quick rounds. One miss ends it</span></button>
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
-      <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button></div>
+      <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button><button class="quiet" id="ideas">New ideas</button>${twists().has('museum') ? '<button class="quiet" id="museum">Museum</button>' : ''}</div>
       ${best ? `<p>Best arcade run: ${num(best)}</p>` : ''}
       <p class="foot"><button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p>`);
     $('log').onclick = async () => {
@@ -482,6 +492,8 @@ async function main(): Promise<void> {
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
     $('looks').onclick = looks;
+    $('ideas').onclick = () => ideasCard(card, title);
+    document.getElementById('museum')?.addEventListener('click', () => museumCard(card, title, art, base));
     $('campaign').focus();
     music.play('title');
     music.hush(false);

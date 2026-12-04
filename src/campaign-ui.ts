@@ -10,7 +10,9 @@ import { Round, type LevelEnd } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, SITTING, SITTING_PRICE, type Run } from './core/run';
 import { levelOver, paintingOver, snapshot } from './levels';
 import * as ask from './params';
-import { bossDown, earnNote, gallery, hang, keep, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, readSave, wardrobe, writeSave } from './store';
+import { perksOf } from './core/museum';
+import { bossDown, earnNote, gallery, hang, keep, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, readMuseumStore, readSave, twists, wardrobe, writeSave } from './store';
+import { extrasFor, forgeriesAt, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
 import type { LookId } from './view/looks';
@@ -36,6 +38,8 @@ export interface Begin {
   note: () => string;
   /** What the pause card says about the goal. */
   aim: () => string;
+  /** Pastiche: the second painting, cut the same way. */
+  second?: Picture | null; secondInfo?: Art | null;
   /** Takes as long as it takes. */
   clockless?: boolean;
 }
@@ -63,6 +67,8 @@ export class CampaignUi {
   private readonly host: Host;
   private round: Round | null = null;
   private picture: Picture | null = null;
+  /** Mise en abyme: the last painting is a wall of this campaign's, shown under its own name. */
+  private wall: Art | null = null;
 
   constructor(host: Host) { this.host = host; }
 
@@ -79,6 +85,15 @@ export class CampaignUi {
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
       c.run.curios = asked ?? c.run.curios;
       c.run.boosters = ask.boostersAsked(BOOSTER_SLOTS) ?? c.run.boosters;
+      const on = twists(), add = (id: string) => { if (c.run.boosters.length < BOOSTER_SLOTS && !c.run.boosters.includes(id)) c.run.boosters = [...c.run.boosters, id]; };
+      if (on.has('museum')) {
+        const g = perksOf(readMuseumStore());
+        c.spares += g.spares;
+        c.run.coins += g.coins;
+        c.guard = g.seconds;
+        g.boosters.forEach(add);
+      }
+      if (on.has('forgeries')) add('loupe');
       this.c = c;
       this.go();
     };
@@ -173,12 +188,18 @@ export class CampaignUi {
   }
 
   private async paint(): Promise<void> {
-    const c = this.c!, x = c.canvas!, layout = c.layout(x), { rows, cols } = layout, boss = c.boss(), art = c.art[x.art]!;
-    const picture = preparePicture(await loadImage(this.host.base + art.file), rows, cols);
+    const c = this.c!, x = c.canvas!, layout = c.layout(x), { rows, cols } = layout, boss = c.boss(), on = twists();
+    const hungHere = c.gallery.filter((h, i, all) => all.findIndex((o) => o.id === h.id) === i).map((h) => ({ art: this.host.art.find((a) => a.id === h.id)!, gold: h.gold, met: h.met !== false })).filter((f) => f.art);
+    const walled = on.has('abyme') && c.last && hungHere.length >= 2, real = c.art[x.art]!;
+    const art: Art = walled ? { ...real, title: 'Mise en abyme', artist: 'Your campaign', date: '', facts: ['Every painting of this campaign, on one wall.'], music: real.music ?? real.id } : real;
+    this.wall = walled ? art : null;
+    const made = walled ? await wallOf(hungHere, this.host.base, rows, cols) : null;
+    const picture = preparePicture(made?.canvas ?? (await loadImage(this.host.base + art.file)), rows, cols), marks = walled ? {} : c.marks(x);
+    const extra = await extrasFor(on, { art: this.host.art, base: this.host.base, info: art, picture, rows, cols, marks, forgeries: forgeriesAt(c.index, !!boss), seed: c.boardSeed ^ c.index });
     const time = ask.whole('time', 1, 9999), levels = c.levels(x, picture.colors);
     if (time) for (const l of levels) l.time = time;
     const round = new Round({
-      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks: c.marks(x), ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike,
+      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, studies: c.studies, boss: boss?.id ?? null, memo: c.run.memo,
       levels, settle: true, ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
@@ -186,7 +207,7 @@ export class CampaignUi {
     this.picture = picture;
     const act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
     this.host.begin({
-      round, run: c.run, info: art, picture, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
+      round, run: c.run, info: art, picture, second: extra.second, secondInfo: extra.secondInfo, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
       note: () => [`Level ${round.level + 1} of ${levels.length} · ${sparesText(c.spares)}`, boss?.text].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
@@ -219,14 +240,14 @@ export class CampaignUi {
   }
 
   onEnd(): void {
-    const { view } = this.host, r = this.round!, c = this.c!, painted = c.art[c.canvas!.art]!;
+    const { view } = this.host, r = this.round!, c = this.c!, painted = this.wall ?? c.art[c.canvas!.art]!;
     this.host.stop();
     if (r.settled) { c.resume = r.resumePoint(); this.save(); } // the win is kept, whatever happens meanwhile
     paintingOver(this.host, r, painted, () => {
       if (this.round !== r) return;
       const boss = c.boss(), goal = r.spec.target, o = c.finish(r);
       const unlock = o.met && boss ? bossDown() : null;
-      if (o.met) hang(painted.id, o.gold ? 'gold' : 'patched');
+      if (o.met && !this.wall) hang(painted.id, o.gold ? 'gold' : 'patched');
       const theme = collection(c.collection), note = o.met && boss ? earnNote(theme) : null;
       const told = (o.met ? wallLabel(painted, o.gold) : '') + (note ? noteHtml(theme, notesOf(theme), note) : '');
       this.save();
@@ -244,6 +265,7 @@ export class CampaignUi {
       let chosen = [...from].sort((a, b) => curio(b).price - curio(a).price).slice(0, n);
       keep([...before, ...chosen]);
       host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice, told));
+      if (o.won && this.wall) $('card').querySelector('h1, h2')?.insertAdjacentHTML('afterend', `<figure class="abyme"><img src="${snapshot(this.picture!, this.round!)}" alt="Your campaign, on one wall"></figure>`);
       const buttons = [...$('card').querySelectorAll<HTMLElement>('[data-keep]')];
       for (const b of buttons) b.onclick = () => {
         const id = b.dataset.keep!;
@@ -256,7 +278,7 @@ export class CampaignUi {
       $('home').onclick = () => host.title();
       $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31), true);
     } else {
-      host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice, told));
+      host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!, host.view.collage()), unlock, boss, advice, told));
       host.show(c.run, 'campaign');
       $('go').onclick = () => this.shop();
     }

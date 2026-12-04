@@ -1,5 +1,5 @@
 // Every tool, supply and counter service as a small drawing, on a tile coloured by its kind.
-import { BOOSTERS, curio, booster, fill, shelfOf, SHELVES, study, type ShelfId } from './core/items';
+import { BOOSTERS, TRIAL_SUPPLIES, curio, booster, fill, shelfOf, SHELVES, study, type ShelfId } from './core/items';
 
 const R = '#ff5a4f', O = '#ff9a2e', Y = '#ffd23f', G = '#2fc878', B = '#3f8cff', V = '#9a63ff', P = '#ff7db8', W = '#fff8e6', K = '#2b1840', T = '#c98a4b', S = '#8fd8ff', M = '#c7cede';
 const f = (d: string, fill: string, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
@@ -84,6 +84,7 @@ const ART: Record<string, string> = {
   connoisseur: canvasOn(2, 20, 22, 28, R) + canvasOn(40, 20, 22, 28, B) + canvasOn(17, 10, 30, 36, Y) + c(38, 42, 11, S, 'fill-opacity=".85"') + l('M46 50l10 10', T, 6),
   gesso: f('M10 22h44l-4 34q-18 6-36 0z', M) + `<ellipse cx="32" cy="22" rx="22" ry="8" fill="${W}"/>` + f('M14 24q8 6 15 5v12q-3 5-6 0v-5q-4 4-8-1z', W, 'stroke-width="2"') + `<g transform="translate(12 -16) scale(.75)">${brush(W)}</g>`,
   roller: b(8, 8, 40, 18, R, 5) + l('M48 17h8v16H32v6', K, 4) + b(27, 38, 10, 22, T, 4) + l('M14 13h24', W, 3),
+  loupe: l('M38 38l18 18', K, 11) + l('M38 38l18 18', T, 6) + c(26, 26, 18, Y) + c(26, 26, 12, S, 'stroke-width="2"') + l('M19 21q4-6 10-6', W, 3),
   turps: b(26, 4, 12, 10, T, 2) + f('M24 14h16v8q12 4 12 14v18q0 6-6 6H18q-6 0-6-6V36q0-10 12-14z', G) + b(12, 34, 40, 16, W, 0) + f('M32 35q6 7 6 10a6 6 0 0 1-12 0q0-3 6-10z', B, 'stroke-width="2"'),
   ticket: b(6, 8, 24, 48, T, 3) + b(34, 8, 24, 48, T, 3) + l('M8 24h20M8 40h20M36 24h20M36 40h20', K, 3) + c(14, 18, 3, R) + c(22, 34, 3, B) + c(42, 34, 3, G) + c(50, 18, 3, Y) + c(44, 50, 3, P),
   box: f('M6 28h52v28q0 3-3 3H9q-3 0-3-3z', T) + f('M6 28L12 8h40l6 20z', O) + c(18, 20, 4, R, 'stroke-width="2"') + c(32, 18, 4, Y, 'stroke-width="2"') + c(46, 20, 4, B, 'stroke-width="2"') + b(27, 26, 10, 10, Y, 2),
@@ -100,7 +101,7 @@ const SHELF_ICON: Record<ShelfId, string> = { slams: 'block', studio: 'candle', 
 export const shelfIcon = (id: ShelfId): string => `<span class="tile kind-${id}">${art(SHELF_ICON[id])}</span>`;
 /** A card's tile: its drawing, its kind's colour, and its effect in a few characters. */
 export function tile(id: string, level = 1, badge = true): string {
-  const isSupply = BOOSTERS.some((x) => x.id === id), x = isSupply ? booster(id) : curio(id);
+  const isSupply = BOOSTERS.some((x) => x.id === id) || TRIAL_SUPPLIES.some((x) => x.id === id), x = isSupply ? booster(id) : curio(id);
   const s = study(id);
   if (s) return `<span class="tile kind-study">${art(id)}${badge ? `<i class="badge">${fill(s.badge, s, level)}</i>` : ''}</span>`;
   if (!x) return `<span class="tile kind-counter">${art(id)}</span>`;

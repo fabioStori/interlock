@@ -1,8 +1,9 @@
-import { Application, Container, Graphics, RendererType, Sprite, Text, Texture } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Graphics, RendererType, Sprite, Text, Texture } from 'pixi.js';
 import { insidePolygon, makeCut, type Cut } from '../core/cut';
 import type { Cluster } from '../core/clusters';
 import { curio, valueOf, type Eye } from '../core/items';
 import { sideOf, type GameEvent, type Round, type Special } from '../core/round';
+import { ALIVE, type Kind } from '../core/living';
 import { LOOKS, type TableLook } from './looks';
 import { sounds, unlockAudio } from '../audio/sounds';
 import { buildAtlas, PAD, type Atlas } from './atlas';
@@ -19,6 +20,10 @@ const DIM = 0.16;
 /** How high a piece is lifted as it glides. */
 const GLIDE_LIFT = 0.07;
 const RAINBOW = [0xff5a4f, 0xffd23f, 0x2fc878, 0x3f8cff, 0x9a63ff];
+/** The outline of each part of a painting that can come alive. */
+export const KIND_COLORS: Record<Kind, number> = { sky: 0x8fd8ff, water: 0x3f8cff, greenery: 0x2fc878, figures: 0xff7db8 };
+const EDGES = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]] as const;
+const FAKE_RED = 0xff4b3e;
 
 interface PieceView {
   sprite: Sprite; shadow: Sprite; flash: Sprite; mark: Graphics | null; rim: Container | null; tag: Container | null;
@@ -29,7 +34,7 @@ interface PieceView {
 }
 interface Glide { x: number; y: number; bend: number; t: number; seconds: number; fades: boolean; landed: () => void }
 interface ClusterView { root: Container; shadows: Container; pieces: Container; lift: number; tilt: number }
-interface Held { cluster: Cluster; dx: number; dy: number; lastX: number; fromX: number; fromY: number; /** How far above the finger it may rise, in cells, and where the finger came down. */ rise: number; risen: number; downX: number; downY: number }
+interface Held { cluster: Cluster; dx: number; dy: number; lastX: number; fromX: number; fromY: number; /** How far above the finger it may rise, in cells, and where the finger came down. */ rise: number; risen: number; downX: number; downY: number; /** When it was picked up, in ms. */ at: number }
 
 const SPECIAL_NAMES: Record<Special, string> = { row: 'Stroke!', col: 'Stroke!', bomb: 'Splash!', prism: 'Swatch!' };
 const BLAST_COLORS: Record<Special, number> = { row: 0xffe14a, col: 0xffe14a, bomb: 0xff5a36, prism: 0xe86bff };
@@ -50,6 +55,14 @@ export class TableView {
   private cut!: Cut;
   private atlas: Atlas | null = null;
   private picture!: Picture;
+  /** Pastiche: the second painting, cut the same way. */
+  private second: Picture | null = null;
+  private atlas2: Atlas | null = null;
+  /** Parts of the painting still to come alive, with their names. */
+  private regions: Container | null = null;
+  private regionsKey = '';
+  private binView: Container | null = null;
+  private hue: ColorMatrixFilter | null = null;
   private pieces: PieceView[] = [];
   private views = new Map<number, ClusterView>();
   private finished: Sprite | null = null;
@@ -113,7 +126,7 @@ export class TableView {
   }
 
   /** Shows the round's current board. `sketch` is the strength of the grey underdrawing. */
-  load(round: Round, picture: Picture, sketch: number): void {
+  load(round: Round, picture: Picture, sketch: number, second: Picture | null = null): void {
     this.clear();
     this.round = round;
     this.picture = picture;
@@ -121,7 +134,11 @@ export class TableView {
     if (round.tall !== this.tall) round.arrange(this.tall);
     this.cut = makeCut(rows, cols, seed, round.layout, round.board.cut);
     this.atlas = buildAtlas(this.cut, picture.canvas);
+    this.second = round.spec.pastiche ? second : null;
+    this.atlas2 = this.second ? buildAtlas(this.cut, this.second.canvas) : null;
     this.drawBoard(sketch);
+    if (round.spec.forgeries) this.boardLayer.addChild((this.binView = new Container()));
+    this.world.addChildAt((this.regions = new Container()), this.world.getChildIndex(this.looseLayer));
     this.preview = true;
     this.finished!.alpha = 1;
     for (const p of round.layout.cells) {
@@ -137,6 +154,7 @@ export class TableView {
     this.syncLevel();
     this.syncMarks();
     this.syncEyes();
+    this.syncTwists();
     this.showPrimed(round.primed, round.alike);
     this.pourIn(this.pieces.map((_, p) => p).filter((p) => round.isLoose(p)));
   }
@@ -145,11 +163,13 @@ export class TableView {
     if (!this.cut) return;
     const { width, height } = this.app.screen, { rows, cols } = this.cut, i = this.insets, aw = width - i.left - i.right, ah = height - i.top - i.bottom;
     const room = Math.ceil(this.round.mods.capacity / 2) * 1.2 + 0.4; // what a line of slots takes
+    const need = this.round.spec.forgeries ? (this.tall ? 3.35 : 1.3) : 0; // room for the bin
     this.side = this.tall ? Math.max(0.35, (room - cols) / 2) : sideOf(cols);
-    this.top = this.tall ? 1.75 : Math.max(this.tight ? 0.4 : 0.75, (room + 0.2 - rows) / 2);
+    this.top = Math.max(need, this.tall ? 1.75 : Math.max(this.tight ? 0.4 : 0.75, (room + 0.2 - rows) / 2));
     const s = Math.min(aw / ((cols + this.side * 2) * CELL), ah / ((rows + this.top * 2) * CELL));
-    if (this.tall) { this.side = (aw / (s * CELL) - cols) / 2; this.top = Math.min(3, (ah / (s * CELL) - rows) / 2); } // what is left over is table too
+    if (this.tall) { this.side = (aw / (s * CELL) - cols) / 2; this.top = Math.max(need, Math.min(3, (ah / (s * CELL) - rows) / 2)); } // what is left over is table too
     this.drawTrays();
+    this.drawBin();
     this.world.scale.set(s);
     this.origin = { x: i.left + (aw - this.cut.cols * CELL * s) / 2, y: i.top + (ah - this.cut.rows * CELL * s) / 2 };
     this.world.position.set(this.origin.x, this.origin.y);
@@ -200,6 +220,7 @@ export class TableView {
     this.syncMarks();
     this.syncLevel();
     this.syncEyes();
+    this.syncTwists();
     this.show(events);
     for (const e of events) if (e.type === 'settled') this.glideHome(e.pieces, e.from, boxed);
     this.onEvents(events);
@@ -217,6 +238,7 @@ export class TableView {
 
   /** Fades the seams so the painting shows whole. */
   reveal(): void {
+    this.hangMix();
     this.revealing = true;
     for (const g of [this.places, this.numbers, this.guesses]) if (g) g.visible = false;
     if (this.patches) this.world.addChild(this.patches, this.fx.layer); // the holes stay grey
@@ -227,6 +249,7 @@ export class TableView {
   unveil(then: () => void): void {
     const { cols, rows } = this.cut;
     this.ending = true;
+    this.hangMix();
     for (const g of [this.places, this.numbers, this.guesses]) if (g) g.visible = false;
     sounds.varnish();
     this.unveiled = then;
@@ -319,7 +342,7 @@ export class TableView {
         sounds.mistake();
         fx.shake(9);
         const at = this.screen(e.piece);
-        fx.word(e.forgiven ? 'Saved by the tape' : e.potLost ? `Oops! −${e.seconds}s, palette lost` : `Oops! −${e.seconds}s`, at.x, at.y - 30, 'oops');
+        fx.word(e.forgiven ? 'Saved by the tape' : e.forgery ? `Forgery! −${e.seconds}s` : e.potLost ? `Oops! −${e.seconds}s, palette lost` : `Oops! −${e.seconds}s`, at.x, at.y - 30, 'oops');
       } else if (e.type === 'special') {
         const at = this.screen(e.piece);
         this.pieces[e.piece]!.glow = 1;
@@ -327,6 +350,24 @@ export class TableView {
       } else if (e.type === 'primed') this.showPrimed(e.pieces, e.alike);
       else if (e.type === 'gesso') this.flashFills(e.pieces, Math.round(e.chips / e.pieces.length), 0.05);
       else if (e.type === 'turn') this.pieces[e.piece]!.glow = 1;
+      else if (e.type === 'alive') {
+        const color = KIND_COLORS[e.kind], mid = this.middle(e.cells), at = this.toScreen(mid[0], mid[1]), told = ALIVE[e.kind];
+        e.cells.forEach((p, i) => this.after(0.05 + i * 0.05, () => { this.pieces[p]!.glow = 1; fx.splash(...this.home(p), color, 8, 0.8); }));
+        this.after(0.3, () => { sounds.special(); fx.word(`${told.name}! ${told.text}`, at.x, at.y - 30, 'special'); });
+      } else if (e.type === 'unmasked') {
+        sounds.special();
+        this.pieces[e.piece]!.glow = 1;
+        const b = round.bin;
+        if (b) {
+          fx.splash((b.x + b.w / 2) * CELL, (b.y + b.h / 2) * CELL, FAKE_RED, 20, 1.2);
+          const at = this.toScreen(b.x + b.w / 2, b.y);
+          fx.word(`Fake torn up! +${e.chips} +${e.seconds}s`, at.x, at.y - 24, 'special');
+        }
+      } else if (e.type === 'spotted') {
+        for (const p of e.pieces) this.pieces[p]!.glow = 1;
+        const { x, y, w } = this.canvasRect;
+        fx.word(e.pieces.length === 1 ? '1 fake shown' : `${e.pieces.length} fakes shown`, x + w / 2, y + 24, 'notice');
+      } else if (e.type === 'flip') for (const p of e.pieces) this.pieces[p]!.glow = 0.45;
       else if (e.type === 'fizzle') {
         const at = this.screen(e.piece);
         fx.word(`+${e.chips}`, at.x, at.y - 6, 'chips');
@@ -567,6 +608,94 @@ export class TableView {
     }
   }
 
+  private syncTwists(): void {
+    this.syncFaces();
+    this.syncFakes();
+    this.syncRegions();
+  }
+  /** Pastiche: each piece shows the painting it is turned to. */
+  private syncFaces(): void {
+    const a = this.atlas, b = this.atlas2;
+    if (!a || !b) return;
+    this.pieces.forEach((v, p) => {
+      const t = (this.round.faces.has(p) ? b : a).pieces[p]!;
+      if (v.sprite.texture !== t) { v.sprite.texture = t; v.flash.texture = t; }
+    });
+  }
+  /** Fakes are a little off in colour. */
+  private syncFakes(): void {
+    const webgl = this.app.renderer.type === RendererType.WEBGL;
+    this.pieces.forEach((v, p) => {
+      const fake = this.round.forged.has(p);
+      if (!webgl) { v.sprite.tint = fake ? 0xffd6c4 : 0xffffff; return; }
+      if ((v.sprite.filters?.length ?? 0) > 0 === fake) return;
+      if (fake && !this.hue) { this.hue = new ColorMatrixFilter(); this.hue.hue(this.round.spec.boss ? 18 : 28, false); this.hue.saturate(0.12, true); }
+      v.sprite.filters = fake ? [this.hue!] : null;
+    });
+  }
+  /** Outlines and names of the parts of the painting that come alive once finished. */
+  private syncRegions(): void {
+    const g = this.regions, { round } = this, { cols } = this.cut;
+    if (!g) return;
+    const key = `${round.level}:${round.sleeping.map((s) => s.kind).join()}`;
+    if (key === this.regionsKey) return;
+    this.regionsKey = key;
+    for (const c of g.removeChildren()) c.destroy({ children: true });
+    for (const s of round.sleeping) {
+      const color = KIND_COLORS[s.kind], set = new Set(s.cells);
+      // A stroke uses up its path, so the dark edge and the colour each trace the outline.
+      const trace = (line: Graphics) => {
+        for (const p of s.cells) {
+          const x = p % cols, y = Math.floor(p / cols), around = [y > 0 ? p - cols : -1, x < cols - 1 ? p + 1 : -1, p + cols, x > 0 ? p - 1 : -1];
+          EDGES.forEach(([a, b, c, d], i) => { if (!set.has(around[i]!)) line.moveTo((x + a) * CELL, (y + b) * CELL).lineTo((x + c) * CELL, (y + d) * CELL); });
+        }
+        return line;
+      };
+      g.addChild(trace(new Graphics()).stroke({ width: 10, color: 0x15102b, alpha: 0.5, cap: 'round' }), trace(new Graphics()).stroke({ width: 5, color, cap: 'round' }));
+      const mid = this.middle(s.cells), at = s.cells.reduce((a, p) => (Math.hypot((p % cols) + 0.5 - mid[0], Math.floor(p / cols) + 0.5 - mid[1]) < Math.hypot((a % cols) + 0.5 - mid[0], Math.floor(a / cols) + 0.5 - mid[1]) ? p : a));
+      const tag = regionTag(ALIVE[s.kind].name, ALIVE[s.kind].text, color);
+      tag.position.set(...this.home(at));
+      g.addChild(tag);
+    }
+  }
+  /** The bin for fakes, under the canvas. */
+  private drawBin(): void {
+    const g = this.binView;
+    if (!g) { this.round.bin = null; return; }
+    const { rows, cols } = this.cut, b = this.tall ? { x: cols / 2 - 1.1, y: rows + 2.45, w: 2.2, h: 0.82 } : { x: cols / 2 - 1.1, y: rows + 0.4, w: 2.2, h: this.top - 0.5 };
+    this.round.bin = b;
+    for (const c of g.removeChildren()) c.destroy({ children: true });
+    const label = new Text({ text: 'Bin for fakes', style: { fontFamily: 'Arial, sans-serif', fontSize: 28, fontWeight: '800', fill: 0xffe1da }, resolution: 2 });
+    label.anchor.set(0.5);
+    label.position.set((b.x + b.w / 2) * CELL, (b.y + b.h / 2) * CELL);
+    g.addChild(new Graphics().roundRect(b.x * CELL, b.y * CELL, b.w * CELL, b.h * CELL, 18).fill({ color: 0x2a0d12, alpha: 0.6 }).stroke({ width: 5, color: FAKE_RED, alpha: 0.9 }), label);
+  }
+  /** Pastiche: the first painting with every placed piece of the second where it was put. */
+  collage(): HTMLCanvasElement | null {
+    const b = this.second, r = this.round;
+    if (!b || !r || !this.cut) return null;
+    const turned = [...r.faces].filter((p) => r.table.clusterOf(p).locked);
+    if (!turned.length) return null;
+    const a = this.picture.canvas, out = document.createElement('canvas'), sx = a.width / this.cut.cols, sy = a.height / this.cut.rows;
+    out.width = a.width;
+    out.height = a.height;
+    const g = out.getContext('2d')!;
+    g.drawImage(a, 0, 0);
+    g.beginPath();
+    for (const p of turned) { this.cut.polygons[p]!.forEach(([x, y], i) => (i ? g.lineTo(x * sx, y * sy) : g.moveTo(x * sx, y * sy))); g.closePath(); }
+    g.clip();
+    g.drawImage(b.canvas, 0, 0, a.width, a.height);
+    return out;
+  }
+  /** The finished painting shows the mix that was made. */
+  private hangMix(): void {
+    const c = this.collage();
+    if (!c || !this.finished) return;
+    const t = Texture.from(c);
+    this.textures.push(t);
+    this.finished.texture = t;
+  }
+
   /** Rims on lit pieces; dashed outlines on every place in play still waiting for one. */
   private syncEyes(): void {
     const { round, places } = this, { cols } = this.cut, marks = round.board.marks ?? {};
@@ -587,13 +716,14 @@ export class TableView {
       places.stroke({ width: 6, color: EYE_COLORS[s], cap: 'round' });
     });
     this.pieces.forEach((v, p) => {
-      const on = shown.filter((s) => has(s, p) && round.isLoose(p)), key = on.join();
+      const on = shown.filter((s) => has(s, p) && round.isLoose(p)), fake = round.spotted.has(p) && round.isLoose(p), key = on.join() + (fake ? '|fake' : '');
       if ((v.rim?.label ?? '') === key) return;
       v.rim?.destroy({ children: true });
       v.rim = null;
-      if (!on.length) return;
+      if (!on.length && !fake) return;
       const rim = (v.rim = new Container({ label: key })), c = p % cols, r = Math.floor(p / cols);
       const line = this.cut.polygons[p]!.flatMap(([x, y]) => [(x - c) * CELL, (y - r) * CELL]);
+      if (fake) rim.addChild(new Graphics().poly(line).stroke({ width: 10, color: FAKE_RED, join: 'round' }), regionTag('Fake', '', FAKE_RED, 50, 22));
       on.forEach((s, k) => rim.addChild(new Graphics().poly(line).stroke({ width: Math.max(2, 9 - k * 4), color: EYE_COLORS[s], join: 'round' })));
       on.forEach((s, k) => { const b = eyeIcon(s); b.position.set(84 - k * 30, 16); rim.addChild(b); });
       const to = this.views.get(round.table.clusterOf(p).id)!.pieces;
@@ -654,7 +784,7 @@ export class TableView {
     this.pointerId = e.pointerId;
     this.app.canvas.setPointerCapture(e.pointerId);
     for (const p of cluster.members) { const v = this.pieces[p]!; v.ox = v.oy = v.wait = 0; }
-    this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, lastX: cluster.x * CELL, fromX: cluster.x, fromY: cluster.y, rise: e.pointerType === 'touch' ? FINGER / this.cellPx : 0, risen: 0, downX: e.clientX, downY: e.clientY };
+    this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, lastX: cluster.x * CELL, fromX: cluster.x, fromY: cluster.y, rise: e.pointerType === 'touch' ? FINGER / this.cellPx : 0, risen: 0, downX: e.clientX, downY: e.clientY, at: performance.now() };
     this.looseLayer.addChild(this.views.get(cluster.id)!.root); // bring to front
     if (this.lit.includes('colour') && this.round.hold(this.grabbed(this.held))) this.syncMarks();
     this.app.canvas.style.cursor = 'grabbing';
@@ -683,6 +813,12 @@ export class TableView {
     this.release();
     if (!held || this.round.over || this.blocked) return;
     const { cluster, fromX, fromY } = held;
+    // Pastiche: a tap turns a piece over.
+    if (this.atlas2 && Math.hypot(e.clientX - held.downX, e.clientY - held.downY) < 9 && performance.now() - held.at < 320) {
+      this.round.table.move(cluster, fromX, fromY);
+      this.apply(() => this.round.flip(cluster.members[0]!));
+      return;
+    }
     this.apply(() => {
       const events = this.round.drop(cluster);
       if (events.some((x) => x.type === 'mistake' || x.type === 'back')) this.round.table.move(cluster, fromX, fromY); // bounces back
@@ -799,6 +935,7 @@ export class TableView {
     const faded = 1 - this.dim * (1 - DIM), members = this.held?.cluster.members ?? [];
     this.fx.fade(faded);
     if (this.places) this.places.alpha = faded;
+    if (this.regions) this.regions.alpha = faded;
     const own = new Set(members.map((p) => String(this.round.numbers.get(p) ?? '')));
     for (const tag of this.numbers?.children ?? []) tag.alpha = 0.92 * (own.has(tag.label) ? 1 : faded);
     const held = new Set(members);
@@ -852,6 +989,11 @@ export class TableView {
     this.textures = [];
     this.atlas?.destroy();
     this.atlas = null;
+    this.atlas2?.destroy();
+    this.atlas2 = this.second = this.binView = null;
+    this.regions?.destroy({ children: true });
+    this.regions = null;
+    this.regionsKey = '';
   }
 }
 
@@ -860,6 +1002,20 @@ function makeTag(n: number): Container {
   const tag = new Container({ label: String(n) }), text = new Text({ text: String(n), style: { fontFamily: 'Arial, sans-serif', fontSize: 34, fontWeight: '900', fill: 0x15102b }, resolution: 2 });
   text.anchor.set(0.5);
   tag.addChild(new Graphics().circle(0, 0, 27).fill(0xfff8e6).stroke({ width: 5, color: 0x15102b }), text);
+  return tag;
+}
+
+/** A dark label with a coloured edge: a name, and what it does below. */
+function regionTag(name: string, text: string, color: number, x = 0, y = 0): Container {
+  const tag = new Container(), style = { fontFamily: 'Arial, sans-serif', fill: 0xffffff, align: 'center' as const, wordWrap: true, wordWrapWidth: 200 };
+  const a = new Text({ text: name, style: { ...style, fontSize: 20, fontWeight: '900' }, resolution: 2 }), b = text ? new Text({ text, style: { ...style, fontSize: 16, fontWeight: '600' }, resolution: 2 }) : null;
+  a.anchor.set(0.5, 0);
+  b?.anchor.set(0.5, 0);
+  const w = Math.max(a.width, b?.width ?? 0) + 20, h = a.height + (b ? b.height + 2 : 0) + 10;
+  a.position.set(0, -h / 2 + 5);
+  b?.position.set(0, -h / 2 + 7 + a.height);
+  tag.addChild(new Graphics().roundRect(-w / 2, -h / 2, w, h, 10).fill({ color: 0x15102b, alpha: 0.82 }).stroke({ width: 3, color }), a, ...(b ? [b] : []));
+  tag.position.set(x, y);
   return tag;
 }
 

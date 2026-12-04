@@ -4,6 +4,8 @@ import { ClusterTable, type Cluster } from './clusters.ts';
 import { makeRng, type CutStyle } from './cut.ts';
 import { makeLayout, type Layout } from './layout.ts';
 import { SUBJECTS, type Subject } from './marks.ts';
+import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, type Kind } from './living.ts';
+import { GOLD_LEAF, pastichePay, SECOND_SHARE } from './pastiche.ts';
 import { bossOf, curio, modsFor, valueOf, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
 
 export type Special = 'row' | 'col' | 'bomb' | 'prism';
@@ -12,8 +14,16 @@ export type Grade = 'masterstroke' | 'brilliant' | 'quick' | '';
 export interface Blast { piece: number; kind: Special; targets: number[] }
 export type GameEvent =
   | { type: 'join'; pieces: number[]; size: number; chips: number; grade: Grade }
-  | { type: 'slam'; pieces: number[]; size: number; chips: number; mult: number; gained: number; grade: Grade; pot: number; blasts: Blast[]; curios: string[] }
-  | { type: 'mistake'; piece: number; seconds: number; potLost: number; forgiven: boolean }
+  | { type: 'slam'; pieces: number[]; size: number; chips: number; mult: number; gained: number; grade: Grade; pot: number; blasts: Blast[]; curios: string[]; /** What pieces of a second painting added, and gold ones. */ pastiche?: number; gilt?: number }
+  | { type: 'mistake'; piece: number; seconds: number; potLost: number; forgiven: boolean; /** A fake was placed. */ forgery?: boolean }
+  /** A fake went in the bin; the real piece comes back. */
+  | { type: 'unmasked'; piece: number; chips: number; seconds: number }
+  /** The Loupe shows the fakes. */
+  | { type: 'spotted'; pieces: number[] }
+  /** A part of the painting is finished and helps from now on. `pieces` are any it placed. */
+  | { type: 'alive'; kind: Kind; cells: number[]; pieces: number[]; seconds: number; chips: number }
+  /** Pieces turned over, to the other painting. */
+  | { type: 'flip'; pieces: number[] }
   | { type: 'special'; piece: number; kind: Special }
   /** A comet now points the other way. */
   | { type: 'turn'; piece: number; kind: Special }
@@ -54,7 +64,19 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   settle?: boolean;
   /** Off: no look-alikes are painted in. */
   alike?: boolean;
+  /** Fakes dealt on each level. */
+  forgeries?: number;
+  /** The part of the painting each cell belongs to, for a painting that comes alive. */
+  living?: readonly (Kind | null)[];
+  /** Two paintings: how close each piece of the second is to the first, from 0 to 1. */
+  pastiche?: { close: readonly number[] };
+  /** Cells that pay more: gold paintings on a wall of them. */
+  gilded?: readonly number[];
 }
+/** Where fakes are torn up, in cells from the canvas corner. */
+export interface Bin { x: number; y: number; w: number; h: number }
+/** What tearing up a fake pays. */
+export const TORN_PAINT = 40, TORN_SECONDS = 3;
 
 const GRADES: [number, Grade, number][] = [[1.3, 'masterstroke', 30], [2.3, 'brilliant', 18], [3.6, 'quick', 8]];
 /** Table space beside the canvas, in cells; tighter on wide boards so pieces stay large. */
@@ -112,6 +134,19 @@ export class Round {
   private wheel = 0;
   private steady = 0;
   private rng: () => number;
+  /** Fakes among the pieces of this level. They never join. */
+  forged = new Set<number>();
+  /** Fakes the Loupe has shown, or that were placed. */
+  spotted = new Set<number>();
+  /** Where fakes are torn up. Set by whoever shows the table. */
+  bin: Bin | null = null;
+  /** Pieces that show the second painting. */
+  faces = new Set<number>();
+  /** Parts of the painting still to finish on this level. */
+  sleeping: { kind: Kind; cells: number[] }[] = [];
+  /** Parts finished on this level. */
+  awake: Kind[] = [];
+  private gilded: ReadonlySet<number>;
 
   constructor(spec: RoundSpec) {
     this.spec = spec;
@@ -127,6 +162,7 @@ export class Round {
     this.targetHit = this.score >= spec.target;
     this.clock = spec.time + this.mods.time;
     this.rng = makeRng(spec.board.seed ^ 0x2f6e);
+    this.gilded = new Set(spec.gilded ?? []);
     this.loadBoard(spec.board);
   }
 
@@ -169,6 +205,7 @@ export class Round {
     this.primeSpares();
     this.box = [...this.active].filter((p) => !this.table.clusterOf(p).locked);
     this.shuffle(this.box);
+    this.twists();
     this.mistakesThisPainting = 0;
     this.sinceFit = 0;
     this.deal();
@@ -178,6 +215,76 @@ export class Round {
       for (const k of kinds) if (this.pushSpecial([], k)) break;
     }
   }
+
+  /** Fakes, faces and parts of the painting for this level, each from its own dice so the rest is dealt as without them. */
+  private twists(): void {
+    const seed = this.board.seed ^ (this.level * 7919), pool = [...this.box].sort((a, b) => a - b);
+    this.forged = new Set();
+    this.spotted = new Set();
+    const rng = makeRng(seed ^ 0xf07), n = Math.min(this.spec.forgeries ?? 0, Math.floor(pool.length / 4)), left = [...pool];
+    while (this.forged.size < n) this.forged.add(left.splice(Math.floor(rng() * left.length), 1)[0]!);
+    this.table.apart = this.forged;
+    this.faces = new Set([...this.faces].filter((p) => this.table.clusterOf(p).locked)); // what was hung stays as it was
+    if (this.spec.pastiche) { const turn = makeRng(seed ^ 0xfa5); for (const p of pool) if (turn() < SECOND_SHARE) this.faces.add(p); }
+    this.sleeping = [];
+    this.awake = [];
+    const living = this.spec.living;
+    if (living) for (const kind of KINDS) {
+      const cells = [...this.active].filter((p) => living[p] === kind).sort((a, b) => a - b);
+      if (cells.length >= LEAST_CELLS && cells.some((p) => !this.table.clusterOf(p).locked)) this.sleeping.push({ kind, cells });
+    }
+  }
+  get lush(): number { return this.awake.includes('greenery') ? LEAF_PAINT : 0; }
+  get lively(): number { return this.awake.includes('figures') ? 1 : 0; }
+
+  /** Parts of the painting that are now finished come alive. One may finish another. */
+  private wake(out: GameEvent[]): void {
+    for (let i = 0; i < this.sleeping.length; i++) {
+      const r = this.sleeping[i]!;
+      if (r.cells.some((p) => !this.table.clusterOf(p).locked)) continue;
+      this.sleeping.splice(i, 1);
+      this.awake.push(r.kind);
+      const e: Extract<GameEvent, { type: 'alive' }> = { type: 'alive', kind: r.kind, cells: r.cells, pieces: [], seconds: 0, chips: 0 };
+      if (r.kind === 'sky') { this.clock += SKY_SECONDS; e.seconds = SKY_SECONDS; }
+      if (r.kind === 'water') {
+        const singles = this.loose().filter((c) => c.members.length === 1 && !this.forged.has(c.members[0]!)).map((c) => c.members[0]!);
+        for (const p of singles.slice(0, FLOATS)) { this.lockHome(p); this.filled.add(p); this.faces.delete(p); this.numbers.delete(p); e.pieces.push(p); }
+        e.chips = FLOAT_PAINT * e.pieces.length;
+        this.fillPot(e.chips);
+      }
+      out.push(e);
+      i = -1;
+    }
+  }
+
+  /** Turns a loose piece over, and the pieces joined to it. */
+  flip(p: number): GameEvent[] {
+    if (!this.spec.pastiche || this.over || this.between || !this.isLoose(p)) return [];
+    const pieces = [...this.table.clusterOf(p).members];
+    for (const q of pieces) if (!this.faces.delete(q)) this.faces.add(q);
+    return [{ type: 'flip', pieces }];
+  }
+
+  /** Inside the bin, for a cluster where it lies. */
+  inBin(c: Cluster): boolean {
+    const b = this.bin, { cols } = this.board;
+    if (!b) return false;
+    const x = c.x + c.members.reduce((a, p) => a + (p % cols) + 0.5, 0) / c.members.length, y = c.y + c.members.reduce((a, p) => a + Math.floor(p / cols) + 0.5, 0) / c.members.length;
+    return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  }
+  /** A fake is torn up and the real piece comes back. Anything else in the bin is a mistake. */
+  private tear(c: Cluster): GameEvent[] {
+    const p = c.members[0]!;
+    if (c.members.length > 1 || !this.forged.has(p)) return [this.mistake(p)];
+    this.forged.delete(p);
+    this.spotted.delete(p);
+    this.fillPot(TORN_PAINT);
+    this.clock += TORN_SECONDS;
+    const [x, y] = this.slot(p);
+    this.table.move(c, x, y);
+    return [{ type: 'unmasked', piece: p, chips: TORN_PAINT, seconds: TORN_SECONDS }];
+  }
+  private fake(c: Cluster): boolean { return c.members.some((p) => this.forged.has(p)); }
 
   /** Paints in the extras among pieces that look alike, and more with a study. */
   private primeSpares(): void {
@@ -207,7 +314,8 @@ export class Round {
     if (!this.between) return [];
     const missing = [...this.active].filter((p) => !this.table.clusterOf(p).locked);
     this.box = [];
-    for (const p of missing) this.lockHome(p);
+    this.forged.clear();
+    for (const p of missing) { this.lockHome(p); this.faces.delete(p); }
     this.patched.push(...missing);
     return missing.length ? [{ type: 'patch', pieces: missing }] : [];
   }
@@ -262,7 +370,8 @@ export class Round {
     this.waiting = new Set();
     this.specials.clear();
     this.numbers.clear();
-    for (const p of pieces) this.lockHome(p);
+    this.forged.clear();
+    for (const p of pieces) { this.lockHome(p); this.faces.delete(p); }
     this.active = new Set(this.layout.cells);
     this.pot = 0;
     this.settled = true;
@@ -303,7 +412,12 @@ export class Round {
     if (cluster.locked) return [];
     if (this.over || this.between) return [];
     const { cols } = this.board;
-    if (Math.abs(cluster.x) < 0.5 && Math.abs(cluster.y) < 0.5) return this.slam([cluster]);
+    if (this.inBin(cluster)) return this.tear(cluster);
+    if (Math.abs(cluster.x) < 0.5 && Math.abs(cluster.y) < 0.5) {
+      if (!this.fake(cluster)) return this.slam([cluster]);
+      for (const p of cluster.members) if (this.forged.has(p)) this.spotted.add(p);
+      return [this.mistake(cluster.members[0]!, true)];
+    }
     const held = [...cluster.members];
     const result = this.table.release(cluster);
     if (result.joined) return this.joined(result.cluster, result.joined);
@@ -314,8 +428,14 @@ export class Round {
 
   use(id: string): GameEvent[] | null {
     if (this.over || this.between) return null;
-    const loose = this.loose();
+    const loose = this.loose().filter((c) => !this.fake(c));
     switch (id) {
+      case 'loupe': {
+        const fresh = [...this.forged].filter((p) => !this.spotted.has(p));
+        if (!fresh.length) return null;
+        for (const p of fresh) this.spotted.add(p);
+        return [{ type: 'spotted', pieces: fresh }];
+      }
       case 'hourglass': this.clock += 12; return [];
       case 'ice': this.frozen = 8; return [];
       case 'knife': {
@@ -329,11 +449,15 @@ export class Round {
         return [];
       }
       case 'gesso': {
-        const pieces = this.box.splice(0, 3);
+        const pieces = this.box.filter((p) => !this.forged.has(p)).slice(0, 3);
         if (!pieces.length) return null;
+        this.box = this.box.filter((p) => !pieces.includes(p));
         const chips = (GESSO + this.mods.fillPaint) * pieces.length, out: GameEvent[] = [{ type: 'gesso', pieces, chips }];
-        for (const p of pieces) { this.lockHome(p); this.filled.add(p); }
+        for (const p of pieces) { this.lockHome(p); this.filled.add(p); this.faces.delete(p); }
         this.fillPot(chips);
+        this.wake(out);
+        if (this.complete && this.spec.levels) { out.push(...this.endLevel()); return out; }
+        this.deal();
         this.freshen(out);
         return out;
       }
@@ -354,7 +478,7 @@ export class Round {
           if (!this.table.clusters.has(c.id)) continue;
           for (;;) {
             const other = c.members.flatMap((p) => this.table.neighbours(p)).map((q) => this.table.clusterOf(q))
-              .find((o) => o !== c && !o.locked && !this.hidden(o.members[0]!));
+              .find((o) => o !== c && !o.locked && !this.hidden(o.members[0]!) && !this.fake(o));
             if (!other) break;
             this.table.move(c, other.x, other.y);
             const r = this.table.release(c);
@@ -444,7 +568,7 @@ export class Round {
       const p = placed[i]!, kind = this.specials.get(p);
       if (!kind) continue;
       this.specials.delete(p);
-      const targets = this.area(kind, p).filter((q) => !wasLocked.has(q));
+      const targets = this.area(kind, p).filter((q) => !wasLocked.has(q) && !this.forged.has(q));
       for (const q of targets) {
         this.box = this.box.filter((b) => b !== q);
         lock(this.table.clusterOf(q));
@@ -460,7 +584,9 @@ export class Round {
     for (const p of placed) for (const q of this.table.neighbours(p)) if (wasLocked.has(q) && !placed.includes(q)) seams++;
     const pot = this.pot;
     this.pot = 0;
-    const tally = { chips: pot + 10 * placed.length + 4 * seams + speed + this.mods.specialChips * auto + this.mods.fillPaint * (auto + (byHand ? 0 : lead.length)), mult: this.mult + (size - 1) + 2 * blasts.length };
+    const close = this.spec.pastiche?.close, pastiche = close ? placed.filter((p) => this.faces.has(p)).reduce((a, p) => a + pastichePay(close[p] ?? 0), 0) : 0;
+    const gilt = GOLD_LEAF * placed.filter((p) => this.gilded.has(p)).length;
+    const tally = { chips: Math.max(0, pot + 10 * placed.length + 4 * seams + speed + this.mods.specialChips * auto + this.mods.fillPaint * (auto + (byHand ? 0 : lead.length)) + pastiche + gilt + this.lush * placed.length), mult: this.mult + (size - 1) + 2 * blasts.length + this.lively };
     const ctx: SlamContext = {
       size, block, line, placed, waiting: this.specials.size, filled: this.filled.size, beside, alone, closing, clock: this.clock, clean: this.mistakesThisPainting === 0,
       combo: this.combo, detonations: blasts.length, slamIndex: this.slams++, memo: this.spec.memo,
@@ -477,7 +603,8 @@ export class Round {
     if (size === 1 && !blasts.length) gained = Math.round(gained * (this.rules.solo ?? 1));
     this.score += gained;
     this.bestSlam = Math.max(this.bestSlam, gained);
-    const out: GameEvent[] = [{ type: 'slam', pieces: placed, size, chips: Math.round(tally.chips), mult: tally.mult, gained, grade, pot, blasts, curios: fired }];
+    const out: GameEvent[] = [{ type: 'slam', pieces: placed, size, chips: Math.round(tally.chips), mult: tally.mult, gained, grade, pot, blasts, curios: fired, ...(close ? { pastiche } : {}), ...(gilt ? { gilt } : {}) }];
+    this.wake(out);
     if (this.complete && !this.spec.levels) {
       const flawless = this.mistakesThisPainting === 0;
       const bonus = Math.round(this.pieces * 10 * this.mult * (flawless ? 2 : 1));
@@ -507,13 +634,13 @@ export class Round {
     return out;
   }
 
-  private mistake(piece: number): GameEvent {
+  private mistake(piece: number, forgery = false): GameEvent {
     this.mistakes++;
     this.mistakesThisPainting++;
     this.levelMistakes++;
     if (this.levelMistakes <= this.mods.freeMistakes || this.pardons > 0) {
       if (this.levelMistakes > this.mods.freeMistakes) this.pardons--;
-      return { type: 'mistake', piece, seconds: 0, potLost: 0, forgiven: true };
+      return { type: 'mistake', piece, seconds: 0, potLost: 0, forgiven: true, ...(forgery ? { forgery } : {}) };
     }
     const potLost = this.pot, seconds = this.mods.mistakeTime;
     this.pot = 0;
@@ -521,7 +648,7 @@ export class Round {
     this.steps = 0;
     this.heat = Math.min(this.heat, 0.3);
     this.clock = Math.max(0, this.clock - seconds); // a round that hits 0 ends on the next tick
-    return { type: 'mistake', piece, seconds, potLost, forgiven: false };
+    return { type: 'mistake', piece, seconds, potLost, forgiven: false, ...(forgery ? { forgery } : {}) };
   }
 
   private finish(): GameEvent {
@@ -535,7 +662,7 @@ export class Round {
   /** Marks a loose piece, if there is one where this kind would place something. A comet points whichever way does. */
   private pushSpecial(out: GameEvent[], kind: Special): boolean {
     const kinds: Special[] = kind === 'row' || kind === 'col' ? ['row', 'col'] : [kind];
-    const spots = this.loose().flatMap((c) => c.members).filter((p) => !this.specials.has(p))
+    const spots = this.loose().flatMap((c) => c.members).filter((p) => !this.specials.has(p) && !this.forged.has(p))
       .flatMap((piece) => kinds.map((k) => ({ piece, kind: k, gain: this.gain(k, piece) }))).filter((s) => s.gain > 0);
     if (!spots.length) return false;
     const good = Math.min(2, Math.max(...spots.map((s) => s.gain))), best = spots.filter((s) => s.gain >= good), s = best[Math.floor(this.rng() * best.length)]!;
@@ -552,7 +679,7 @@ export class Round {
   /** How many pieces it would place beyond the ones slammed with it. */
   gain(kind: Special, p: number): number {
     const own = this.table.clusterOf(p);
-    return this.area(kind, p).filter((q) => { const c = this.table.clusterOf(q); return !c.locked && c !== own; }).length;
+    return this.area(kind, p).filter((q) => { const c = this.table.clusterOf(q); return !c.locked && c !== own && !this.forged.has(q); }).length;
   }
 
   /** A special that would no longer place anything turns, moves to another piece, or pays out. */

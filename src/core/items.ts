@@ -141,6 +141,11 @@ export const BOOSTERS: Booster[] = [
   { id: 'turps', name: 'Turpentine', price: 2, badge: '3', text: 'The next 3 mistakes on this level are free' },
 ];
 
+/** Supplies that come only with an idea on trial, never from the shop. */
+export const TRIAL_SUPPLIES: Booster[] = [
+  { id: 'loupe', name: 'Loupe', price: 3, badge: 'fakes', text: 'Shows every fake on this level' },
+];
+
 /** Help after a missed goal, kept until a goal is reached. All of them grow with each goal missed in a row. */
 export interface Study { id: string; name: string; v: readonly [number, number, number]; text: string; badge: string; mods: (v: number) => Partial<Mods> }
 export const STUDIES: Study[] = [
@@ -175,7 +180,7 @@ export const SHELVES: Record<ShelfId, { name: string; text: string; ids: readonl
   boosters: { name: 'Supplies', text: 'One use each, for a tight spot', ids: BOOSTERS.map((b) => b.id) },
 };
 export const CURIO_SHELVES = (Object.keys(SHELVES) as ShelfId[]).filter((s) => s !== 'boosters');
-export const shelfOf = (id: string): ShelfId => (Object.keys(SHELVES) as ShelfId[]).find((s) => SHELVES[s].ids.includes(id))!;
+export const shelfOf = (id: string): ShelfId => (Object.keys(SHELVES) as ShelfId[]).find((s) => SHELVES[s].ids.includes(id)) ?? 'boosters';
 
 export interface BossRules {
   /** What placing a single piece is worth. */
@@ -209,7 +214,7 @@ export function gentleFirst(list: readonly Boss[]): Boss[] {
 
 export const curio = (id: string): Curio => (CURIOS.find((c) => c.id === id) ?? EYES.find((c) => c.id === id))!;
 export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? null;
-export const booster = (id: string): Booster => BOOSTERS.find((b) => b.id === id)!;
+export const booster = (id: string): Booster => (BOOSTERS.find((b) => b.id === id) ?? TRIAL_SUPPLIES.find((b) => b.id === id))!;
 export function modsFor(ids: readonly string[], polish: Record<string, number> = {}, studies: readonly string[] = []): Mods {
   const m = baseMods();
   for (const id of ids) {

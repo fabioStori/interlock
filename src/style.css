@@ -295,3 +295,30 @@ body.title #overlay:not(.solid) { background: none; }
 .foot { font-size: 13px; }
 .foot :is(.link, a) { all: unset; cursor: pointer; text-decoration: underline; margin: 0 8px; color: inherit; }
 .foot :is(.link, a):focus-visible { outline: 2px solid currentColor; }
+
+/* Ideas on trial */
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 12px 0; text-align: left; }
+.idea { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; background: var(--paper); color: var(--ink); padding: 12px; font-size: 16px; }
+.idea small { font-weight: 400; font-size: 13px; line-height: 1.35; }
+.idea .state { margin-top: auto; font-size: 13px; padding: 2px 10px; border-radius: 99px; background: #0002; }
+.idea[aria-pressed="true"] { outline: 4px solid var(--accent); }
+.idea[aria-pressed="true"] .state { background: var(--go); color: var(--go-text); }
+.tickets { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; }
+.tickets .big-btn { font-size: 17px; padding: 8px 18px; }
+.room { display: flex; align-items: center; justify-content: safe center; overflow-x: auto; padding: 6px 4px; margin: 0 0 8px; }
+.place { flex: 0 0 84px; height: 66px; padding: 0; display: grid; place-items: center; background: #0003; border: 3px dashed var(--slot2); }
+.place img { width: 100%; height: 100%; object-fit: cover; border: 5px solid #8b8680; box-sizing: border-box; }
+.place img.gold { border-color: #d9a02b; }
+.place span { font-size: 28px; opacity: .6; }
+.place[aria-pressed="true"] { outline: 4px solid var(--accent); }
+.pair { flex: 0 0 52px; font-size: 11px; line-height: 1.2; text-align: center; display: flex; flex-direction: column; }
+.pair b { font-size: 15px; color: var(--accent); }
+.pick { background: #0002; border-radius: 12px; padding: 8px; margin-bottom: 12px; }
+.perks { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.perk { display: flex; flex-direction: column; gap: 4px; background: var(--paper); color: var(--ink); padding: 10px; font-size: 15px; }
+.perk small { font-weight: 400; font-size: 12px; }
+.perk span { font-size: 13px; margin-top: auto; }
+.abyme { margin: 6px auto 12px; width: min(440px, 86%); overflow: hidden; border: 8px solid #d9a02b; outline: 2px solid #7a5410; box-shadow: 0 6px 16px #0008; }
+.abyme img { display: block; width: 100%; animation: pullback 3.2s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes pullback { from { transform: scale(2.8); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .abyme img { animation: none; } }

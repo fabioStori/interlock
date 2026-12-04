@@ -31,9 +31,9 @@ function surface(w: number, h: number, readBack = false) {
   return { c, g: c.getContext('2d', { willReadFrequently: readBack })! };
 }
 
-export function preparePicture(img: HTMLImageElement, rows: number, cols: number): Picture {
+export function preparePicture(img: HTMLImageElement | HTMLCanvasElement, rows: number, cols: number): Picture {
   const cell = Math.min(256, Math.floor(1536 / cols)), w = cols * cell, h = rows * cell;
-  const crop = cropOf(img.naturalWidth, img.naturalHeight, rows, cols);
+  const crop = img instanceof HTMLImageElement ? cropOf(img.naturalWidth, img.naturalHeight, rows, cols) : cropOf(img.width, img.height, rows, cols);
   const a = surface(w, h);
   // Dark paintings are lifted more, so every board reads at a glance.
   const probe = surface(16, 16, true);

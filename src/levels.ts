@@ -58,8 +58,9 @@ export function settling({ banner, drawLevels }: Stage, e: Settled): void {
 }
 
 /** The painting as it was left, grey patches and all. */
-export function snapshot(picture: Picture, r: Round): string {
-  const p = picture.canvas, { rows, cols } = r.board, w = 640, h = Math.round((w * p.height) / p.width);
+/** The painting as it was finished, or `mix` in its place. */
+export function snapshot(picture: Picture, r: Round, mix: HTMLCanvasElement | null = null): string {
+  const p = mix ?? picture.canvas, { rows, cols } = r.board, w = 640, h = Math.round((w * p.height) / p.width);
   const el = document.createElement('canvas'), g = el.getContext('2d')!;
   el.width = w;
   el.height = h;

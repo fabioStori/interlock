@@ -8,9 +8,10 @@ import { daily, dayKey, dayNumber, logDaily } from './core/daily';
 import { curio } from './core/items';
 import { SUBJECTS } from './core/marks';
 import { Round, type LevelEnd } from './core/round';
-import { Run } from './core/run';
+import { BOOSTER_SLOTS, Run } from './core/run';
+import { extrasFor } from './twists-ui';
 import { levelOver, paintingOver, snapshot } from './levels';
-import { CUSTOM, dailyLog, keepDaily, store, stored } from './store';
+import { CUSTOM, dailyLog, keepDaily, store, stored, twists } from './store';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -86,8 +87,12 @@ export class CustomUi {
     run.coins = 0;
     run.curios = [...c.curios];
     run.boosters = [...c.boosters];
+    // Ideas on trial come to custom games, not to the daily challenge, which is the same for everyone.
+    const on = this.day ? new Set<never>() : twists(), marks = marksOn(art, layout);
+    const extra = await extrasFor(on, { art: host.art, base: host.base, info: art, picture, rows, cols, marks, forgeries: 2, seed });
+    if (extra.spec.forgeries && run.boosters.length < BOOSTER_SLOTS && !run.boosters.includes('loupe')) run.boosters.push('loupe');
     const round = new Round({
-      board: { rows, cols, seed, looks: picture.looks, layout, marks: marksOn(art, layout), cut: c.cut },
+      board: { rows, cols, seed, looks: picture.looks, layout, marks, cut: c.cut }, ...extra.spec,
       time: 0, target: c.goal || Infinity, curios: run.curios, alike: c.alike, boss: boss?.id ?? null, memo: run.memo, levels,
       settle: !this.day, // a daily challenge goes on, for a better score
     });
@@ -95,7 +100,7 @@ export class CustomUi {
     host.show(run, 'custom');
     const level = () => (levels.length > 1 ? `Level ${round.level + 1} of ${levels.length}` : '');
     host.begin({
-      round, run, info: art, picture, sketch: 0.45, name: boss?.name ?? (this.day ? 'Daily' : 'Custom'), boss: !!boss, clockless: !c.secs,
+      round, run, info: art, picture, second: extra.second, secondInfo: extra.secondInfo, sketch: 0.45, name: boss?.name ?? (this.day ? 'Daily' : 'Custom'), boss: !!boss, clockless: !c.secs,
       note: () => [level() || SPLITS[0]![1], boss?.text].filter(Boolean).join('\n'),
       aim: () => `<p>${c.goal ? `Reach <b>${num(c.goal)}</b> points. ${num(round.score)} so far.` : 'Place every piece.'}${c.secs ? '' : ' There is no clock.'}</p>`,
     });
@@ -113,7 +118,7 @@ export class CustomUi {
       const best = day ? this.logged(day, r.score, met) : false;
       host.view.after(0.3, () => {
         if (day) return this.dailyOver(day, met, best);
-        host.card(customResultHtml(r, this.art!, snapshot(this.picture!, r), met));
+        host.card(customResultHtml(r, this.art!, snapshot(this.picture!, r, host.view.collage()), met));
         $('home').onclick = () => host.title();
         $('change').onclick = () => this.form(this.setup);
         $('go').onclick = () => this.play(this.setup);
