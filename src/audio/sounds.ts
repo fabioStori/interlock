@@ -7,12 +7,18 @@ export const setVolume = (v: number): void => { volume = v; };
 /** Browsers only allow audio after a user gesture. */
 export function unlockAudio(): void {
   if (!ctx) {
+    // On iPhones these sounds would follow the silent switch while the music plays on: both play alike instead.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
     ctx = new AudioContext();
     bus = ctx.createDynamicsCompressor(); // cascades stack many notes
     bus.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  // Safari also stops sounds as 'interrupted', after a call or a trip to another app.
+  if (ctx.state !== 'running') void ctx.resume().catch(() => { /* tried again at the next touch */ });
 }
+// A touch counts as a gesture only once the finger lifts, so pressing a piece alone cannot start sounds on a phone.
+for (const type of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, () => { if (!ctx || ctx.state !== 'running') unlockAudio(); }, true);
 
 const vary = (v: number, amount = 0.06) => v * (1 + (Math.random() - 0.5) * 2 * amount);
 const SCALE = [0, 2, 4, 7, 9];
