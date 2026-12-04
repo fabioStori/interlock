@@ -74,7 +74,6 @@ body[data-look="affiche"] {
 [data-look="affiche"] .chip:nth-child(3n):not(.empty) { background: #f6b81a; }
 [data-look="affiche"] #boosters .chip:not(.empty) { background: #153f7a; color: #f5e6c4; }
 [data-look="affiche"] .word, [data-look="affiche"] #banner, [data-look="affiche"] :is(h1, h2) { font-weight: 900; }
-[data-look="affiche"] .chip.empty { border-width: 3px; }
 
 /* ---- Rose Window: stone, lead and coloured light */
 body[data-look="rose"] {
@@ -108,7 +107,6 @@ body[data-look="rose"] {
 [data-look="rose"] .chip:not(.empty) { border: 3px solid #0c0d16; box-shadow: 0 0 0 2px #8a8fb0; border-radius: 24px; background: var(--pane, #a52339); color: #fff; }
 [data-look="rose"] .chip:nth-child(2) { --pane: #1e51ae; } [data-look="rose"] .chip:nth-child(3) { --pane: #94640a; } [data-look="rose"] .chip:nth-child(4) { --pane: #14714f; } [data-look="rose"] .chip:nth-child(5) { --pane: #6d30a0; }
 [data-look="rose"] #boosters .chip:not(.empty) { --pane: #4a4f6e; }
-[data-look="rose"] .chip.empty { border-radius: 24px; }
 @media (max-height: 760px) { [data-look="rose"] #chain { scale: .82; margin: -12px auto; } }
 
 /* ---- Night Shift: torchlight in a closed museum */
@@ -146,7 +144,6 @@ body[data-look="night"] {
 [data-look="night"] #links { gap: 3px; } [data-look="night"] #links i { height: 22px; border-radius: 1px; }
 [data-look="night"] .chip:not(.empty) { border-top: 4px solid #0f7a4a; box-shadow: 0 5px 10px #0008; }
 [data-look="night"] #boosters .chip:not(.empty) { background: #10241f; color: #d7ff4f; border: 2px solid #d7ff4f; }
-[data-look="night"] .chip.empty { border-radius: 3px; }
 
 /* ---- Gift Shop: a sheet of stickers */
 body[data-look="pop"] {

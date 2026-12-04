@@ -3,6 +3,8 @@ let ctx: AudioContext | null = null;
 let bus: DynamicsCompressorNode | null = null;
 let volume = 0.6;
 export const setVolume = (v: number): void => { volume = v; };
+/** The sound engine, once a touch or click has started it. */
+export const context = (): AudioContext | null => ctx;
 
 /** Browsers only allow audio after a user gesture. */
 export function unlockAudio(): void {

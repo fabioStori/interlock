@@ -81,6 +81,13 @@ export class Fx {
     this.words.append(el);
   }
 
+  /** A word of praise. One at a time: a new one takes the place of the last. */
+  cheer(text: string, x: number, y: number, kind: string): void {
+    this.words.querySelector('.cheer')?.remove();
+    this.word(text, x, y, kind);
+    this.words.lastElementChild?.classList.add('cheer');
+  }
+
   /** Fades every effect, to leave a clear view. 1 shows them in full. */
   fade(v: number): void {
     this.layer.alpha = v;

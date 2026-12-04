@@ -1,5 +1,5 @@
 // Every tool, supply and counter service as a small drawing, on a tile coloured by its kind.
-import { BOOSTERS, TRIAL_SUPPLIES, curio, booster, fill, shelfOf, SHELVES, study, type ShelfId } from './core/items';
+import { BOOSTERS, TRIAL_SUPPLIES, curio, booster, fill, shelfOf, SHELVES, type ShelfId } from './core/items';
 
 const R = '#ff5a4f', O = '#ff9a2e', Y = '#ffd23f', G = '#2fc878', B = '#3f8cff', V = '#9a63ff', P = '#ff7db8', W = '#fff8e6', K = '#2b1840', T = '#c98a4b', S = '#8fd8ff', M = '#c7cede';
 const f = (d: string, fill: string, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
@@ -56,12 +56,6 @@ const ART: Record<string, string> = {
   magnet: f('M10 8h15v25q0 8 7 8t7-8V8h15v26q0 24-22 24T10 34z', R) + b(10, 8, 15, 11, W, 0) + b(39, 8, 15, 11, W, 0),
   wand: `<g transform="translate(4 -2)">${brush(P)}</g>` + spark(14, 16, 10) + spark(48, 48, 9) + spark(28, 8, 5, W),
   numbers: canvasOn(5, 7, 54, 50, W) + [[19, 29, 1, R], [40, 26, 2, B], [30, 46, 3, G]].map(([x, y, n, k]) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="20" font-weight="900" font-family="sans-serif" fill="${k}" stroke="${K}" stroke-width="1.200">${n}</text>`).join(''),
-  underpainting: canvasOn(6, 8, 52, 48, W) + f('M12 14h22v18H12z', T, 'stroke-width="2"') + f('M34 32h18v18H34z', T, 'stroke-width="2"') + l('M34 14v36M12 32h40', K, 2),
-  grid: canvasOn(6, 8, 52, 48, S) + f('M12 50V42l10-9 9 8 8-6 13 10v5z', G, 'stroke-width="2"') + l('M22 14v36M32 14v36M42 14v36M12 23h40M12 32h40M12 41h40', K, 2),
-  pose: f('M10 48h44v10H10z', R) + c(32, 13, 8, '#ffd9b0') + f('M24 24h16q4 8 2 14h8v10H20q-2-14 4-24z', V) + l('M24 27q-9 5-6 14', V, 5),
-  trial: b(8, 6, 48, 52, W, 3) + splat(24, 24, 0.62, R) + c(43, 20, 7, Y) + c(20, 45, 7, B) + splat(42, 42, 0.6, G),
-  gesture: b(8, 6, 48, 52, W, 3) + c(35, 17, 5, 'none') + l('M34 23q-7 10 1 18l8 13M34 41l-9 13M32 28q-10 1-13 10M33 27q8 4 14-2', K, 4),
-  spare: canvasOn(14, 5, 44, 40, W) + canvasOn(6, 17, 44, 40, W) + l('M28 28v18M19 37h18', G, 6),
   sitting: f('M16 6h26l-3 26H19z', R) + b(13, 32, 32, 9, T, 3) + l('M17 41l-3 18M41 41l3 18M21 41v12M37 41v12', K, 4) + c(48, 18, 12, W) + l('M48 11v7l5 3'),
   lift: canvasOn(8, 12, 48, 44, S) + f('M8 48V42l12-9 9 8 8-6 10 9v8H12z', G, 'stroke-width="2"') + f('M5 7h54v17q-4 8-9 0q-5 10-11 1q-6 13-14 2q-7 8-11 0q-5 6-9-1z', V),
   canvas: canvasOn(8, 10, 48, 44, S) + f('M12 50V42l10-9 9 8 8-6 13 10v5z', G, 'stroke-width="2"') + c(42, 24, 5, Y),
@@ -102,8 +96,6 @@ export const shelfIcon = (id: ShelfId): string => `<span class="tile kind-${id}"
 /** A card's tile: its drawing, its kind's colour, and its effect in a few characters. */
 export function tile(id: string, level = 1, badge = true): string {
   const isSupply = BOOSTERS.some((x) => x.id === id) || TRIAL_SUPPLIES.some((x) => x.id === id), x = isSupply ? booster(id) : curio(id);
-  const s = study(id);
-  if (s) return `<span class="tile kind-study">${art(id)}${badge ? `<i class="badge">${fill(s.badge, s, level)}</i>` : ''}</span>`;
   if (!x) return `<span class="tile kind-counter">${art(id)}</span>`;
   const text = badge ? fill(x.badge, x, level) : '';
   return `<span class="tile kind-${shelfOf(id)}">${art(id)}${text ? `<i class="badge">${text}</i>` : ''}</span>`;

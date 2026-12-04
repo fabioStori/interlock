@@ -17,8 +17,6 @@ export interface Mods {
   startBonus: number;
   /** Bonus pieces set off for each new one, and Masterstrokes for each Splash; 0 for never. */
   wheelEvery: number; steadyEvery: number;
-  /** Studies: percent of each level painted in, pieces numbered as they are dealt, and the least the flow falls to. */
-  prepaint: number; numbered: number; flowFloor: number;
   /** Pieces painted in: more at the start of a level, and what each adds in paint, in flow at the start, and in seconds when a bonus piece does it. */
   assist: number; fillPaint: number; fillFlow: number; fillTime: number;
   /** Pieces that Colour Eye numbers on each level. */
@@ -30,7 +28,7 @@ export const baseMods = (): Mods => ({
   capacity: 8, time: 0, heat: 4.5, speed: 1, freeMistakes: 0,
   mistakeTime: 3, bombReach: 1, crossComets: 0, chainCombo: 0, specialChips: 0, clearCoins: 0,
   strokeEvery: 4, splashFrom: 0, splashes: 1, swatchFrom: 5, swatches: 1, startBonus: 0, wheelEvery: 0, steadyEvery: 0,
-  prepaint: 0, numbered: 0, flowFloor: 0, assist: 0, fillPaint: 0, fillFlow: 0, fillTime: 0, heldNumbers: 0, supplies: 0, discount: 0,
+  assist: 0, fillPaint: 0, fillFlow: 0, fillTime: 0, heldNumbers: 0, supplies: 0, discount: 0,
 });
 
 /** What a placement looked like, for tools to score. */
@@ -146,17 +144,6 @@ export const TRIAL_SUPPLIES: Booster[] = [
   { id: 'loupe', name: 'Loupe', price: 3, badge: 'fakes', text: 'Shows every fake on this level' },
 ];
 
-/** Help after a missed goal, kept until a goal is reached. All of them grow with each goal missed in a row. */
-export interface Study { id: string; name: string; v: readonly [number, number, number]; text: string; badge: string; mods: (v: number) => Partial<Mods> }
-export const STUDIES: Study[] = [
-  { id: 'underpainting', name: 'Underpainting', v: [20, 30, 40], badge: '{}%', text: '{}% of the pieces on each level are painted in for you, and add 100 paint each', mods: (v) => ({ prepaint: v }) },
-  { id: 'grid', name: 'Transfer Grid', v: [4, 6, 9], badge: '1 2 3', text: 'The first {} pieces on each level show a number, as does their place', mods: (v) => ({ numbered: v }) },
-  { id: 'pose', name: 'Long Pose', v: [15, 25, 40], badge: '+{}s', text: 'Levels last {}s longer', mods: (v) => ({ time: v }) },
-  { id: 'trial', name: 'Colour Study', v: [2, 3, 4], badge: '+{}', text: 'Each level starts with {} bonus pieces', mods: (v) => ({ startBonus: v }) },
-  { id: 'gesture', name: 'Gesture Drawing', v: [4, 6, 8], badge: '{}', text: 'The flow starts each level at {}, and never falls below it', mods: (v) => ({ flowFloor: v }) },
-];
-export const study = (id: string): Study => STUDIES.find((s) => s.id === id)!;
-
 export const LEVELS = 3;
 /** What polishing to level 2, then 3, costs. */
 export const POLISH = [5, 8] as const;
@@ -165,7 +152,7 @@ export const polishCost = (level: number): number | null => POLISH[level - 1] ??
 export const worth = (c: { price: number }, level = 1): number => Math.floor((c.price + POLISH.slice(0, level - 1).reduce((a, b) => a + b, 0)) / 2);
 export const valueOf = (c: { v: Curio['v'] }, level = 1): number => c.v[Math.min(LEVELS, Math.max(1, level)) - 1]!;
 /** Fills a card's text or badge in for a level. */
-export const fill = (s: string, c: Curio | Booster | Study, level = 1): string =>
+export const fill = (s: string, c: Curio | Booster, level = 1): string =>
   'v' in c ? s.replace(/\{([^}]*)\}/g, (_, x: string) => (x ? x.split('|')[Math.min(LEVELS, Math.max(1, level)) - 1] ?? '' : String(valueOf(c, level)))) : s;
 
 /** What the shop sorts its goods into: six kinds of tool, and the supplies. */
@@ -215,13 +202,12 @@ export function gentleFirst(list: readonly Boss[]): Boss[] {
 export const curio = (id: string): Curio => (CURIOS.find((c) => c.id === id) ?? EYES.find((c) => c.id === id))!;
 export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? null;
 export const booster = (id: string): Booster => (BOOSTERS.find((b) => b.id === id) ?? TRIAL_SUPPLIES.find((b) => b.id === id))!;
-export function modsFor(ids: readonly string[], polish: Record<string, number> = {}, studies: readonly string[] = []): Mods {
+export function modsFor(ids: readonly string[], polish: Record<string, number> = {}): Mods {
   const m = baseMods();
   for (const id of ids) {
     const c = curio(id), level = polish[id] ?? 1;
     for (const [k, v] of Object.entries(c.mods?.(valueOf(c, level), level) ?? {})) m[k as keyof Mods] += v;
   }
-  for (const id of studies) for (const [k, v] of Object.entries(study(id).mods(valueOf(study(id), studies.length)))) m[k as keyof Mods] += v;
   m.strokeEvery = Math.max(1, m.strokeEvery);
   return m;
 }

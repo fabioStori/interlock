@@ -114,7 +114,6 @@ body.phone[data-look="rose"] #reference.big #lid { border-radius: 32px 32px 2px 
 body.phone[data-look="rose"] #purse { border-width: 3px; }
 body.phone[data-look="rose"] #combo { color: #ffcf5c; }
 body.phone[data-look="rose"] .chip:not(.empty) { border-width: 2px; border-radius: 14px; }
-body.phone[data-look="rose"] .chip.empty { border-radius: 14px; }
 body.phone[data-look="night"] :is(#plaque, #ticket) { background: #081714cc; }
 body.phone[data-look="night"] #plaque b { font-size: 20px; }
 body.phone[data-look="night"] #plaque .meter { height: 4px; }
@@ -250,3 +249,8 @@ body.short #guide { width: 100vw; height: 100dvh; max-height: none; border-radiu
 body.short #guide h2 { font-size: 24px; }
 body.short #guide nav { flex-wrap: nowrap; overflow-x: auto; top: -8px; margin-bottom: 6px; scrollbar-width: none; }
 body.short #guide nav button { flex: none; }
+body.phone #breakdown { top: auto; bottom: calc(100% + 8px); font-size: 12px; max-width: min(300px, calc(100vw - 20px)); }
+body.phone .door.borrow { width: calc(50% - 6px); padding: 6px; }
+body.phone .door.borrow img { height: 84px; }
+body.phone .borrows { flex-wrap: wrap; gap: 8px; }
+body.phone .door .commission { font-size: 12px; padding: 3px 5px; }

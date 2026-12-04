@@ -72,7 +72,7 @@ describe('difficulty', () => {
   });
   it('limits what can be held', () => {
     const c = new Campaign(4, art, undefined, PRESETS.master);
-    expect([c.rules.alike, c.run.toolSlots, c.run.supplyRoom, c.spares]).toEqual([false, 4, 2, 1]);
+    expect([c.rules.alike, c.run.toolSlots, c.run.supplyRoom]).toEqual([false, 4, 2]);
     expect(c.plan(0).goal).toBeGreaterThan(new Campaign(4, art).plan(0).goal);
     expect(c.plan(0).secs[0]).toBeLessThan(new Campaign(4, art).plan(0).secs[0]);
     const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;

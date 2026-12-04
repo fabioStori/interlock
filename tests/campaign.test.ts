@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Campaign, SPARES, STANDARD, type Art, type Canvas, type Save } from '../src/core/campaign';
+import { Campaign, STANDARD, type Art, type Canvas, type Save } from '../src/core/campaign';
 import { ALL_BOSSES, BOARDS, boardLayout, boardName, customLevels, fromQuery, PLAIN, SPLITS, toQuery, type Custom } from '../src/core/custom';
 import { guideHtml } from '../src/guide';
 import { makeCut } from '../src/core/cut';
@@ -233,62 +233,51 @@ describe('a campaign', () => {
     expect(c.phase).toBe('done');
   });
 
-  it('covers three misses with spare canvases, with a study to choose while there is room, then ends', () => {
+  it('ends at the first missed goal, with no prize and no shop', () => {
     const c = new Campaign(3, art);
-    for (let n = 1; n <= 3; n++) {
-      expect(play(c, false)).toMatchObject({ spare: true, lost: false, again: false, reward: null });
-      expect(c.spares).toBe(SPARES - n);
-      expect(c.studyOffer.length).toBe(n <= c.rules.studies ? 3 : 0);
-      expect(c.studyOffer.some((id) => c.studies.includes(id))).toBe(false);
-      const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;
-      expect([back.studyOffer, back.studies]).toEqual([c.studyOffer, c.studies]);
-      expect(c.takeStudy('none')).toBe(false);
-      if (c.studyOffer.length) expect(c.takeStudy(c.studyOffer[0]!)).toBe(true);
-      expect([c.studies.length, c.studyOffer]).toEqual([Math.min(n, c.rules.studies), []]);
-      c.leaveShop();
-      expect(c.index).toBe(n);
-    }
-    expect(play(c, false).lost).toBe(true);
+    expect(play(c, true)).toMatchObject({ met: true, lost: false });
+    c.leaveShop();
+    expect(play(c, false)).toMatchObject({ met: false, lost: true, won: false, reward: null });
+    expect(c.phase).toBe('done');
+    expect(c.gallery.map((h) => h.met)).toEqual([true, false]);
+  });
+
+  it('ends at a missed boss too, and pays extra only for a beaten one', () => {
+    const c = new Campaign(3, art);
+    c.index = 6;
+    expect(play(c, true).pay).toMatchObject({ base: 6, clean: 2 });
+    const d = new Campaign(3, art);
+    d.index = 3;
+    const o = play(d, false);
+    expect(o).toMatchObject({ lost: true });
+    expect([o.pay.base, o.pay.clean]).toEqual([4, 0]);
+  });
+
+  it('is won on the last painting', () => {
+    const c = new Campaign(3, art);
+    c.index = 9;
+    expect(play(c, true)).toMatchObject({ won: true, lost: false });
     expect(c.phase).toBe('done');
   });
 
-  it('puts the studies away when a goal is reached', () => {
-    const c = new Campaign(4, art);
-    play(c, false);
-    c.takeStudy(c.studyOffer[0]!);
-    c.leaveShop();
-    expect(c.studies.length).toBe(1);
-    play(c, true);
-    expect([c.studies, c.studyOffer]).toEqual([[], []]);
+  it('says when a supply won as a prize has no room', () => {
+    for (let seed = 1; seed < 60; seed++) {
+      const c = new Campaign(seed, art), pick = c.choices().findIndex((x) => x.reward.kind === 'booster');
+      if (pick < 0) continue;
+      c.run.boosters = Array(c.run.supplyRoom).fill('knife');
+      const o = play(c, true, pick);
+      expect([o.noRoom, c.run.boosters.length]).toEqual([true, c.run.supplyRoom]);
+      return;
+    }
+    throw new Error('no supply prize found');
   });
 
-  it('covers a missed boss too, and pays extra only for a beaten one', () => {
-    const c = new Campaign(3, art);
-    c.index = 3;
-    const o = play(c, false);
-    expect(o).toMatchObject({ spare: true, lost: false });
-    expect([o.pay.base, o.pay.clean]).toEqual([4, 0]);
-    c.leaveShop();
-    expect(c.index).toBe(4);
-    c.index = 6;
-    expect(play(c, true).pay).toMatchObject({ base: 6, clean: 2 });
-  });
-
-  it('gives another go at the last painting, on new canvases, while spares last', () => {
+  it('drops a save made during another go at the last painting, which spares used to buy', () => {
     const c = new Campaign(3, art);
     c.index = 9;
-    const first = c.choices(), seed = c.boardSeed;
-    expect(play(c, false)).toMatchObject({ spare: true, again: true, lost: false });
-    const d = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;
-    for (const x of [c, d]) {
-      expect(x.nextIndex).toBe(9);
-      x.leaveShop();
-      expect([x.index, x.phase]).toEqual([9, 'choice']);
-    }
-    expect(d.choices()).toEqual(c.choices());
-    expect(c.choices()).not.toEqual(first);
-    expect(c.boardSeed).not.toBe(seed);
-    expect(play(c, true).won).toBe(true);
+    const s = { ...c.toJSON(), tries: 1 };
+    expect(Campaign.fromJSON(s, art)).toBeNull();
+    expect(Campaign.fromJSON({ ...c.toJSON(), spares: 2, studies: ['pose'] } as Save, art)?.index).toBe(9);
   });
 
   it('starts gently: small boards, a first boss that is not hard, and no cap on its chain', () => {
@@ -332,10 +321,10 @@ describe('a campaign', () => {
   });
 
   it('opens an older save, without the cards that no longer exist', () => {
-    const { shelves, shelf, tries, retry, ...old } = new Campaign(1, art).toJSON();
+    const { shelves, shelf, ...old } = new Campaign(1, art).toJSON();
     const c = Campaign.fromJSON({ ...old, boosters: ['broom', 'ice'], curios: ['gone', 'glue'], offers: [{ kind: 'booster', id: 'broom', price: 3, sold: false }, { kind: 'curio', id: 'hot', price: 7, sold: false }], phase: 'shop' } as Save, art)!;
     expect([c.run.boosters, c.run.curios, c.run.offers.map((o) => o.id)]).toEqual([['ice'], ['glue'], ['hot']]);
-    expect([shelves, shelf, tries, retry]).toEqual([[], null, 0, false]);
+    expect([shelves, shelf]).toEqual([[], null]);
     expect(c.nextIndex).toBe(1);
   });
 
@@ -422,15 +411,15 @@ describe('the paintbox', () => {
     expect(allowed(EMPTY, [], 0)).toBe(true);
     expect(allowed({ ...EMPTY, curios: ['glue'] }, owned, 0)).toBe(true); // 5 of 5
     expect(allowed({ ...EMPTY, curios: ['hot'] }, owned, 0)).toBe(false); // 7 of 5
-    expect(allowed({ ...EMPTY, curios: ['hot'], spares: -1 }, owned, 0)).toBe(true);
+    expect(allowed({ ...EMPTY, curios: ['hot'] }, owned, 2)).toBe(true); // 7 of 7
     expect(allowed({ ...EMPTY, curios: ['solo'] }, owned, 9)).toBe(false); // not owned
     expect(allowed({ ...EMPTY, boosters: ['ice', 'ice'] }, owned, 9)).toBe(false);
     expect(budget(100)).toBe(budget(13));
   });
   it('is read back only if it still fits', () => {
-    const p = { curios: ['glue'], boosters: [], coins: 0, spares: 0 };
+    const p = { curios: ['glue'], boosters: [], coins: 0 };
     expect(readPack(p, owned, 0)).toEqual(p);
     expect(readPack(p, [], 0)).toEqual(EMPTY);
-    for (const x of [null, 3, {}, { curios: 'glue', coins: 'x' }, { spares: -99 }, { coins: 1e9 }]) expect(readPack(x, owned, 0)).toEqual(EMPTY);
+    for (const x of [null, 3, {}, { curios: 'glue', coins: 'x' }, { coins: -1 }, { coins: 1e9 }]) expect(readPack(x, owned, 0)).toEqual(EMPTY);
   });
 });

@@ -73,6 +73,15 @@ export function hang(id: string, frame: Frame): void {
   if (g[id] !== 'gold') store(GALLERY, { ...g, [id]: frame });
 }
 
+const MIXES = 'interlock.mixes';
+/** Names of hung paintings that have a borrowed part. */
+export const mixes = (): Record<string, string> => stored(MIXES, {});
+/** A painting hangs under the name of its last mix, or its own. */
+export function nameMix(id: string, name: string | null): void {
+  const { [id]: _, ...rest } = mixes();
+  store(MIXES, name ? { ...rest, [id]: name } : rest);
+}
+
 interface Wardrobe { bosses: number; look: LookId }
 export function wardrobe(): Wardrobe {
   const w = stored<Partial<Wardrobe>>(LOOKS, {}), bosses = Number.isFinite(w.bosses) ? Math.max(0, w.bosses!) : 0;

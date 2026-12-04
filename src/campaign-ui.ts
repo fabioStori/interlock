@@ -1,6 +1,6 @@
 // Plays a campaign: choosing a canvas, the three levels, the result, the shop, and saving in between.
 import { sounds } from './audio/sounds';
-import { adviceFor, choiceHtml, esc, noteHtml, num, overHtml, packHtml, resultHtml, routeHtml, setupHtml, sparesHtml, sparesText, standingHtml, wallLabel, type Service } from './cards';
+import { adviceFor, choiceHtml, esc, noteHtml, num, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service } from './cards';
 import { collection } from './core/collections';
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { rulesOf, STEPS, type DifficultyId, type Rules } from './core/difficulty';
@@ -11,8 +11,8 @@ import { BOOSTER_SLOTS, CURIO_SLOTS, SITTING, SITTING_PRICE, type Run } from './
 import { levelOver, paintingOver, snapshot } from './levels';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bossDown, earnNote, gallery, hang, keep, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, readMuseumStore, readSave, twists, wardrobe, writeSave } from './store';
-import { extrasFor, forgeriesAt, wallOf } from './twists-ui';
+import { bossDown, earnNote, gallery, hang, keep, nameMix, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, readMuseumStore, readSave, twists, wardrobe, writeSave } from './store';
+import { askBorrow, borrowOptions, commissioned, commissionHtml, commissionResult, extrasFor, forgeriesAt, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
 import type { LookId } from './view/looks';
@@ -23,8 +23,6 @@ export interface ShopOptions {
   open: (id: ShelfId) => boolean;
   /** What the counter sells, and selling it. */
   counter: () => readonly Service[]; serve: (id: Service['id']) => boolean;
-  /** Help after missed goals. */
-  studies?: () => { offer: readonly string[]; held: readonly string[] }; takeStudy?: (id: string) => boolean;
   reroll: () => void; leave: () => void; take?: (id: string) => boolean; quit?: () => void;
   /** After anything was bought, sold or moved. */
   changed?: () => void;
@@ -38,8 +36,8 @@ export interface Begin {
   note: () => string;
   /** What the pause card says about the goal. */
   aim: () => string;
-  /** Pastiche: the second painting, cut the same way. */
-  second?: Picture | null; secondInfo?: Art | null;
+  /** The name of a painting mixed with another, for the reference. */
+  title?: string | null;
   /** Takes as long as it takes. */
   clockless?: boolean;
 }
@@ -69,6 +67,8 @@ export class CampaignUi {
   private picture: Picture | null = null;
   /** Mise en abyme: the last painting is a wall of this campaign's, shown under its own name. */
   private wall: Art | null = null;
+  /** A painting with a borrowed part hangs under its own name. */
+  private mixName: string | null = null;
 
   constructor(host: Host) { this.host = host; }
 
@@ -88,7 +88,6 @@ export class CampaignUi {
       const on = twists(), add = (id: string) => { if (c.run.boosters.length < BOOSTER_SLOTS && !c.run.boosters.includes(id)) c.run.boosters = [...c.run.boosters, id]; };
       if (on.has('museum')) {
         const g = perksOf(readMuseumStore());
-        c.spares += g.spares;
         c.run.coins += g.coins;
         c.guard = g.seconds;
         g.boosters.forEach(add);
@@ -124,12 +123,11 @@ export class CampaignUi {
     draw();
   }
 
-  /** Spends the points on tools, a supply, coins and canvases. */
+  /** Spends the points on tools, a supply and coins. */
   private pack(owned: readonly string[], bosses: number, rules: Rules, start: (p: Pack) => void): void {
     let p = readPack(lastPack(), owned, bosses, rules.tools), first = true;
-    if (p.spares < -rules.spares) p = EMPTY; // there is no spare to leave behind
     const draw = () => {
-      const html = packHtml(p, owned, bosses, rules);
+      const html = packHtml(p, owned, bosses);
       if (first) { this.host.card(html); $('go').focus(); } else $('card').innerHTML = html;
       first = false;
       $('home').onclick = () => { keepPack(p); this.host.title(); };
@@ -144,7 +142,7 @@ export class CampaignUi {
         redraw(`[data-pack="${id}"]`);
       };
       for (const b of $('card').querySelectorAll<HTMLElement>('[data-step]')) b.onclick = () => {
-        const [k, by] = b.dataset.step!.split(',') as ['coins' | 'spares', string];
+        const [k, by] = b.dataset.step!.split(',') as ['coins', string];
         p = { ...p, [k]: p[k] + Number(by) };
         redraw(`[data-step="${k},${by}"]`);
       };
@@ -173,10 +171,11 @@ export class CampaignUi {
   };
 
   private choose(): void {
-    const c = this.c!, pair = c.choices();
+    const c = this.c!, pair = twists().has('commission') ? commissioned(c.choices(), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices();
     for (const x of pair) void loadImage(this.host.base + c.art[x.art]!.file); // both are ready when one is picked
     document.body.classList.add('title'); // only the scene shows behind the doors
     this.host.card(choiceHtml(c, pair, this.host.base));
+    pair.forEach((x, i) => { if (x.commission) $('card').querySelector(`[data-door="${i}"]`)?.insertAdjacentHTML('beforeend', commissionHtml(x.commission, this.host.art)); });
     $('quit').onclick = this.quit;
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-door]')) b.onclick = () => this.host.once(async () => {
       if (c.phase !== 'choice') return;
@@ -194,22 +193,30 @@ export class CampaignUi {
     const art: Art = walled ? { ...real, title: 'Mise en abyme', artist: 'Your campaign', date: '', facts: ['Every painting of this campaign, on one wall.'], music: real.music ?? real.id } : real;
     this.wall = walled ? art : null;
     const made = walled ? await wallOf(hungHere, this.host.base, rows, cols) : null;
-    const picture = preparePicture(made?.canvas ?? (await loadImage(this.host.base + art.file)), rows, cols), marks = walled ? {} : c.marks(x);
-    const extra = await extrasFor(on, { art: this.host.art, base: this.host.base, info: art, picture, rows, cols, marks, forgeries: forgeriesAt(c.index, !!boss), seed: c.boardSeed ^ c.index });
+    const plain = preparePicture(made?.canvas ?? (await loadImage(this.host.base + art.file)), rows, cols), marks = walled ? {} : c.marks(x);
+    const board = { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, marks, cutSeed: c.boardSeed, cut: x.cut };
+    if (on.has('borrowed') && x.borrow === undefined && !c.resume && !walled) { // asked once, before the clock starts
+      const { options, hung } = await borrowOptions({ ...board, hung: Object.keys(gallery()), seed: c.boardSeed ^ 0xb0b });
+      x.borrow = options.length ? await askBorrow((html) => this.host.card(html), art, options, hung) : null;
+      this.save();
+    }
+    const extra = await extrasFor(on, { ...board, forgeries: forgeriesAt(c.index, !!boss), borrow: x.borrow, commission: walled ? undefined : x.commission });
+    const picture = extra.picture;
+    this.mixName = extra.title;
     const time = ask.whole('time', 1, 9999), levels = c.levels(x, picture.colors);
     if (time) for (const l of levels) l.time = time;
     const round = new Round({
       board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
-      time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, studies: c.studies, boss: boss?.id ?? null, memo: c.run.memo,
+      time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo,
       levels, settle: true, ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
     this.round = round;
     this.picture = picture;
     const act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
     this.host.begin({
-      round, run: c.run, info: art, picture, second: extra.second, secondInfo: extra.secondInfo, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
+      round, run: c.run, info: art, picture, title: extra.title, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
-      note: () => [`Level ${round.level + 1} of ${levels.length} · ${sparesText(c.spares)}`, boss?.text].filter(Boolean).join('\n'),
+      note: () => [`Level ${round.level + 1} of ${levels.length}`, boss?.text].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
     });
     if (round.targetHit) { // it was left while it completed itself
@@ -245,15 +252,17 @@ export class CampaignUi {
     if (r.settled) { c.resume = r.resumePoint(); this.save(); } // the win is kept, whatever happens meanwhile
     paintingOver(this.host, r, painted, () => {
       if (this.round !== r) return;
-      const boss = c.boss(), goal = r.spec.target, o = c.finish(r);
+      const boss = c.boss(), goal = r.spec.target, asked = c.canvas?.commission, o = c.finish(r);
       const unlock = o.met && boss ? bossDown() : null;
-      if (o.met && !this.wall) hang(painted.id, o.gold ? 'gold' : 'patched');
+      if (o.met && !this.wall) { hang(painted.id, o.gold ? 'gold' : 'patched'); nameMix(painted.id, this.mixName); }
+      const patron = o.met && asked && r.commission.size ? commissionResult(asked, r.commissionKept, r.spoiled) : '';
+      if (patron && r.commissionKept) c.run.coins += asked!.prize;
       const theme = collection(c.collection), note = o.met && boss ? earnNote(theme) : null;
-      const told = (o.met ? wallLabel(painted, o.gold) : '') + (note ? noteHtml(theme, notesOf(theme), note) : '');
+      const told = patron + (o.met ? wallLabel(painted, o.gold) : '') + (note ? noteHtml(theme, notesOf(theme), note) : '');
       this.save();
-      logPainting({ painting: c.index + 1, id: painted.id, boss: boss?.id ?? null, canvas: c.canvas?.shape, split: c.canvas?.split, goal, score: r.score, met: o.met, spares: c.spares, gold: o.gold, patched: r.patched.length, mistakes: r.mistakes, joins: r.joins, slams: r.slams, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...c.run.curios], boosters: [...c.run.boosters] });
+      logPainting({ painting: c.index + 1, id: painted.id, boss: boss?.id ?? null, canvas: c.canvas?.shape, split: c.canvas?.split, goal, score: r.score, met: o.met, gold: o.gold, patched: r.patched.length, mistakes: r.mistakes, joins: r.joins, slams: r.slams, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...c.run.curios], boosters: [...c.run.boosters] });
       const advice = o.met ? null : adviceFor(r, c.run);
-      view.after(0.3, () => this.result(o, painted, goal, unlock, o.met && boss ? boss.name : null, advice, told));
+      view.after(0.3, () => this.result(o, this.mixName ? { ...painted, title: this.mixName } : painted, goal, unlock, o.met && boss ? boss.name : null, advice, told));
     });
   }
 
@@ -278,7 +287,7 @@ export class CampaignUi {
       $('home').onclick = () => host.title();
       $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31), true);
     } else {
-      host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!, host.view.collage()), unlock, boss, advice, told));
+      host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice, told));
       host.show(c.run, 'campaign');
       $('go').onclick = () => this.shop();
     }
@@ -292,15 +301,13 @@ export class CampaignUi {
       campaign: true, title: 'Shop', rows: '', button: 'Next painting',
       next: () => {
         const i = c.nextIndex, b = c.boss(i);
-        return `${routeHtml(c)}<p>Next: <b>painting ${i + 1} of ${STANDARD.length}</b>${i === c.index ? ', once more' : ''}${b ? `. Boss: <b>${esc(b.name)}</b>. ${esc(b.text)}` : ''}. Spares ${sparesHtml(c)}</p>`;
+        return `${routeHtml(c)}<p>Next: <b>painting ${i + 1} of ${STANDARD.length}</b>${b ? `. Boss: <b>${esc(b.name)}</b>. ${esc(b.text)}` : ''}.</p>`;
       },
       counter: () => [
-        { id: 'spare', name: 'Spare canvas', text: 'Covers one more missed goal', price: c.sparePrice, done: c.spares >= c.mostSpares ? 'Full' : null },
         sitting(c.run, 'on each level of the next painting'),
         { id: 'lift', name: 'Lift the cloths', text: 'Shows the next paintings before you choose', price: LIFT_PRICE, done: c.lifted ? 'Bought' : null },
       ],
-      serve: (id) => (id === 'spare' ? c.buySpare() : id === 'lift' ? c.lift() : c.run.buySitting()),
-      studies: () => ({ offer: c.studyOffer, held: c.studies }), takeStudy: (id) => c.takeStudy(id),
+      serve: (id) => (id === 'lift' ? c.lift() : c.run.buySitting()),
       gift: () => c.gift, rerollCost: () => c.rerollCost, open: (id) => c.open(id), reroll: () => { c.reroll(); }, take: (id) => c.take(id),
       changed: () => this.save(), quit: this.quit,
       leave: () => { c.leaveShop(); this.go(); },

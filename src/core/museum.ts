@@ -1,7 +1,7 @@
 // Your museum: paintings you won hang in rooms, bring visitors while you are away, and their tickets buy help for every campaign.
 
 export interface Piece { id: string; artist: string; date: string; tags?: readonly string[] }
-export type PerkId = 'restorer' | 'framer' | 'guard' | 'giftshop' | 'room';
+export type PerkId = 'framer' | 'guard' | 'giftshop' | 'room';
 export interface Perk { id: PerkId; name: string; text: string; prices: readonly number[] }
 export interface Museum {
   /** Each room has six places, in a row. */
@@ -12,9 +12,8 @@ export interface Museum {
   perks: Partial<Record<PerkId, number>>;
 }
 
-export const ROOM = 6, MOST_HOURS = 24, OPENING_GIFT = 25;
+export const ROOM = 6, MOST_HOURS = 24, OPENING_GIFT = 25, RESTORER = 40;
 export const PERKS: Perk[] = [
-  { id: 'restorer', name: 'Restorer', text: 'Every campaign starts with 1 more spare canvas', prices: [40] },
   { id: 'framer', name: 'Framer', text: 'Every campaign starts with $3 more', prices: [30, 45, 60] },
   { id: 'guard', name: 'Night Guard', text: 'Every level lasts 5 seconds longer', prices: [50, 90] },
   { id: 'giftshop', name: 'Gift Shop', text: 'Every campaign starts with a Paint by Numbers', prices: [35] },
@@ -33,7 +32,9 @@ export function readMuseum(raw: unknown, now: number): Museum {
   for (const p of PERKS) { const n = m.perks?.[p.id]; if (typeof n === 'number' && n > 0) perks[p.id] = Math.min(p.prices.length, Math.floor(n)); }
   while (rooms.length < 1 + (perks.room ?? 0)) rooms.push(Array(ROOM).fill(null));
   const since = typeof m.since === 'number' && Number.isFinite(m.since) ? Math.min(now, m.since) : now;
-  return { rooms, tickets: typeof m.tickets === 'number' && m.tickets >= 0 ? Math.floor(m.tickets) : 0, since, perks };
+  // The Restorer gave spare canvases, which are gone: its tickets come back.
+  const refund = (m.perks as Record<string, unknown> | undefined)?.restorer ? RESTORER : 0;
+  return { rooms, tickets: (typeof m.tickets === 'number' && m.tickets >= 0 ? Math.floor(m.tickets) : 0) + refund, since, perks };
 }
 
 const century = (date: string): number | null => { const y = /\d{4}/.exec(date); return y ? Math.floor(Number(y[0]) / 100) : null; };
@@ -88,7 +89,7 @@ export function buy(m: Museum, id: PerkId): boolean {
 }
 
 /** What the museum gives each new campaign. */
-export function perksOf(m: Museum): { spares: number; coins: number; seconds: number; boosters: string[] } {
+export function perksOf(m: Museum): { coins: number; seconds: number; boosters: string[] } {
   const p = m.perks;
-  return { spares: p.restorer ?? 0, coins: 3 * (p.framer ?? 0), seconds: 5 * (p.guard ?? 0), boosters: p.giftshop ? ['numbers'] : [] };
+  return { coins: 3 * (p.framer ?? 0), seconds: 5 * (p.guard ?? 0), boosters: p.giftshop ? ['numbers'] : [] };
 }

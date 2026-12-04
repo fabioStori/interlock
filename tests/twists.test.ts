@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Round, TORN_PAINT, TORN_SECONDS, type GameEvent, type RoundSpec } from '../src/core/round';
 import { readTwists } from '../src/core/twists';
 import { regionsOf, SKY_SECONDS, type Kind } from '../src/core/living';
-import { closeness, pastichePay } from '../src/core/pastiche';
+import { areaCells, areaOf, borrowable, mixTitle } from '../src/core/mix';
+import { makeLayout } from '../src/core/layout';
 import { buy, collect, emptyMuseum, hangIn, nextPrice, OPENING_GIFT, pair, perksOf, rate, readMuseum, waiting, type Piece } from '../src/core/museum';
 
 const make = (over: Partial<RoundSpec> = {}, rows = 3, cols = 4): Round => {
@@ -21,8 +22,8 @@ const toBin = (r: Round, p: number) => { const c = r.table.clusterOf(p); r.table
 describe('twists', () => {
   it('reads what is stored and what the address asks for', () => {
     expect([...readTwists(['living', 'nope'])]).toEqual(['living']);
-    expect(readTwists([], '?try=all').size).toBe(5);
-    expect([...readTwists(null, '?try=pastiche,zzz')]).toEqual(['pastiche']);
+    expect(readTwists([], '?try=all').size).toBe(6);
+    expect([...readTwists(null, '?try=borrowed,commission,zzz')]).toEqual(['borrowed', 'commission']);
   });
 });
 
@@ -116,23 +117,77 @@ describe('the painting comes alive', () => {
   });
 });
 
-describe('pastiche', () => {
-  it('measures how close two paintings are, piece by piece', () => {
-    const a = [new Array(48).fill(50)], b = [new Array(48).fill(50)], c = [new Array(48).fill(0)];
-    expect(closeness(a, b)).toEqual([1]);
-    expect(closeness(a, c)[0]).toBe(0);
-    expect(pastichePay(1)).toBe(60);
-    expect(pastichePay(0)).toBe(-30);
+describe('borrowed sky', () => {
+  it('borrowed pieces pay double paint', () => {
+    const r = make({ borrowed: [0] }), s = make();
+    unpack(r); unpack(s);
+    const a = kind(home(r, 0), 'slam')!, b = kind(home(s, 0), 'slam')!;
+    expect(a.chips - b.chips).toBe(10);
+    expect(a.parts.borrowed).toBe(10);
+    expect(a.borrowed).toBe(10);
   });
-  it('turns pieces over, and a piece of the second painting pays by how close it is', () => {
-    const close = Array.from({ length: 12 }, () => 1), r = make({ pastiche: { close } });
+  it('offers each part from the painting that has it in most of the same places', () => {
+    const mine: (Kind | null)[] = ['sky', 'sky', 'sky', 'sky', null, null, null, null, 'water', 'water', null, null];
+    const others = [{ id: 'a', regions: ['sky', 'sky', null, null, null, null, null, null, null, null, null, null] as (Kind | null)[] }, { id: 'b', regions: ['sky', 'sky', 'sky', 'sky', null, null, null, null, null, null, null, null] as (Kind | null)[] }];
+    const cells = Array.from({ length: 12 }, (_, i) => i);
+    expect(borrowable(mine, cells, others)).toEqual([{ kind: 'sky', from: 'b', cells: [0, 1, 2, 3] }]); // the water is too small, and nobody has it
+    expect(mixTitle('Wheat Field', { kind: 'sky', from: 'b' }, 'Hokusai')).toBe('Wheat Field, with a sky by Hokusai');
+  });
+});
+
+describe('commissions', () => {
+  it('is done when all of its pieces are placed with no mistakes', () => {
+    const r = make({ commission: [0, 1] });
     unpack(r);
-    expect(r.faces.size).toBeGreaterThan(0);
-    const p = r.layout.cells.find((q) => !r.faces.has(q))!;
-    expect(kind(r.flip(p), 'flip')!.pieces).toEqual([p]);
-    expect(r.faces.has(p)).toBe(true);
-    expect(kind(home(r, p), 'slam')!.pastiche).toBe(60);
-    expect(r.flip(p)).toEqual([]); // placed pieces stay as they are
+    home(r, 0);
+    expect(r.commissionKept).toBe(false);
+    home(r, 1);
+    expect(r.commissionKept).toBe(true);
+  });
+  it('a mistake with one of its pieces loses it', () => {
+    const r = make({ commission: [0, 1] });
+    unpack(r);
+    expect(kind(place(r, 0, 1, 1), 'mistake')).toBeDefined();
+    expect(r.spoiled).toBe(true);
+    home(r, 0); home(r, 1);
+    expect(r.commissionKept).toBe(false);
+  });
+  it('a mistake elsewhere does not', () => {
+    const r = make({ commission: [0, 1] });
+    unpack(r);
+    expect(kind(place(r, 6, 1, 1), 'mistake')).toBeDefined();
+    expect(r.spoiled).toBe(false);
+  });
+  it('asks for the figures and the pieces around them, or a window', () => {
+    const layout = makeLayout(4, 6);
+    expect(areaOf({ face: [8] }, layout)).toBe('figures');
+    expect(areaCells('figures', { face: [8] }, layout, 1)).toEqual([2, 7, 8, 9, 14]);
+    expect(areaOf({}, layout)).toBe('window');
+    expect(areaCells('window', {}, layout, 1).length).toBe(6);
+  });
+});
+
+describe('what a placement will score', () => {
+  it('is worked out exactly as the placement is', () => {
+    const r = make();
+    unpack(r);
+    for (const p of [5, 6, 0, 1, 10]) {
+      const c = r.table.clusterOf(p), ahead = r.forecast(c)!;
+      const slam = kind(home(r, p), 'slam')!;
+      expect(ahead.gained).toBe(slam.gained);
+      expect(ahead.parts).toEqual(slam.parts);
+    }
+  });
+  it('a join pays the palette what it says, and joins are found', () => {
+    const r = make();
+    unpack(r);
+    const a = r.table.clusterOf(0), b = r.table.clusterOf(1);
+    r.table.move(b, 200, 30);
+    r.table.move(a, 200, 30); // side by side, as they are in the painting
+    expect(r.partners(a)).toContain(b);
+    const pay = r.joinPay, before = r.pot;
+    r.drop(a);
+    expect(r.pot - before).toBe(pay);
   });
 });
 
@@ -177,11 +232,14 @@ describe('your museum', () => {
     expect(nextPrice(m, 'framer')).toBe(60);
     expect(buy(m, 'room')).toBe(true);
     expect(m.rooms.length).toBe(2);
-    expect(buy(m, 'restorer')).toBe(true);
-    expect(buy(m, 'restorer')).toBe(false);
-    expect(perksOf(m)).toEqual({ spares: 1, coins: 6, seconds: 0, boosters: [] });
+    expect(perksOf(m)).toEqual({ coins: 6, seconds: 0, boosters: [] });
     m.tickets = 0;
     expect(buy(m, 'guard')).toBe(false);
+  });
+  it('gives back the tickets of the Restorer, whose spare canvases are gone', () => {
+    const m = readMuseum({ rooms: [[]], tickets: 5, since: 0, perks: { restorer: 1, framer: 1 } }, 0);
+    expect([m.tickets, m.perks]).toEqual([45, { framer: 1 }]);
+    expect(readMuseum(JSON.parse(JSON.stringify(m)), 0).tickets).toBe(45); // once
   });
   it('repairs whatever was stored', () => {
     expect(readMuseum(null, 5).tickets).toBe(OPENING_GIFT);

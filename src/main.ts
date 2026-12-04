@@ -1,9 +1,9 @@
 import 'pixi.js/unsafe-eval'; // lets the page forbid code built from text
 import { Application } from 'pixi.js';
 import { music } from './audio/music';
-import { setVolume, sounds, unlockAudio } from './audio/sounds';
+import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, payRows, plural, shopHtml, sparesText, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, payRows, plural, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { Coach } from './coach';
 import { CustomUi } from './custom-ui';
 import { fromQuery } from './core/custom';
@@ -15,10 +15,11 @@ import { guideHtml, readyHtml, turnTo, type Page } from './guide';
 import { STANDARD, type Art } from './core/campaign';
 import { dayKey, dayNumber } from './core/daily';
 import { booster, curio, type Eye, type ShelfId } from './core/items';
-import { Round, type BoardSpec, type GameEvent } from './core/round';
+import { Round, type BoardSpec, type GameEvent, type Parts } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
-import { BEST, dailyLog, firstTip, gallery, keepLook, LOG, MUSIC, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
+import { bindSettings, settingsHtml, startSettings } from './settings';
+import { BEST, dailyLog, firstTip, gallery, keepLook, LOG, mixes, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
 import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
 import { isLook, wear, type LookId } from './view/looks';
@@ -26,6 +27,7 @@ import { loadImage, preparePicture, type Picture } from './view/picture';
 import { EYE_COLORS, TableView } from './view/table';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const EXPLAINED = 'interlock.explained', EXPLAIN_FOR = 3;
 const fmtMult = (v: number) => (v >= 100 ? num(v) : String(Math.round(v * 10) / 10));
 const base = import.meta.env.BASE_URL;
 const randomSeed = () => ask.whole('seed', 0, 2 ** 31 - 1) ?? Math.floor(Math.random() * 2 ** 31);
@@ -39,6 +41,7 @@ async function main(): Promise<void> {
 
   let run = new Run(1, art.length), round: Round | null = null, info = art[0]!, runScore = 0, mode: Mode = 'arcade';
   let playing = false, paused = false, shownScore = 0, lastSecond = 0, formulaUntil = 0, clockTime = 0;
+  let explaining = false, lastParts: { parts: Parts; size: number; gained: number } | null = null, breakdownTimer = 0;
   let clockless = false, noteOf = () => '', aimOf = () => '';
   let coach: Coach | null = null; // set during the practice round
   const eyesOff = new Set<Eye>();
@@ -90,16 +93,14 @@ async function main(): Promise<void> {
   }
   const sketch = () => [0.5, 0.36, 0.24][Math.min(2, Math.floor(run.index / 3))]!;
   /** The reference shows the same crop and colours as the board. */
-  function showLid(i: Art, picture: Picture, second: Picture | null = null, secondInfo: Art | null = null): void {
+  function showLid(i: Art, picture: Picture, title: string | null = null): void {
     info = i;
-    const c = document.createElement('canvas'), w = second ? 360 : 720;
-    c.width = second ? w * 2 + 12 : w;
+    const c = document.createElement('canvas'), w = 720;
+    c.width = w;
     c.height = Math.round((w * picture.canvas.height) / picture.canvas.width);
-    const g = c.getContext('2d')!;
-    g.drawImage(picture.canvas, 0, 0, w, c.height);
-    if (second) { g.fillStyle = '#15102b'; g.fillRect(w, 0, 12, c.height); g.drawImage(second.canvas, w + 12, 0, w, c.height); } // Pastiche: both side by side
+    c.getContext('2d')!.drawImage(picture.canvas, 0, 0, w, c.height);
     $<HTMLImageElement>('lid').src = c.toDataURL('image/jpeg', 0.9);
-    $('lid-title').textContent = secondInfo ? `${i.title}, ${i.artist} · ${secondInfo.title}, ${secondInfo.artist}` : `${i.title}, ${i.artist}`;
+    $('lid-title').textContent = title ? `${title} (${i.artist})` : `${i.title}, ${i.artist}`;
     $<HTMLImageElement>('lid').alt = `The finished painting: ${i.title}`;
   }
 
@@ -123,13 +124,18 @@ async function main(): Promise<void> {
     clockless = !!b.clockless;
     $('hud').classList.toggle('boss', b.boss);
     $('target').textContent = Number.isFinite(round.spec.target) ? num(round.spec.target) : 'None';
-    showLid(b.info, b.picture, b.second ?? null, b.secondInfo ?? null);
+    showLid(b.info, b.picture, b.title ?? null);
+    // The first few paintings explain each score; later, a tap on the ticket does.
+    explaining = mode !== 'practice' && stored<number>(EXPLAINED, 0) < EXPLAIN_FOR;
+    if (explaining) store(EXPLAINED, stored<number>(EXPLAINED, 0) + 1);
+    lastParts = null;
+    hideBreakdown();
     drawCards();
     drawLevels();
     closeCard();
     hideTip();
     fit();
-    view.load(round, b.picture, b.sketch, b.second ?? null);
+    view.load(round, b.picture, b.sketch);
     syncEyes();
     view.blocked = false;
     playing = true;
@@ -138,7 +144,8 @@ async function main(): Promise<void> {
     const r0 = round;
     if (r0.spec.forgeries) view.after(1.6, () => tip('forgeries', 'Some pieces are <b>fakes</b>, a little off in colour. They never join. Drop one in the <b>bin for fakes</b> for paint and time; placing one is a mistake.'));
     else if (r0.sleeping.length) view.after(1.6, () => tip('living', 'Finish a part with a coloured outline and it <b>comes alive</b>, helping you for the rest of the level.'));
-    else if (r0.spec.pastiche) view.after(1.6, () => tip('pastiche', `Two paintings, cut the same way. ${say('Click', 'Tap')} a piece to <b>turn it over</b>. A piece of the second painting pays more where its colours are close.`));
+    else if (r0.commission.size) view.after(1.6, () => tip('commission', 'The <b>commission</b> is outlined in gold. Place all of it with no mistakes and nothing grey for the patron’s prize.'));
+    else if (r0.borrowed.size) view.after(1.6, () => tip('borrowed', 'The <b>borrowed</b> part is outlined in blue. Its pieces pay double paint: 20 a piece instead of 10.'));
     if (ownedEyes().length) view.after(3, () => tip('eyes', `An <b>Eye</b> lights up pieces and the places they go. ${say('Press <kbd>E</kbd>', 'Tap it')} to turn it off and on.`));
   }
   const startRound = (practice = false) => once(async () => {
@@ -180,19 +187,21 @@ async function main(): Promise<void> {
     img.animate([{ opacity: 0.9 }, { transform: `translate(${to.x - from.x}px, ${to.y - from.y}px) scale(${to.width / from.w}, ${to.height / from.h})`, opacity: 0.9 }], { duration: 380, easing: 'cubic-bezier(.5,0,.2,1)' })
       .onfinish = () => { img.remove(); replay(lid, 'landed'); };
   };
+  $('ticket').onclick = () => { if (!lastParts) return; if ($('breakdown').hidden) showBreakdown(lastParts); else hideBreakdown(); };
   view.onGrab = () => { if (round && !round.running && !round.over && !round.between && !view.blocked) { round.running = true; $('banner').hidden = true; } };
   view.onEvents = (events) => {
     const closing = events.some((e) => e.type === 'level' || e.type === 'end');
     for (const e of events) {
       if (e.type === 'slam') {
         formula(e.chips, e.mult, e.pot ? `palette ${num(e.pot)} used` : `${e.pieces.length} ${e.pieces.length === 1 ? 'piece' : 'pieces'}`);
+        lastParts = { parts: e.parts, size: e.size, gained: e.gained };
+        if (explaining) showBreakdown(lastParts);
         for (const id of e.curios) replay(document.querySelector(`#curios [data-id="${id}"]`), 'fire');
       } else if (e.type === 'join') { replay($('chips'), 'pop'); replay($('mult'), 'pop'); }
       else if (e.type === 'mistake') {
         if (e.forgery) { replay($('flash'), 'on'); tip('forgery', 'That was a <b>fake</b>: it is marked now. Drop it in the <b>bin for fakes</b>.'); }
         else if (!e.forgiven) { replay($('flash'), 'on'); tip('mistake', 'A wrong place costs the palette, half the flow and time. <b>Not sure? Drop it on clear table</b>, which is free.'); }
       } else if (e.type === 'unmasked' || e.type === 'alive') { replay($('chips'), 'pop'); }
-      else if (e.type === 'flip') sounds.pick();
       else if (e.type === 'special') tip('special', 'A <b>bonus piece</b>! Place the piece with the mark to set it off.');
       else if (e.type === 'target') {
         if (mode !== 'arcade' && closing) continue; // told with the level, or as it completes itself
@@ -275,6 +284,20 @@ async function main(): Promise<void> {
     replay($('mult'), 'pop');
     formulaUntil = clockTime + 0.9;
   }
+  /** How a score was made up: the paint, the multiplier, and what they make. */
+  function showBreakdown(b: { parts: Parts; size: number; gained: number }): void {
+    const p = b.parts, list = (xs: [number, string][]) => xs.filter(([v]) => Math.abs(v) >= 0.05).map(([v, t]) => `${v < 0 ? '−' : ''}${fmtMult(Math.abs(v))} ${t}`).join(', ');
+    const paint = p.palette + p.pieces + p.edges + p.speed + p.borrowed + p.gold + p.leaves + p.tools, times = p.flow + p.group + p.bonus + p.figures + p.toolsMult;
+    const el = $('breakdown');
+    el.innerHTML = `<p><b>${num(Math.max(0, paint))} paint:</b> ${esc(list([[p.palette, 'from the palette'], [p.pieces, 'from pieces'], [p.edges, 'from edges'], [p.speed, 'from speed'], [p.borrowed, 'from borrowed pieces'], [p.gold, 'from gold leaf'], [p.leaves, 'from the greenery'], [p.tools, 'from tools']]))}</p>
+      <p><b>× ${fmtMult(times)}:</b> ${esc(list([[p.flow, 'from the flow'], [p.group, `for a group of ${b.size}`], [p.bonus, 'for bonus pieces'], [p.figures, 'from the figures'], [p.toolsMult, 'from tools']]))}</p>
+      ${p.solo !== 1 ? `<p><b>× ${fmtMult(p.solo)}</b> for a single piece, by the boss’s rule</p>` : ''}<p class="total">= <b>${num(b.gained)}</b> points</p>`;
+    el.hidden = false;
+    replay(el, 'on');
+    clearTimeout(breakdownTimer);
+    breakdownTimer = setTimeout(hideBreakdown, 5000);
+  }
+  function hideBreakdown(): void { clearTimeout(breakdownTimer); $('breakdown').hidden = true; }
   function setText(id: string, text: string): void { const el = $(id); if (el.textContent !== text) el.textContent = text; }
 
   let shownLinks = '', shownHeat = -1;
@@ -286,11 +309,14 @@ async function main(): Promise<void> {
     // Without a goal the bar follows the painting.
     const share = Number.isFinite(r.spec.target) ? shownScore / r.spec.target : r.layout.cells.filter((p) => r.table.clusterOf(p).locked).length / r.layout.cells.length;
     $('progress').style.transform = `scaleX(${Math.min(1, share)})`;
+    const ahead = view.forecast;
+    if (ahead) tip('ahead', 'The number by the piece you hold is what <b>placing it now</b> scores. It falls as the speed bonus drains. A blue <b>+paint</b> on a loose piece is what joining it adds to the palette.');
     if (clockTime >= formulaUntil) {
-      setText('chips', num(r.pot));
-      setText('mult', fmtMult(r.mult));
-      setText('formula-note', r.pot ? 'palette × multiplier: place to score' : 'palette × multiplier');
+      setText('chips', num(ahead ? Math.round(ahead.chips) : r.pot));
+      setText('mult', fmtMult(ahead ? ahead.mult : r.mult));
+      setText('formula-note', ahead ? `Place now: ${num(ahead.gained)}` : r.pot ? 'palette × multiplier: place to score' : 'palette × multiplier');
     }
+    $('ticket').classList.toggle('ahead', !!ahead && clockTime >= formulaUntil);
     setText('clock', clockless && r.frozen <= 0 ? '∞' : r.frozen > 0 ? `❄ ${r.frozen.toFixed(1)}` : r.clock < 10 ? r.clock.toFixed(1) : String(Math.ceil(r.clock)));
     $('clock-box').classList.toggle('low', !clockless && r.running && r.clock < 10 && r.frozen <= 0);
     if (!clockless && r.running && r.clock < 15 && run.boosters.length) tip('booster', `Short of time? Use a <b>supply</b>: ${say('click it, or press <kbd>1</kbd>', 'tap it')}.`);
@@ -327,16 +353,16 @@ async function main(): Promise<void> {
   }
 
   function drawCards(): void {
-    $('curios').innerHTML = Array.from({ length: Math.max(run.toolSlots, run.curios.length) }, (_, i) => {
-      const c = run.curios[i] ? curio(run.curios[i]!) : null;
-      if (!c) return '<div class="chip empty" title="Room for a tool"></div>';
+    // Only what is held: room left over is shown in the shop.
+    $('curios').innerHTML = run.curios.map((id) => {
+      const c = curio(id);
       const level = run.level(c.id), tip = `<span class="tip"><b class="who">${esc(c.name)} ${level > 1 ? pips(level) : ''}</b>${textOf(c, mode !== 'arcade', level)}${c.eye ? say(' (E)', '') : ''}</span>`;
       const body = `<span class="icon">${tile(c.id, level)}</span><span class="name">${esc(c.name)}</span>${tip}`;
       return c.eye ? `<button class="chip eye" data-id="${c.id}" data-eye="${c.eye}" aria-pressed="${!eyesOff.has(c.eye)}" style="--eye:#${EYE_COLORS[c.eye].toString(16)}">${body}</button>` : `<div class="chip" tabindex="0" data-id="${c.id}">${body}</div>`;
     }).join('');
-    $('boosters').innerHTML = Array.from({ length: Math.max(run.supplyRoom, run.boosters.length) }, (_, i) => {
-      const b = run.boosters[i] ? booster(run.boosters[i]!) : null;
-      return b ? `<button class="chip" data-slot="${i}"><span class="icon">${tile(b.id)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)}</b>${textOf(b, mode !== 'arcade')}</span></button>` : '<div class="chip empty" title="Room for a supply"></div>';
+    $('boosters').innerHTML = run.boosters.map((id, i) => {
+      const b = booster(id);
+      return `<button class="chip" data-slot="${i}"><span class="icon">${tile(b.id)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)}</b>${textOf(b, mode !== 'arcade')}</span></button>`;
     }).join('');
     squeeze();
   }
@@ -383,7 +409,7 @@ async function main(): Promise<void> {
     const t = e.target as HTMLElement;
     wasBig = $('reference').classList.contains('big');
     $('reference').classList.remove('big');
-    const chip = e.pointerType === 'mouse' ? null : t.closest<HTMLElement>('.chip:not(.empty)');
+    const chip = e.pointerType === 'mouse' ? null : t.closest<HTMLElement>('.chip');
     if (!chip) return;
     const show = () => chip.classList.add('peek');
     if (chip.matches('div')) show(); else holdTimer = window.setTimeout(() => { held = true; show(); }, 320);
@@ -473,11 +499,11 @@ async function main(): Promise<void> {
     $('banner').hidden = true;
     const fan = ['sunflowers', 'great-wave', 'water-pitcher', 'toledo', 'irises'].map((id, i) => `<img src="${base}puzzles/${id}.jpg" alt="" style="--i:${i - 2}">`).join('');
     card(`<h1>Interlock</h1><p>Old masters, fast hands. Rebuild paintings against the clock.</p><div class="fan">${fan}</div>
-      <div class="row modes"><button class="mode main" id="campaign">${save ? `<b>Continue</b><span>Painting ${save.nextUp + 1} of ${STANDARD.length}, ${sparesText(save.spares)} left</span>` : `<b>Campaign</b><span>${STANDARD.length} paintings, 3 bosses, saved as you go</span>`}</button>
+      <div class="row modes"><button class="mode main" id="campaign">${save ? `<b>Continue</b><span>Painting ${save.nextUp + 1} of ${STANDARD.length}</span>` : `<b>Campaign</b><span>${STANDARD.length} paintings, 3 bosses, saved as you go</span>`}</button>
         <button class="mode" id="go"><b>Arcade</b><span>${ROUNDS.length} quick rounds. One miss ends it</span></button>
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
-      <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button><button class="quiet" id="ideas">New ideas</button>${twists().has('museum') ? '<button class="quiet" id="museum">Museum</button>' : ''}</div>
+      <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button><button class="quiet" id="prefs">Settings</button><button class="quiet" id="ideas">New ideas</button>${twists().has('museum') ? '<button class="quiet" id="museum">Museum</button>' : ''}</div>
       ${best ? `<p>Best arcade run: ${num(best)}</p>` : ''}
       <p class="foot"><button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p>`);
     $('log').onclick = async () => {
@@ -492,6 +518,12 @@ async function main(): Promise<void> {
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
     $('looks').onclick = looks;
+    $('prefs').onclick = () => {
+      card(`<h2>Settings</h2>${settingsHtml()}<div class="row"><button class="big-btn" id="home">Back</button></div>`);
+      bindSettings($('card'));
+      $('home').onclick = title;
+      $('card').querySelector('input')?.focus();
+    };
     $('ideas').onclick = () => ideasCard(card, title);
     document.getElementById('museum')?.addEventListener('click', () => museumCard(card, title, art, base));
     $('campaign').focus();
@@ -500,7 +532,7 @@ async function main(): Promise<void> {
   }
   function hall(): void {
     const hung = gallery();
-    card(galleryHtml(art, hung, base));
+    card(galleryHtml(art, hung, base, mixes()));
     $('home').onclick = title;
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => {
       const id = b.dataset.label!, at = $('card').scrollTop;
@@ -532,7 +564,7 @@ async function main(): Promise<void> {
   function shop(o: ShopOptions): void {
     let first = true;
     const draw = () => {
-      const html = shopHtml(run, { studies: o.studies?.() ?? { offer: [], held: [] }, counter: o.counter(), title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign });
+      const html = shopHtml(run, { counter: o.counter(), title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign });
       if (first) { card(html); $('card').onclick = pick; } else $('card').innerHTML = html;
       first = false;
       $('reroll').onclick = () => { o.reroll(); sounds.pick(); o.changed?.(); draw(); };
@@ -549,11 +581,10 @@ async function main(): Promise<void> {
     };
     const pick = (e: MouseEvent) => {
       const t = e.target as HTMLElement, get = (k: string) => t.closest<HTMLElement>(`[data-${k}]`)?.dataset[k];
-      const buy = get('buy'), shelf = get('shelf') as ShelfId | undefined, sell = get('sell'), polish = get('polish'), take = get('take'), lesson = get('study'), counter = get('counter') as Service['id'] | undefined;
+      const buy = get('buy'), shelf = get('shelf') as ShelfId | undefined, sell = get('sell'), polish = get('polish'), take = get('take'), counter = get('counter') as Service['id'] | undefined;
       if (buy) { if (!run.buy(run.offers[+buy] as Offer)) return; sounds.cash(); }
       else if (shelf) { if (!o.open(shelf)) return; sounds.pick(); }
       else if (take) { if (!o.take?.(take)) return; sounds.special(); }
-      else if (lesson) { if (!o.takeStudy?.(lesson)) return; sounds.special(); }
       else if (sell) { const [k, i] = sell.split(','); run.sell(k as 'curio' | 'booster', +i!); sounds.pick(); }
       else if (polish) { if (!run.polishUp(polish)) return; sounds.special(); }
       else if (counter) { if (!o.serve(counter)) return; sounds.cash(); }
@@ -606,14 +637,20 @@ async function main(): Promise<void> {
 
   // ---- settings and keys
 
-  const toggle = (id: string, on: boolean, apply: (v: boolean) => void) => {
-    const b = $<HTMLButtonElement>(id), show = () => { b.setAttribute('aria-pressed', String(on)); apply(on); };
-    b.onclick = () => { on = !on; show(); b.blur(); };
-    show();
+  startSettings((still) => { fx.reduced = still; document.body.classList.toggle('calm', still); });
+  /** The column's settings open beside it, and the game goes on. */
+  const panel = $('settings-panel'), gear = $('settings');
+  const showPanel = (open: boolean) => {
+    panel.hidden = !open;
+    gear.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    panel.innerHTML = `<h3>Settings</h3>${settingsHtml()}`;
+    bindSettings(panel);
+    panel.querySelector('input')?.focus();
   };
-  toggle('sound', true, (v) => { setVolume(v ? 0.6 : 0); music.withSound(v); });
-  toggle('music', stored(MUSIC, true), (v) => { store(MUSIC, v); music.toggle(v); });
-  toggle('motion', matchMedia('(prefers-reduced-motion: reduce)').matches, (v) => { fx.reduced = v; document.body.classList.toggle('calm', v); });
+  gear.onclick = () => showPanel(panel.hasAttribute('hidden'));
+  addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target as Node) && !gear.contains(e.target as Node)) showPanel(false); }, true);
+  panel.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') { showPanel(false); gear.focus(); } };
   function pause(): void {
     if (!playing || paused) return;
     paused = true;
@@ -621,16 +658,11 @@ async function main(): Promise<void> {
     card(`<h2>Paused</h2>${aimOf()}<div class="row"><button class="quiet" id="quit">${mode === 'campaign' ? 'Save and quit' : 'Quit'}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
     $('go').onclick = resume;
     $('quit').onclick = mode === 'campaign' ? camp.quit : title;
+    bindSettings($('card'));
     $('go').focus();
   }
-  /** On a small screen the column's buttons are in the pause card. */
-  const settings = () => (phone() || short() ? `<div class="row keep">${['sound', 'music', 'motion'].map((id) => `<button class="quiet" data-press="${id}" aria-pressed="${$(id).getAttribute('aria-pressed')}">${$(id).textContent}</button>`).join('')}</div>` : '');
-  $('card').addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-press]');
-    if (!b) return;
-    $(b.dataset.press!).click();
-    b.setAttribute('aria-pressed', $(b.dataset.press!).getAttribute('aria-pressed')!);
-  });
+  /** On a small screen the column's settings are in the pause card. */
+  const settings = () => (phone() || short() ? settingsHtml() : '');
   function resume(): void { paused = false; closeCard(); }
   $('pause').onclick = () => { $('pause').blur(); pause(); };
   // The guide stops the clock, and hides the table so that reading gives no free look.

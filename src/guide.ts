@@ -5,7 +5,7 @@ import { PACE, STANDARD, type Art } from './core/campaign';
 import { COLLECTIONS } from './core/collections';
 import { CUTS, CUT_NAMES } from './core/cut';
 import { DIFFICULTIES, PRESETS, RULE_NAMES, type Rules } from './core/difficulty';
-import { GESSO, PRIMED, UNDERPAINTED } from './core/round';
+import { GESSO, PRIMED } from './core/round';
 import { ALL_BOSSES, BOARDS } from './core/custom';
 import { BOOSTERS, booster, BOSSES, curio, fill, SHELVES, VILLAINS, type ShelfId } from './core/items';
 import { ROUNDS } from './core/run';
@@ -13,7 +13,7 @@ import { say } from './device';
 import { shelfIcon, tile } from './icons';
 import { LOOK_ORDER } from './view/looks';
 
-const SNAPSHOT = '3 December 2026';
+const SNAPSHOT = '4 December 2026';
 
 export const COACH_STEPS = [
   { title: 'place a piece', text: 'Drag the glowing piece onto its outline on the canvas. <b>Placing</b> pieces scores. While you hold one, words and marks fade so you can see.' },
@@ -59,7 +59,7 @@ const basics = () => [
   part('Mistakes', '<p>A wrong place on the canvas, or against a piece it doesn’t fit. You lose the <b>palette</b>, <b>half the flow</b> and <b>3 seconds</b>. Parking on clear table is free.</p>'),
   part('Painted in for you', `<p>Pieces you did not place by hand. Some tools pay for them.</p>${dl([
     ['Look-alikes', `When more than three pieces of a level look the same, the extra ones start in place. Each adds <b>${PRIMED}</b> paint to the palette`],
-    ['Bonus pieces', 'Every piece they place'], ['Supplies', `Palette Knife, and Gesso: <b>${GESSO}</b> paint each`], ['Underpainting', `A study: <b>${UNDERPAINTED}</b> paint each`], ['Studio Assistant', 'A tool: a few more each level'],
+    ['Bonus pieces', 'Every piece they place'], ['Supplies', `Palette Knife, and Gesso: <b>${GESSO}</b> paint each`], ['Studio Assistant', 'A tool: a few more each level'],
   ])}<p>They pay more with the tools on the <b>${SHELVES.fills.name}</b> shelf. A campaign or custom game can be played with look-alikes left in the box.</p>`),
   part('A clear view', '<p>While you hold a piece, the marks, badges, outlines and words fade. The number of the piece you hold, and of its place, stay.</p>'),
   part('Bonus pieces', `<p>The mark lands on a loose piece. Place that piece to set it off. A bonus piece placed by another goes off too.</p>
@@ -75,19 +75,20 @@ const campaign = () => [
   part('Difficulties', `<table><tr><th></th>${EASY.map((d) => `<th>${d.name}</th>`).join('')}</tr>${(Object.keys(RULE_NAMES) as (keyof Rules)[]).map((k) => `<tr><td>${RULE_NAMES[k]}</td>${EASY.map((d) => { const v = PRESETS[d.id][k]; return `<td>${typeof v === 'boolean' ? (v ? 'Yes' : 'No') : k === 'goal' || k === 'clock' ? `${v}%` : v}</td>`; }).join('')}</tr>`).join('')}</table><p><b>Your own</b> lets you set every one of these.</p>`),
   part('Themed campaigns', `<p>Only paintings of one artist, style, subject or colour come up.</p><p>Each boss you beat in one tells you a <b>note</b> about its theme. There are three for each, kept in the gallery.</p>${dl(COLLECTIONS.filter((c) => c.tag).map((c) => [c.name, c.text] as const))}`),
   part('Wall labels', '<p>A painting you hang has a <b>label</b> that tells something about it. A <b>gold frame</b> tells a second thing. Read them again by opening the painting in the gallery.</p>'),
-  part('When it ends', `<p>You start with a few <b>spare canvases</b>, ${PRESETS.studio.spares} as a ${DIFFICULTIES.find((d) => d.id === 'studio')!.name}. Missing a goal uses one, and you go on to the next painting. On the last painting a spare gives you another go.</p><p>Each miss also lets you choose a <b>study</b>, which helps until you reach a goal. Studies get stronger with each miss in a row.</p><p><b>The campaign ends when you miss a goal with no spare left.</b></p>`),
+  part('Reaching the goal', '<p>Once the score reaches the goal, the rest of the painting <b>places itself</b>. The seconds left on that level are paid, and its later levels count as finished in time. You win the canvas’s prize, then go to the shop.</p>'),
+  part('When it ends', '<p><b>Miss a goal and the campaign ends.</b> There is no second try. Grey patches alone do not end it: what counts is the score when the last level is over.</p>'),
   part('What you keep', `${dl([['Kept', 'Looks, the gallery, beaten bosses, and the tools you choose for your <b>paintbox</b>, one and another for each boss beaten. You can pack them for any later campaign'], ['Lost', 'Coins, supplies, the other tools and your place']])}<p>Leaving is safe: the game saves itself. A level you leave starts again from its beginning.</p>`),
   part('Levels', '<p>Each level is a part of the painting, with its own clock. When time runs out, the missing pieces are filled in <b>grey</b> and the next level starts. You can still reach the goal.</p><p>A finished level pays <b>10</b> a piece × the flow’s multiplier, <b>doubled</b> with no mistakes, and <b>25</b> for each second left. The flow carries over, the palette doesn’t.</p>'),
-  part('Choosing a canvas', `<p>Before each painting you choose between two covered canvases. Both show their pieces, clocks, goal and reward. <b>Outlined</b> ones have an odd shape or order, and pay a tool. From the second painting on, pieces can also be <b>cut</b> in another way: ${CUTS.filter((c) => c !== 'classic').map((c) => CUT_NAMES[c].toLowerCase()).join(', ')}.</p><p>The reward is yours only if you reach the goal.</p>`),
-  part('Coins', `${dl([['$4', 'for a painting, <b>$6</b> for a beaten boss'], ['$1', `for being on pace: ${Math.round(PACE[0] * 100)}% of the goal after level 1, and again at ${Math.round(PACE[1] * 100)}% after level 2`], ['$1', 'per 12s left over, up to $4'], ['$1', 'for placing every piece in time'], ['$2', 'for a goal reached with no mistakes']])}<p>A missed goal still pays.</p>`),
+  part('Choosing a canvas', `<p>Before each painting you choose between two covered canvases. Both show their pieces, clocks, goal and the <b>prize</b> for reaching it. <b>Outlined</b> ones have an odd shape or order, and their prize is a tool. From the second painting on, pieces can also be <b>cut</b> in another way: ${CUTS.filter((c) => c !== 'classic').map((c) => CUT_NAMES[c].toLowerCase()).join(', ')}.</p></p>${dl([['Coins', 'More to spend in the shop'], ['A supply', 'Goes straight to your supplies. If they are full, it is lost'], ['New shelves', 'Draw new shelves once for free in the shop'], ['Two tools', 'Take one of them free in the shop']])}`),
+  part('Coins', `${dl([['$4', 'for a painting, <b>$6</b> for a beaten boss'], ['$1', `for being on pace: ${Math.round(PACE[0] * 100)}% of the goal after level 1, and again at ${Math.round(PACE[1] * 100)}% after level 2`], ['$1', 'per 12s left over, up to $4'], ['$1', 'for placing every piece in time'], ['$2', 'for a goal reached with no mistakes']])}`),
   part('Goals', `<p>At 100%.</p><table><tr><th>Painting</th><th>Pieces</th><th>Goal</th></tr>${STANDARD.map((p, i) => `<tr><td>${i + 1}${p.boss ? ' ♛' : ''}</td><td>${p.rows * p.cols}</td><td>${num(p.goal)}</td></tr>`).join('')}</table>`),
   part('Bosses', `${dl(VILLAINS.map((b) => [b.name, b.text] as const))}<p>From the second boss on, the flow stops at ×3 on the last level. Beating a boss unlocks a <b>look</b>.</p>`),
-  part('Gold frames', '<p>Place every piece in time and the painting hangs in a gold frame. With pieces filled in grey, the frame is grey.</p>'),
+  part('Gold frames', '<p>Finish with no piece filled in grey and the painting hangs in a gold frame. Pieces that place themselves once the goal is reached count. With pieces filled in grey, the frame is grey.</p>'),
 ];
 
 const arcade = () => [
   part('The aim', `<p>Beat <b>${ROUNDS.length} rounds</b> in one sitting. Every third is a boss. Then keep going in endless, with steeper goals.</p>`),
-  part('When it ends', '<p>There are no spares and no saves: <b>the first goal you miss ends the run</b>. Your best total is kept.</p>'),
+  part('When it ends', '<p>There are no saves: <b>the first goal you miss ends the run</b>. Your best total is kept.</p>'),
   part('A round', '<p>One clock, one goal. Finish a painting under the goal and another is dealt. A finished painting pays <b>10</b> a piece × the flow’s multiplier, <b>doubled</b> with no mistake on it.</p><p>Once the goal is reached the round is won, even if time runs out. <b>Sign it</b> now, or finish the painting.</p>'),
   part('Coins', dl([['$4', 'for the round, <b>$6</b> for a boss'], ['$1', 'per 8s left, up to $5'], ['$1', 'per finished painting'], ['$2', 'for a round with no mistakes']])),
   part('Rounds', `<table><tr><th>Round</th><th>Pieces</th><th>Time</th><th>Goal</th></tr>${ROUNDS.map((p, i) => `<tr><td>${i + 1}${p.boss ? ' ♛' : ''}</td><td>${p.rows * p.cols}</td><td>${p.time}s</td><td>${num(p.target)}</td></tr>`).join('')}</table>`),
@@ -105,7 +106,7 @@ const custom = () => [
 const items = () => [
   part('Two kinds', '<p><b>Tools</b> are always on. They work from left to right, so put <b>+</b> before <b>×</b>: drag them in the shop. You can hold 5.</p><p><b>Supplies</b> work once, when you click them or press their number. You can hold 3.</p><p>In a campaign the difficulty can change both, and some tools make more room.</p>'),
   part('Eyes', '<p>An <b>Eye</b> lights and <b>numbers</b> pieces and the places they go: the same number, the same place. <b>Colour Eye</b> lights the places whose colours match the piece you hold, and numbers the first few you pick up on each level. <kbd>E</kbd> turns Eyes off and on.</p>'),
-  part('The shop', '<p>Two closed shelves are drawn at random. Open one to see up to three items; the other goes away. <b>New shelves</b> draws two others. Selling pays half the price.</p>'),
+  part('The shop', '<p>Two closed shelves are drawn at random. Open one to see up to three items; the other goes away. <b>New shelves</b> draws two others. Selling pays half the price.</p><p>In a campaign the <b>counter</b> is always there: <b>Longer sitting</b> adds 10 seconds to each level of the next painting, and <b>Lift the cloths</b> shows the next paintings before you choose.</p>'),
   ...(Object.keys(SHELVES) as ShelfId[]).map((id) => {
     const s = SHELVES[id], rows = s.ids.map((x) => { const i = id === 'boosters' ? booster(x) : curio(x); return [`<span class="named">${tile(x, 1, false)}${i.name}</span>`, `${fill(i.text, i)} <span class="cost">$${i.price}</span>`] as const; });
     return part(`<span class="named">${shelfIcon(id)}${s.name}</span> <small>${id === 'boosters' ? 'one use' : 'always on'}</small>`, `${id === 'subjects' ? '<p>Faces and trees: not in Arcade.</p>' : ''}${dl(rows)}`);
@@ -114,7 +115,7 @@ const items = () => [
 
 const controls = () => [
   part('Keys', dl([['Drag', 'Move a piece'], ['<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>…', 'Use a supply'], ['<kbd>E</kbd>', 'Eyes on or off'], ['<kbd>Space</kbd>', 'Sign it (Arcade)'], ['<kbd>Esc</kbd> <kbd>P</kbd>', 'Pause'], ['<kbd>G</kbd>', 'This guide']])),
-  part('Buttons', dl([['Sound', 'On or off, music too'], ['Music', 'On or off'], ['Calm', 'Less motion'], ['Pause', 'Stops the clock and hides the table'], ['Guide', 'Stops the clock and opens here']])),
+  part('Buttons', dl([['Settings', 'Volume for all sound, the music and the effects, each on its own, and <b>Less motion</b>: fewer sparks, and no shaking, bouncing or swaying'], ['Pause', 'Stops the clock and hides the table'], ['Guide', 'Stops the clock and opens here']])),
   part('Gallery and looks', '<p>The <b>gallery</b> hangs every painting whose goal you reached in a campaign. Open one to read its label; the notes of themed campaigns are at the end. <b>Looks</b> change the whole scene; each beaten boss hands over the next one.</p>'),
   part('Tutorial', '<p>Four steps, about a minute, no clock. Start it from the title at any time: it leaves a saved campaign alone.</p>'),
 ];

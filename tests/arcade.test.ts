@@ -4,7 +4,7 @@ import { ROUNDS, Run } from '../src/core/run';
 import { BOOSTERS, CURIOS, CURIO_SHELVES, SHELVES } from '../src/core/items';
 import { FIZZLE } from '../src/core/round';
 import { KEEP, PAINTED, spareLooks } from '../src/core/alike';
-import { EYES, LEVELS, STUDIES, curio, fill } from '../src/core/items';
+import { EYES, LEVELS, curio, fill } from '../src/core/items';
 
 /** Every piece has one of a few looks, so many of them are alike. */
 const looks = (n: number, seed: number) => Array.from({ length: n }, (_, p) => Array.from({ length: 48 }, (_, i) => ((p * 7 + seed) % 4) * 30 + (i % 3)));
@@ -279,7 +279,6 @@ describe('a run', () => {
 describe('tools', () => {
   it('say something at every level, with nothing left to fill in', () => {
     for (const c of [...CURIOS, ...EYES]) for (let l = 1; l <= LEVELS; l++) for (const t of [c.text, c.badge]) expect(fill(t, c, l), c.id).not.toMatch(/[{}|]|undefined|NaN/);
-    for (const s of STUDIES) for (let l = 1; l <= 3; l++) expect(fill(s.text, s, l)).not.toMatch(/[{}|]|undefined|NaN/);
   });
   it('are polished twice, for more each time, and lose it when sold', () => {
     const run = new Run(3);
@@ -350,18 +349,3 @@ describe('numbers', () => {
   });
 });
 
-describe('studies', () => {
-  it('do what they say, and more when more are held', () => {
-    const under = make({ studies: ['underpainting'] }), two = make({ studies: ['underpainting', 'pose'] });
-    expect([under.primed.length, two.primed.length]).toEqual([2, 4]);
-    expect(under.pot).toBe(200);
-    expect(make({ studies: ['pose'] }).clock).toBe(75);
-    expect(two.clock).toBe(85);
-    expect(make({ studies: ['grid'] }).numbers.size).toBe(4);
-    expect(make({ studies: ['trial'] }).specials.size).toBe(2);
-    const g = make({ studies: ['gesture'] });
-    expect(g.combo).toBe(4);
-    for (let i = 0; i < 200; i++) g.tick(0.1);
-    expect(g.combo).toBe(4);
-  });
-});

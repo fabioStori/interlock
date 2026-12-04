@@ -13,7 +13,7 @@ const open = async (page: Page, query = '', taught = true) => {
 const started = async (page: Page) => { await page.waitForFunction(() => { const g = (window as any).__game; return g.round && g.view.round === g.round && !g.view.blocked && !g.round.over; }); await page.waitForTimeout(800); };
 const state = (page: Page) => page.evaluate(() => {
   const { round: r, run, camp } = (window as any).__game;
-  return { score: r.score, level: r.level, combo: r.combo, clock: r.clock, running: r.running, between: r.between, over: r.over, patched: r.patched.length, mistakes: r.mistakes, loose: r.loose().length, cells: r.layout.cells.length, curios: run.curios, coins: run.coins, phase: camp.c?.phase, index: camp.c?.index, spares: camp.c?.spares };
+  return { score: r.score, level: r.level, combo: r.combo, clock: r.clock, running: r.running, between: r.between, over: r.over, patched: r.patched.length, mistakes: r.mistakes, loose: r.loose().length, cells: r.layout.cells.length, curios: run.curios, coins: run.coins, phase: camp.c?.phase, index: camp.c?.index };
 });
 const slam = async (page: Page) => {
   const pt = await page.evaluate(() => { const { round: r, view: v } = (window as any).__game, c = r.loose()[0]; return c && !r.between ? [v.screen(c.members[0], false), v.screen(c.members[0], true)] : null; });
@@ -55,7 +55,7 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
   await page.click('#go'); // the rules
   await page.waitForSelector('.route');
   expect(await page.locator('#card h2').textContent()).toBe('New campaign');
-  expect(await page.locator('#card').textContent()).toContain('3 spare canvases');
+  expect(await page.locator('#card').textContent()).toContain('Miss it and the campaign ends');
   expect(await page.locator('[data-level][aria-pressed=true]').getAttribute('data-level')).toBe('studio');
   expect(await page.evaluate(() => localStorage.getItem('interlock.save'))).toBeNull(); // not until it starts
   await page.waitForTimeout(400);
@@ -72,7 +72,7 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
   expect(s.running).toBe(false);
   expect(s.cells).toBe(24);
   expect(await page.locator('#round-name').textContent()).toBe('Painting 1 of 10');
-  expect(await page.locator('#round-note').textContent()).toContain('3 spares');
+  expect(await page.locator('#round-note').textContent()).toContain('Level 1 of 3');
   await slam(page);
   expect((await state(page)).running).toBe(true);
   await painting(page);
@@ -104,7 +104,7 @@ test('save and quit comes back at the start of the level', async ({ page }) => {
   await slam(page);
   await page.click('#pause');
   await page.click('#quit');
-  expect(await page.locator('#campaign').textContent()).toContain('Painting 1 of 10, 3 spares left');
+  expect(await page.locator('#campaign').textContent()).toContain('Painting 1 of 10');
   await page.reload();
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
@@ -166,38 +166,22 @@ test('past the goal the painting completes itself, and a win is kept when it is 
   expect(errors).toEqual([]);
 });
 
-test('time runs out: grey patches, three spare canvases and two studies, then the end and the paintbox', async ({ page }) => {
+test('time runs out: grey patches, the campaign ends at the first missed goal, then the paintbox', async ({ page }) => {
   const errors = await open(page, '?seed=9&time=1&curios=glue,hot&auto=campaign');
-  for (let n = 0; n < 4; n++) {
-    await page.waitForSelector('[data-door]');
-    await page.click('[data-door="0"]');
-    await started(page);
-    await slam(page);
-    await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 20000 });
-    await page.waitForSelector('#overlay:not([hidden]) #go', { timeout: 10000 });
-    await page.waitForTimeout(500);
-    const s = await state(page);
-    expect(s.patched).toBeGreaterThan(10);
-    if (n < 3) {
-      expect(await page.locator('#card h2').textContent()).toBe('Goal missed');
-      expect(s.spares).toBe(2 - n);
-      expect(await page.locator('.callout').first().textContent()).toContain(n < 2 ? 'A spare canvas covers this one' : 'the next missed goal ends the campaign');
-      expect(await page.locator('.route .missed').count()).toBe(n + 1);
-      if (!n) await shot(page, 'c5-patched');
-      await page.click('#go');
-      if (n < 2) { // two studies at once is the most
-        await expect(page.locator('#go')).toBeDisabled(); // not before a study is chosen
-        await expect(page.locator('[data-study]')).toHaveCount(3);
-        await page.waitForTimeout(400);
-        await shot(page, `c5-study-${n}`);
-        await page.locator('[data-study]:not([data-study=pose])').first().click(); // not the one that adds time
-      }
-      await expect(page.locator('.zone.help .held')).toHaveCount(Math.min(n + 1, 2));
-      await page.click('#go');
-      await expect(page.locator('#card')).toContainText(/Your stud(y|ies)/);
-    }
-  }
+  await page.waitForSelector('[data-door]');
+  await expect(page.locator('[data-door="0"] .prize')).toContainText('Prize if you reach the goal');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await slam(page);
+  await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 20000 });
+  await page.waitForSelector('#overlay:not([hidden]) #go', { timeout: 10000 });
+  await page.waitForTimeout(500);
+  const s = await state(page);
+  expect(s.patched).toBeGreaterThan(10);
   expect(await page.locator('#card h2').textContent()).toContain('short');
+  await expect(page.locator('#card')).toContainText('the goal was missed, so the campaign ends');
+  expect(s.phase).toBe('done');
+  await shot(page, 'c5-patched');
   expect(await page.locator('[data-keep][aria-pressed=true]').getAttribute('data-keep')).toBe('hot'); // the dearest
   await page.click('[data-keep=glue]');
   await shot(page, 'c6-lost');
@@ -213,7 +197,7 @@ test('time runs out: grey patches, three spare canvases and two studies, then th
   await page.click('[data-pack=glue]');
   expect(await page.locator('.budget').textContent()).toContain('0 of 5');
   await page.click('#go');
-  expect(await page.evaluate(() => { const { run, camp } = (window as any).__game; return [run.curios, camp.c.spares]; })).toEqual([['glue'], 3]);
+  expect(await page.evaluate(() => { const { run, camp } = (window as any).__game; return [run.curios, camp.c.index]; })).toEqual([['glue'], 0]);
   expect(errors).toEqual([]);
 });
 
@@ -242,8 +226,6 @@ test('the shop: tools in another order by mouse and by key, polish, the counter'
   await page.click('[data-polish=solo]');
   expect(await page.evaluate(() => (window as any).__game.run.level('solo'))).toBe(2);
   for (const id of ['sitting', 'lift']) { await page.click(`[data-counter=${id}]`); await expect(page.locator(`[data-counter=${id}]`)).toBeDisabled(); }
-  await page.click('[data-counter=spare]'); // more than once, dearer each time
-  expect(await page.evaluate(() => (window as any).__game.camp.c.spares)).toBe(4);
   await page.waitForTimeout(400);
   await shot(page, 'c3c-polished');
   await page.click('#go');
@@ -293,14 +275,14 @@ test('a themed campaign by your own rules: its paintings only, the label beside 
   await page.click('[data-theme=japan]');
   await page.click('[data-level=master]');
   await page.click('[data-level=own]'); // starts from Old Master
-  await page.click('[data-rule="spares,1"]');
+  await page.click('[data-rule="supplies,1"]');
   await page.click('[data-rule="alike"]');
   await page.waitForTimeout(400);
   await shot(page, 'c12-setup');
   await page.click('#go');
   const c = () => page.evaluate(() => { const x = (window as any).__game.camp.c; return { rules: x.rules, theme: x.collection, tags: x.choices().map((v: any) => x.art[v.art].tags) }; });
   let now = await c();
-  expect(now.rules).toMatchObject({ tools: 4, spares: 2, alike: true });
+  expect(now.rules).toMatchObject({ tools: 4, supplies: 3, alike: true });
   expect(now.theme).toBe('japan');
   for (const t of now.tags) expect(t).toContain('japan');
   await page.click('[data-door="0"]');
@@ -312,7 +294,7 @@ test('a themed campaign by your own rules: its paintings only, the label beside 
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
   now = await c();
-  expect([now.rules.spares, now.theme]).toEqual([2, 'japan']);
+  expect([now.rules.supplies, now.theme]).toEqual([3, 'japan']);
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   await page.click('#hall');

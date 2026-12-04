@@ -29,7 +29,7 @@ const looksFor = (n, rng) => { const sky = .05 + rng() * .3; return Array.from({
 export function paint(camp, canvas, sk, rng, curios, boosters) {
   const layout = camp.layout(canvas), n = layout.rows * layout.cols, rand = () => Math.floor(rng() * 2 ** 24);
   const board = { rows: layout.rows, cols: layout.cols, seed: rand(), layout, cut: canvas.cut, looks: looksFor(n, rng) };
-  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, settle: camp.deals, curios, polish: camp.run.polish, alike: camp.rules.alike, boss: camp.boss()?.id ?? null, memo: camp.deals ? camp.run.memo : {}, studies: camp.studies, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap });
+  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, settle: camp.deals, curios, polish: camp.run.polish, alike: camp.rules.alike, boss: camp.boss()?.id ?? null, memo: camp.deals ? camp.run.memo : {}, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap });
   if (!camp.deals) boosters = [...boosters]; let done = 0, used = 0;
   for (;;) { const t0 = r.clock; bot(r, sk, rng, boosters); if ([...r.active].every((p) => r.table.clusterOf(p).locked)) done++; used += t0 - r.clock; if (r.over) break; r.patch(); r.nextLevel(); }
   return { score: r.score, done, used, round: r };
@@ -47,18 +47,16 @@ export function whole(seed, sk, rules) {
     log.push({ index, met: end.met, ratio: o.score / camp.canvas.goal, done: o.done });
     if (camp.phase !== 'shop') break;
     if (camp.gift.length) camp.take(camp.gift[0]);
-    if (camp.studyOffer.length) camp.takeStudy(camp.studyOffer[0]);
     for (let turn = 0; turn < 3; turn++) {
       const shelf = run.shelves.find((s) => s !== 'boosters') ?? run.shelves[0];
       if (shelf && run.curios.length < run.toolSlots) { camp.open(shelf); for (const x of [...run.offers].sort((a, b) => want(b) - want(a))) if (want(x) && (want(x) > 1 || turn > 0)) run.buy(x); }
       if (run.curios.length >= run.toolSlots || run.coins < run.rerollCost + 6 || !camp.reroll()) break;
     }
-    if (camp.spares < 2 && run.coins >= camp.sparePrice + 4) camp.buySpare();
     for (const id of run.curios) run.polishUp(id);
     for (const x of run.offers) if (x.kind === 'booster') run.buy(x);
     camp.leaveShop();
   }
-  return { won: camp.won, log, reached: camp.index, left: camp.spares };
+  return { won: camp.won, log, reached: camp.index };
 }
 export const items = (k, rng, kind) => { const n = Math.min(5, k), ids = shuffle(CURIOS.map((c) => c.id), rng); return [kind === 'none' ? [] : kind === 'good' ? ['glue', 'encore', 'candle', 'block', 'hot'].slice(0, n) : ids.slice(0, n), kind === 'none' ? [] : [shuffle(BOOSTERS.map((b) => b.id), rng)[0]]]; };
 if (process.argv[1]?.endsWith('campaign-check.mjs')) {

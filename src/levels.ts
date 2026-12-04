@@ -54,13 +54,13 @@ export function paintingOver({ view, banner }: Stage, r: Round, art: Art, then: 
 export function settling({ banner, drawLevels }: Stage, e: Settled): void {
   drawLevels();
   sounds.target();
-  banner('Goal reached!', [...(e.bonus ? [`Level +${num(e.bonus)}`] : []), ...(e.paid && e.seconds > 1 ? [`${e.seconds} seconds left +${num(e.paid)}`] : [])].join('\n'), 2, true);
+  const lines = ['The rest of the painting places itself', ...(e.bonus ? [`Level +${num(e.bonus)}`] : []), ...(e.paid && e.seconds > 1 ? [`${e.seconds} seconds left +${num(e.paid)}`] : [])];
+  banner('Goal reached!', lines.join('\n'), 3, true);
 }
 
 /** The painting as it was left, grey patches and all. */
-/** The painting as it was finished, or `mix` in its place. */
-export function snapshot(picture: Picture, r: Round, mix: HTMLCanvasElement | null = null): string {
-  const p = mix ?? picture.canvas, { rows, cols } = r.board, w = 640, h = Math.round((w * p.height) / p.width);
+export function snapshot(picture: Picture, r: Round): string {
+  const p = picture.canvas, { rows, cols } = r.board, w = 640, h = Math.round((w * p.height) / p.width);
   const el = document.createElement('canvas'), g = el.getContext('2d')!;
   el.width = w;
   el.height = h;

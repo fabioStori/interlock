@@ -59,6 +59,21 @@ body.right #hud { left: auto; right: 14px; }
 #chips { color: var(--chips); }
 #mult { color: var(--mult); }
 #formula-note { display: block; min-height: 16px; font-size: 12px; }
+/* While a piece is held, the ticket tells what placing it now would score. */
+#ticket { position: relative; z-index: 4; cursor: pointer; }
+#ticket.ahead { outline: 3px solid #f2c14e; outline-offset: 2px; }
+/* How a score was made up: shown for the first paintings, then on a tap. */
+#breakdown { position: absolute; z-index: 6; left: 0; top: calc(100% + 8px); min-width: 100%; width: max-content; max-width: 290px; background: var(--paper); color: var(--ink); border-radius: 10px; box-shadow: 0 6px 14px #0007; padding: 8px 12px; text-align: left; font-size: 13px; font-weight: 400; line-height: 1.3; rotate: 0deg; pointer-events: none; }
+#breakdown p { margin: 0 0 3px; }
+#breakdown .total { margin: 4px 0 0; font-size: 15px; }
+#breakdown.on { animation: slam .25s; }
+/* Borrowed sky: the parts on offer, each as a picture of the mix. Commissions: the patron's request on a canvas. */
+.borrows { gap: 12px; }
+.door.borrow { width: min(220px, 30%); padding: 10px; }
+.door.borrow img { width: 100%; height: 130px; object-fit: contain; margin-bottom: 4px; }
+.door .commission { margin-top: 6px; padding: 5px 8px; border: 2px solid #c9962b; border-radius: 8px; background: #f2c14e33; display: flex; flex-direction: column; gap: 1px; font-weight: 400; font-size: 14px; }
+.door .commission small { font-weight: 700; }
+.commission-done { font-weight: 400; }
 #gauges { display: flex; justify-content: space-evenly; align-items: center; gap: 10px; flex: none; }
 #clock-box { width: 88px; height: 88px; border-radius: 50%; display: grid; place-content: center; text-align: center; background: conic-gradient(var(--pie) calc(var(--left, 1) * 360deg), var(--dial) 0); color: var(--ink); border: 5px solid var(--rim); }
 #clock-box label { font-size: 11px; line-height: 1; }
@@ -76,14 +91,23 @@ body.right #hud { left: auto; right: 14px; }
 #cash { background: var(--go); color: var(--go-text); font-size: 18px; animation: throb .5s infinite alternate; flex: none; }
 #tools { margin-top: auto; display: flex; gap: 5px; flex: none; }
 #tools button { flex: 1; padding: 5px 0; font-size: 12px; background: var(--quiet); color: var(--quiet-text); }
-#tools button[aria-pressed="false"] { opacity: .62; }
+#settings-panel { position: fixed; left: 14px; bottom: 48px; width: var(--hud); z-index: 6; background: var(--panel); color: var(--text); border: var(--panel-line, 0); border-radius: calc(var(--radius) * 1.2); padding: 10px 14px 12px; box-shadow: 0 6px 18px #0007; }
+body.right #settings-panel { left: auto; right: 14px; }
+#settings-panel h3 { margin: 0 0 4px; color: var(--head); font-size: 17px; }
+.settings { display: grid; gap: 10px; max-width: 380px; margin: 10px auto; text-align: left; font-size: 14px; }
+.slider { display: grid; grid-template-columns: 5.6em minmax(0, 1fr) 3.2em; gap: 8px; align-items: center; }
+.slider input { width: 100%; margin: 0; accent-color: var(--accent); height: 26px; }
+.slider output { text-align: right; font-variant-numeric: tabular-nums; font-weight: 400; }
+.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.check input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+.check small { display: block; font-weight: 400; font-size: 12px; opacity: .85; }
 
 /* Tools and supplies */
 #curios, #boosters { position: fixed; bottom: 12px; padding-top: 15px; display: flex; gap: 8px; pointer-events: none; align-items: flex-end; max-width: calc((100vw - var(--l) - var(--r) - 24px) * .62); }
 #curios { left: calc(var(--l) + 4px); }
 #boosters { right: calc(var(--r) + 4px); max-width: calc((100vw - var(--l) - var(--r) - 24px) * .38); }
 .chip { pointer-events: auto; position: relative; flex: 0 1 auto; min-width: min-content; min-height: 48px; display: flex; align-items: center; gap: 5px; background: var(--paper); color: var(--ink); border-radius: var(--radius); padding: 5px 8px 5px 6px; box-shadow: var(--edge); font-size: 13px; line-height: 1.1; text-align: left; border: 0; }
-.chip.empty { min-width: 46px; background: none; box-shadow: none; border: 2px dashed var(--slot); padding: 0; }
+#curios:empty, #boosters:empty { visibility: hidden; } /* measured for the board, so kept in place */
 .chip .tip { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px); width: 190px; background: var(--tip); color: var(--tip-text); border-radius: 8px; padding: 8px 10px; font-weight: 400; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .1s; z-index: 5; text-align: center; }
 .chip:focus-visible .tip, .chip.peek .tip { opacity: 1; }
 @media (hover: hover) { .chip:hover .tip { opacity: 1; } }
@@ -175,9 +199,9 @@ fieldset.form legend { font-size: 13px; padding: 0; margin-bottom: 2px; }
 .door b { font-size: 21px; }
 .door span, .door small { font-weight: 400; }
 .door .goal { font-weight: 700; font-size: 18px; }
-.door .reward { margin-top: auto; padding-top: 4px; font-weight: 700; }
+.door .prize { margin-top: auto; padding-top: 4px; font-weight: 700; display: flex; flex-direction: column; gap: 2px; }
+.door .prize small { font-weight: 400; opacity: .75; }
 .door .none { color: var(--alarm); font-weight: 700; }
-.spares { font-size: 20px; letter-spacing: 3px; color: var(--head); vertical-align: -2px; }
 .hung { margin: 8px auto; width: fit-content; max-width: 100%; }
 .hung img { display: block; margin: 0 auto; border: 8px solid #d9a02b; outline: 2px solid #7a5410; box-shadow: 0 4px 10px #0007; max-width: 100%; max-height: min(230px, 28vh); }
 .hung.patched img { border-color: #8b8680; outline-color: #4a4642; }
