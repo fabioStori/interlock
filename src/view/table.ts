@@ -1,7 +1,7 @@
 import { Application, ColorMatrixFilter, Container, Graphics, RendererType, Sprite, Text, Texture } from 'pixi.js';
 import { insidePolygon, makeCut, type Cut } from '../core/cut';
 import type { Cluster } from '../core/clusters';
-import { curio, valueOf, type Eye } from '../core/items';
+import { bossOf, curio, valueOf, type Eye } from '../core/items';
 import { sideOf, type GameEvent, type Round, type Special, type Work } from '../core/round';
 import { ALIVE, type Kind } from '../core/living';
 import { LOOKS, type TableLook } from './looks';
@@ -31,6 +31,10 @@ const FAKE_RED = 0xff4b3e;
 
 interface PieceView {
   sprite: Sprite; shadow: Sprite; flash: Sprite; mark: Graphics | null; rim: Container | null; tag: Container | null;
+  /** Its back, shown while it lies face down. */
+  back: Graphics | null;
+  /** How lit it is, 0 to 1; upside down; a tremble before a boss moves it. */
+  lum: number; flip: boolean; jig: number;
   /** Visual lag behind the true position; decays to 0 once `wait` runs out. */
   ox: number; oy: number; wait: number; glow: number;
   /** On its own way home, once the painting completes itself. */
@@ -100,6 +104,8 @@ export class TableView {
   private heart: [number, number] | null = null;
   private varnish: Varnish | null = null;
   private finale: Finale | null = null;
+  /** The table's scale, before any punch. */
+  private scale0 = 1;
   private flourish: Flourish | null = null;
   /** What comes after the flourish, if it is still showing. */
   private flourished: (() => void) | null = null;
@@ -122,6 +128,17 @@ export class TableView {
   private time = 0;
   private origin = { x: 0, y: 0 };
   private top = 0.75; // table space above and below the canvas, in cells
+  /** Where the pointer or finger last was, in world units: it lights the dark. */
+  private hand: { x: number; y: number } | null = null;
+  /** A wandering spotlight, and where it heads. */
+  private spot = { x: 0, y: 0, tx: 0, ty: 0, next: 0 };
+  private spotGlow: Sprite | null = null;
+  /** Lightning: when it last struck and when it strikes next. */
+  private struck = -9;
+  private nextStrike = 3;
+  private bolt: Graphics | null = null;
+  /** Pieces carried off, waves and gusts, on their way out. */
+  private flyers: { c: Container; t: number; life: number; vx: number; vy: number; spin: number; grow: number }[] = [];
 
   constructor(app: Application, fx: Fx) {
     this.app = app;
@@ -157,9 +174,19 @@ export class TableView {
       shadow.alpha = 0.5;
       flash.blendMode = 'add';
       flash.visible = false;
-      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, ox: 0, oy: 0, wait: 0, glow: 0, glide: null };
+      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, back: round.rules.facedown ? this.cardBack(p) : null, lum: 1, flip: false, jig: 0, ox: 0, oy: 0, wait: 0, glow: 0, glide: null };
       this.attach(round.table.clusterOf(p), p);
     }
+    if (round.rules.dark === 'spot') {
+      this.spotGlow = new Sprite(glowTexture());
+      this.spotGlow.anchor.set(0.5);
+      this.spotGlow.blendMode = 'add';
+      this.spotGlow.alpha = 0.22;
+      this.spotGlow.scale.set((4.2 * CELL) / 128);
+      this.world.addChildAt(this.spotGlow, this.world.getChildIndex(this.looseLayer));
+      this.spot = { x: cols / 2 * CELL, y: rows / 2 * CELL, tx: 0, ty: 0, next: 0 };
+    }
+    if (round.rules.dark === 'storm') { this.bolt = new Graphics().rect(-40 * CELL, -40 * CELL, 80 * CELL, 80 * CELL).fill(0xe8f0ff); this.bolt.alpha = 0; this.world.addChild(this.bolt); this.nextStrike = 2.5; this.struck = -9; }
     this.resetCamera();
     this.syncLevel();
     this.syncMarks();
@@ -180,7 +207,7 @@ export class TableView {
     if (this.tall) { this.side = (aw / (s * CELL) - cols) / 2; this.top = Math.max(need, Math.min(3, (ah / (s * CELL) - rows) / 2)); } // what is left over is table too
     this.drawTrays();
     this.drawBin();
-    this.world.scale.set(s);
+    this.world.scale.set((this.scale0 = s));
     this.origin = { x: i.left + (aw - this.cut.cols * CELL * s) / 2, y: i.top + (ah - this.cut.rows * CELL * s) / 2 };
     this.world.position.set(this.origin.x, this.origin.y);
     for (const c of this.round.loose()) if (c !== this.held?.cluster) this.keepOnTable(c); // the table may have shrunk
@@ -240,6 +267,7 @@ export class TableView {
   /** Lets go of whatever is held, without judging it. */
   release(): void {
     this.held = null;
+    if (this.round) this.round.holding = null;
     this.pointerId = null;
     this.app.canvas.style.cursor = 'default';
   }
@@ -297,6 +325,7 @@ export class TableView {
     const m = this.canvasMask(1, 1) ?? new Graphics().rect(0, 0, cols * CELL, rows * CELL).fill(0xffffff);
     fin.inside.addChild(m);
     fin.inside.mask = m;
+    this.world.addChildAt(fin.back, 0);
     this.world.addChild(fin.layer, this.fx.layer);
   }
   private flourishDone(): void {
@@ -607,6 +636,7 @@ export class TableView {
     const piece = this.pieces[p]!;
     v.shadows.addChild(piece.shadow);
     v.pieces.addChild(piece.sprite, piece.flash);
+    if (piece.back) v.pieces.addChild(piece.back);
     if (piece.rim) v.pieces.addChild(piece.rim);
     if (piece.mark) v.pieces.addChild(piece.mark);
     if (piece.tag) v.pieces.addChild(piece.tag);
@@ -793,6 +823,8 @@ export class TableView {
     this.pointerId = e.pointerId;
     this.app.canvas.setPointerCapture(e.pointerId);
     for (const p of cluster.members) { const v = this.pieces[p]!; v.ox = v.oy = v.wait = 0; }
+    this.hand = w;
+    this.round.holding = cluster;
     this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, lastX: cluster.x * CELL, fromX: cluster.x, fromY: cluster.y, rise: e.pointerType === 'touch' ? FINGER / this.cellPx : 0, risen: 0, downX: e.clientX, downY: e.clientY, at: performance.now() };
     this.looseLayer.addChild(this.views.get(cluster.id)!.root); // bring to front
     if (this.lit.includes('colour') && this.round.hold(this.grabbed(this.held))) this.syncMarks();
@@ -805,6 +837,7 @@ export class TableView {
   private moved(e: PointerEvent): void {
     if (!this.round || (this.pointerId !== null && e.pointerId !== this.pointerId)) return;
     const w = this.toWorld(e);
+    this.hand = w;
     if (!this.held) {
       this.app.canvas.style.cursor = !this.blocked && this.hit(w.x, w.y) ? 'grab' : 'default';
       return;
@@ -858,9 +891,12 @@ export class TableView {
     v.root.rotation = held ? v.tilt : 0;
     v.shadows.position.set(depth * 0.5, depth);
     for (const p of cluster.members) {
-      const view = this.pieces[p]!, x = (p % this.cut.cols - PAD) * CELL + view.ox, y = (Math.floor(p / this.cut.cols) - PAD) * CELL + view.oy;
+      const view = this.pieces[p]!, x = (p % this.cut.cols - PAD) * CELL + view.ox + view.jig, y = (Math.floor(p / this.cut.cols) - PAD) * CELL + view.oy;
       view.sprite.position.set(x, y);
       view.shadow.position.set(x, y);
+      view.back?.position.set(view.ox + view.jig, view.oy);
+      for (const s of [view.sprite, view.shadow, view.flash]) if (s.rotation !== (view.flip ? Math.PI : 0)) s.rotation = view.flip ? Math.PI : 0;
+      if (view.flip) { const w = (1 + 2 * PAD) * CELL; view.sprite.position.set(x + w, y + w); view.shadow.position.set(x + w, y + w); }
       if (view.glide) {
         const g = view.glide, up = Math.sin(Math.PI * g.t) * GLIDE_LIFT, half = (PAD + 0.5) * CELL * up, seen = g.fades ? Math.min(1, g.t * 5) : 1;
         view.sprite.scale.set((CELL / this.atlas!.scale) * (1 + up));
@@ -869,7 +905,7 @@ export class TableView {
         view.sprite.alpha = seen;
         view.shadow.alpha = 0.5 * seen;
       }
-      view.flash.position.set(x, y);
+      view.flash.position.set(x + (view.flip ? (1 + 2 * PAD) * CELL : 0), y + (view.flip ? (1 + 2 * PAD) * CELL : 0));
       const cx = x + (PAD + 0.5) * CELL, cy = y + (PAD + 0.5) * CELL;
       view.mark?.position.set(cx, cy);
       view.tag?.position.set(cx - (view.mark ? 24 : 0), cy + (view.mark ? 26 : 0));
@@ -886,9 +922,13 @@ export class TableView {
     for (const t of due) t.run();
     this.fx.update(dt);
     if (!this.round || !this.atlas) return;
-    this.world.position.set(this.origin.x + this.fx.shakeX, this.origin.y + this.fx.shakeY);
+    const z = this.finale?.zoom ?? 1, grow = (1 - z) * this.scale0 * CELL / 2; // the painting punches toward you from its middle
+    if (z !== 1 || this.world.scale.x !== this.scale0) this.world.scale.set(this.scale0 * z);
+    this.world.position.set(this.origin.x + this.fx.shakeX + grow * this.cut.cols, this.origin.y + this.fx.shakeY + grow * this.cut.rows);
     const decay = Math.exp(-dt * 16), ease = 1 - Math.exp(-dt * 26), pulse = this.fx.reduced ? 1 : 1 + Math.sin(this.time * 7) * 0.09;
-    const boxed = new Set([...this.round.box, ...this.round.waiting]);
+    const boxed = new Set([...this.round.box, ...this.round.waiting]), r = this.round, rules = r.rules, quiet = r.settled || this.ending || r.over;
+    const lamps = !!(rules.dark || rules.dusk), warn = (rules.thief || rules.shuffle) && r.running && r.frozen <= 0 && !quiet && r.mischief < 0.9 && !this.fx.reduced ? 1 - r.mischief / 0.9 : 0;
+    this.weather(dt, quiet);
     for (const c of this.round.table.clusters.values()) {
       const v = this.views.get(c.id);
       if (!v) continue;
@@ -915,6 +955,16 @@ export class TableView {
           piece.glow = Math.max(piece.glow, this.fx.reduced ? 0.5 : 0.36 + Math.sin(this.time * 9) * 0.14);
           if (!this.fx.reduced && Math.abs(piece.oy) < 12) piece.oy = -Math.abs(Math.sin(this.time * 4.5)) * 11; // a hop shows on any painting
         }
+        const loose = !c.locked && !held && !quiet && !piece.glide, { cols } = this.cut;
+        if (lamps) {
+          const want = loose ? this.lightAt((c.x + (p % cols) + 0.5) * CELL, (c.y + Math.floor(p / cols) + 0.5) * CELL) : 1;
+          piece.lum += (want - piece.lum) * Math.min(1, dt * (want > piece.lum ? 14 : 5));
+          const g = Math.round(piece.lum * 255), tint = (g << 16) | (g << 8) | g;
+          if (piece.sprite.tint !== tint) piece.sprite.tint = tint;
+        }
+        if (piece.back) piece.back.visible = loose;
+        piece.flip = !!rules.mirror && loose;
+        piece.jig = warn && loose && c.members.length === 1 ? Math.sin(this.time * 48 + p) * 7 * warn : 0;
         piece.flash.visible = piece.glow > 0;
         piece.flash.alpha = piece.glow;
         piece.mark?.scale.set(pulse);
@@ -929,6 +979,16 @@ export class TableView {
     if (this.round.settled && this.trays) this.trays.alpha = Math.max(0, this.trays.alpha - dt * 0.6);
     if (this.varnish?.update(dt)) this.rest();
     if (this.finale?.update(dt)) { this.finale.destroy(); this.finale = null; }
+    this.flyers = this.flyers.filter((f) => {
+      f.t += dt;
+      f.c.position.set(f.c.x + f.vx * dt, f.c.y + f.vy * dt);
+      f.c.rotation += f.spin * dt;
+      f.c.scale.set(f.c.scale.x * (1 + f.grow * dt));
+      f.c.alpha = Math.min(1, 4 * (1 - f.t / f.life));
+      if (f.t < f.life) return true;
+      f.c.destroy({ children: true });
+      return false;
+    });
     if (this.finished && this.revealing) this.finished.alpha = Math.min(1, this.finished.alpha + dt * 3);
     else if (this.finished && !this.preview) this.finished.alpha = Math.max(0, this.finished.alpha - dt * 5);
   }
@@ -1049,7 +1109,134 @@ export class TableView {
     this.regions?.destroy({ children: true });
     this.regions = null;
     this.regionsKey = '';
+    this.spotGlow?.destroy();
+    this.bolt?.destroy();
+    this.spotGlow = this.bolt = null;
+    for (const f of this.flyers) f.c.destroy({ children: true });
+    this.flyers = [];
   }
+
+  // ---- bosses
+
+  /** How lit a loose piece is at this spot, by the boss's darkness and the lights against it. */
+  private lightAt(x: number, y: number): number {
+    const rules = this.round.rules, near = (at: { x: number; y: number } | null, radius: number) => {
+      if (!at) return 0;
+      const t = Math.max(0, Math.min(1, (1 - Math.hypot(x - at.x, y - at.y) / (radius * CELL)) * 1.8));
+      return t * t * (3 - 2 * t);
+    };
+    let b = 1;
+    if (rules.dark) b = Math.max(rules.dark === 'storm' ? 0.06 : 0.09, near(this.hand, rules.dark === 'spot' ? 1.2 : 1.8), rules.dark === 'spot' ? near(this.spot, 2.1) : 0, rules.dark === 'storm' ? this.flashLevel : 0);
+    if (rules.dusk) b = Math.min(b, Math.max(this.duskLevel, near(this.hand, 1.3)));
+    return b;
+  }
+  /** Lightning lights everything for a moment, flickering. */
+  private get flashLevel(): number {
+    const t = this.time - this.struck;
+    return t < 0.07 ? 1 : t < 0.15 ? 0.3 : t < 0.24 ? 0.95 : Math.max(0, 0.95 - (t - 0.24) * 1.5);
+  }
+  /** The light left as the clock runs down: full until 70% of the level's time is gone, then fading. */
+  private get duskLevel(): number {
+    const r = this.round, level = r.spec.levels?.[r.level], total = (level ? level.time : r.spec.time) + r.mods.time;
+    if (!r.running || !total) return 1;
+    const t = r.clock / total;
+    return t >= 0.7 ? 1 : 0.08 + 0.92 * (t / 0.7) ** 1.3;
+  }
+  /** Moves the spotlight and brings the lightning. */
+  private weather(dt: number, quiet: boolean): void {
+    const r = this.round;
+    if (this.spotGlow) {
+      const s = this.spot;
+      if (this.time >= s.next) {
+        const list = r.loose().filter((c) => c !== this.held?.cluster), c = list[Math.floor(Math.random() * list.length)], { cols } = this.cut;
+        if (c) { const p = c.members[0]!; s.tx = (c.x + (p % cols) + 0.5) * CELL; s.ty = (c.y + Math.floor(p / cols) + 0.5) * CELL; }
+        s.next = this.time + 2.2;
+      }
+      const k = 1 - Math.exp(-dt * 2.4);
+      s.x += (s.tx - s.x) * k;
+      s.y += (s.ty - s.y) * k;
+      this.spotGlow.position.set(s.x, s.y);
+      this.spotGlow.visible = !quiet;
+    }
+    if (this.bolt) {
+      if (!quiet && r.running && r.frozen <= 0) this.nextStrike -= dt;
+      if (this.nextStrike <= 0) {
+        this.struck = this.time;
+        this.nextStrike = 3.2 + Math.random() * 2.6;
+        this.after(0.25 + Math.random() * 0.3, () => sounds.thunder());
+      }
+      this.bolt.alpha = quiet ? 0 : this.flashLevel * 0.28;
+    }
+  }
+  /** The back of a piece lying face down: card red with a cream border. */
+  private cardBack(p: number): Graphics {
+    const poly = this.cut.polygons[p]!.flatMap(([x, y]) => [x * CELL, y * CELL]), { cols } = this.cut, cx = (p % cols + 0.5) * CELL, cy = (Math.floor(p / cols) + 0.5) * CELL;
+    return new Graphics().poly(poly).fill(0x7b2230).stroke({ width: 6, color: 0xead9b0, alignment: 1 })
+      .poly([cx, cy - 22, cx + 16, cy, cx, cy + 22, cx - 16, cy]).fill(0xead9b0).circle(cx, cy, 34).stroke({ width: 3, color: 0xead9b0, alpha: 0.6 });
+  }
+  /** Shows what a boss did to the loose pieces. Called with the events of each tick. */
+  react(events: GameEvent[]): void {
+    if (!this.atlas) return;
+    const { rows, cols } = this.cut, by = bossOf(this.round.spec.boss)?.by, reduced = this.fx.reduced;
+    for (const e of events) {
+      if (e.type === 'taken') {
+        const v = this.pieces[e.piece]!, x = (e.x + (e.piece % cols) + 0.5) * CELL, y = (e.y + Math.floor(e.piece / cols) + 0.5) * CELL;
+        const c = new Container(), s = new Sprite(v.sprite.texture);
+        s.scale.copyFrom(v.sprite.scale);
+        s.position.set(-(PAD + 0.5) * CELL, -(PAD + 0.5) * CELL);
+        s.tint = v.sprite.tint;
+        c.addChild(s);
+        if (by === 'crow') c.addChild(new Graphics().moveTo(-70, -66).quadraticCurveTo(-35, -110, 0, -70).quadraticCurveTo(35, -110, 70, -66).stroke({ width: 12, color: 0x15121a, cap: 'round' }).ellipse(0, -66, 16, 9).fill(0x15121a));
+        if (by === 'wind') for (const k of [-1, 0, 1]) c.addChild(new Graphics().moveTo(-120, k * 34).quadraticCurveTo(-60, k * 34 - 18, 0, k * 34).stroke({ width: 6, color: 0xffffff, alpha: 0.75, cap: 'round' }));
+        c.position.set(x, y);
+        this.world.addChild(c);
+        const side = x < (cols / 2) * CELL ? -1 : 1;
+        if (by === 'hand') { this.fx.splash(x, y, 0xead9b0, 14, 0.6); this.flyers.push({ c, t: 0, life: 0.35, vx: 0, vy: 0, spin: 0, grow: -2.2 }); sounds.snatch(); }
+        else this.flyers.push({ c, t: 0, life: reduced ? 0.3 : 0.9, vx: side * (by === 'wind' ? 900 : 380), vy: by === 'wind' ? -120 : -760, spin: side * (by === 'wind' ? 5 : 1.5), grow: -0.4 });
+        if (by === 'crow') sounds.caw(); else if (by === 'wind') sounds.gust();
+        for (const p of e.dealt) { const d = this.pieces[p]!; d.ox = d.oy = 0; }
+        this.pourIn(e.dealt, 0.25);
+      } else if (e.type === 'stirred') {
+        e.moves.forEach((m, i) => {
+          const c = this.round.table.clusterOf(m.piece), v = this.pieces[m.piece]!;
+          v.ox += (m.x - c.x) * CELL;
+          v.oy += (m.y - c.y) * CELL;
+          v.wait = reduced ? 0 : by === 'wave' ? 0.02 * i : 0.04 * i;
+          if (by === 'dance' && !reduced) this.fx.splash((c.x + (m.piece % cols) + 0.5) * CELL, (c.y + Math.floor(m.piece / cols) + 0.5) * CELL, 0xffb3d1, 6, 0.5);
+        });
+        if (reduced) { /* no sweep */ }
+        else if (by === 'wave') {
+          const g = new Graphics().rect(-CELL, -(this.top + 1) * CELL, CELL * 1.6, (rows + this.top * 2 + 2) * CELL).fill({ color: 0x3f8cff, alpha: 0.35 }).rect(CELL * 0.4, -(this.top + 1) * CELL, CELL * 0.25, (rows + this.top * 2 + 2) * CELL).fill({ color: 0xffffff, alpha: 0.5 });
+          g.position.set(-(this.side + 1) * CELL, 0);
+          this.world.addChild(g);
+          this.flyers.push({ c: g, t: 0, life: 0.55, vx: ((cols + this.side * 2 + 2) * CELL) / 0.55, vy: 0, spin: 0, grow: 0 });
+        } else if (by === 'wind') {
+          for (let k = 0; k < 7; k++) {
+            const g = new Graphics().moveTo(0, 0).quadraticCurveTo(110, -26, 220, 0).stroke({ width: 7, color: 0xffffff, alpha: 0.6, cap: 'round' });
+            g.position.set(-(this.side + 2) * CELL - Math.random() * 300, (-this.top + Math.random() * (rows + this.top * 2)) * CELL);
+            this.world.addChild(g);
+            this.flyers.push({ c: g, t: 0, life: 0.6, vx: ((cols + this.side * 2 + 4) * CELL) / 0.6, vy: 0, spin: 0, grow: 0 });
+          }
+        }
+        if (by === 'wave') sounds.wave(); else if (by === 'wind') sounds.gust(); else sounds.twirl();
+      }
+    }
+  }
+}
+
+/** A soft round light. */
+let glow: Texture | null = null;
+function glowTexture(): Texture {
+  if (glow) return glow;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,240,200,1)');
+  r.addColorStop(0.5, 'rgba(255,230,180,0.45)');
+  r.addColorStop(1, 'rgba(255,220,160,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return (glow = Texture.from(c));
 }
 
 /** A numbered dot for Paint by Numbers. */

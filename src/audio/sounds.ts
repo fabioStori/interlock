@@ -86,6 +86,13 @@ export const sounds = {
   /** A glint of gold or a clean shine at the end of a painting. */
   glint: () => [1568, 2093, 2349, 3136].forEach((f, i) => tone(f, i * 0.07, 0.6, 0.035)),
   /** A firework opening. */
+  /** What a boss does to the loose pieces. */
+  caw: () => { tone(vary(560), 0, 0.16, 0.06, 'sawtooth', 0.75); tone(vary(520), 0.2, 0.2, 0.06, 'sawtooth', 0.7); },
+  gust: () => { knock(700, 0.6, 0.7); knock(1100, 0.45, 0.4); },
+  wave: () => { knock(320, 0.8, 0.9); knock(1600, 0.5, 0.25); },
+  twirl: () => [0, 2, 4, 7].forEach((n, i) => tone(note(n, 660), i * 0.05, 0.2, 0.05, 'triangle')),
+  snatch: () => { knock(3200, 0.05, 0.4); tone(900, 0.03, 0.12, 0.04, 'triangle', 0.5); },
+  thunder: () => { knock(70, 1.4, 1.6); knock(150, 0.7, 0.8); },
   burst: () => { knock(110, 0.35, 0.8); tone(vary(880, 0.2), 0.05, 0.5, 0.025, 'triangle', 0.5); },
   cash: () => { tone(988, 0, 0.1, 0.08, 'square'); tone(1319, 0.08, 0.25, 0.08, 'square'); },
   deny: () => tone(180, 0, 0.12, 0.1, 'square'),

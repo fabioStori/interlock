@@ -136,7 +136,7 @@ export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string): 
     const l = c.layout(x), marks = needs.length ? c.marks(x) : {}, sizes = c.levelSizes(x);
     const eyes = needs.map((s) => { const n = marks[s]?.length ?? 0; return `<span class="${n ? 'has' : 'none'}">${tile(s)} ${n ? `${SUBJECT_NAMES[s]} on ${plural(n, 'piece')}` : `no ${SUBJECT_NAMES[s]} here`}</span>`; }).join('');
     const kind = x.split === 'outside' ? 'Outside in' : SHAPE_NAMES[x.shape], cut = x.cut && x.cut !== 'classic' ? `, cut in ${CUT_NAMES[x.cut].toLowerCase()}` : '';
-    return `<button class="door ${x.special ? 'special' : ''}" data-door="${i}">${c.lifted ? `<img class="covered" src="${base}${c.art[x.art]!.file}" alt="">` : covered(l)}<b>${esc(c.lifted ? c.art[x.art]!.title : c.art[x.art]!.subject)}</b><span>${kind}, ${l.cells.length} pieces${cut}</span>
+    return `<button class="door ${x.special ? 'special' : ''}" data-door="${i}">${c.lifted ? `<img class="covered" src="${base}${c.art[x.art]!.file}" alt="">` : covered(l)}<b>${esc(c.lifted ? c.art[x.art]!.title : c.art[x.art]!.subject)}</b>${x.special ? '<em class="odd">Special canvas: a harder goal, a tool for a prize</em>' : ''}<span>${kind}, ${l.cells.length} pieces${cut}</span>
       <small>${sizes.map((n, k) => `${n} in ${x.secs[k]}s`).join(' · ')}</small><span class="goal">Goal ${num(x.goal)}</span>${eyes}<span class="prize"><small>Prize if you reach the goal</small><span>${prizeText(x.reward)}</span></span></button>`;
   };
   return `<h2>Painting ${c.index + 1} of ${STANDARD.length}</h2><p class="which">${whichText(c)}</p>${routeHtml(c)}
@@ -172,9 +172,9 @@ const unlockHtml = (id: LookId): string => `<div class="unlock"><div class="mini
 /** What the label beside a painting tells. A gold frame tells the rest. */
 export function wallLabel(a: Art, gold: boolean): string {
   const [one, two] = a.facts ?? [];
-  return one ? `<aside class="label"><p>${esc(one)}</p>${two ? (gold ? `<p>${esc(two)}</p>` : '<p class="more">A gold frame tells you more about this one.</p>') : ''}</aside>` : '';
+  return one ? `<aside class="label"><b class="kicker">Did you know?</b><p>${esc(one)}</p>${two ? (gold ? `<p>${esc(two)}</p>` : '<p class="more"><i class="gilt"></i>One more fact is kept for a gold frame: finish a painting with no piece left grey and it hangs in gold.</p>') : ''}</aside>` : '';
 }
-export const noteHtml = (c: Collection, n: number, text: string): string => `<aside class="label note"><b>${esc(c.name)}, note ${n} of ${c.notes!.length}</b><p>${esc(text)}</p></aside>`;
+export const noteHtml = (c: Collection, n: number, text: string): string => `<aside class="label note"><b class="kicker">${esc(c.name)} · note ${n} of ${c.notes!.length}</b><p>${esc(text)}</p></aside>`;
 
 export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId | null, base: string, keep: { from: readonly string[]; chosen: readonly string[]; n: number }, advice: string | null, label = ''): string {
   const met = c.gallery.filter((h) => h.met !== false), gold = met.filter((h) => h.gold).length;

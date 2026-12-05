@@ -47,7 +47,7 @@ export function paintingOver({ view, banner }: Stage, r: Round, art: Art, then: 
     view.apply(() => r.patch());
     const met = Number.isFinite(r.spec.target) ? r.targetHit : !r.patched.length;
     if (!met) { view.after(0.7, then); return; }
-    const varnish = () => { banner(art.title, `${art.artist}, ${art.date}`, 3, true); view.unveil(() => view.after(0.5, then), flourish && { ...flourish, gold: !r.patched.length, clean: r.mistakesThisPainting === 0 }); };
+    const varnish = () => { banner(art.title, `${art.artist}, ${art.date}`, 3, true); view.unveil(() => view.after(0.2, then), flourish && { ...flourish, gold: !r.patched.length, clean: r.mistakesThisPainting === 0 }); };
     if (r.settled) varnish(); else view.after(0.6, varnish);
   });
 }

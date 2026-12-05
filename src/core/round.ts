@@ -38,6 +38,10 @@ export type GameEvent =
   | { type: 'gesso'; pieces: number[]; chips: number }
   /** The goal is reached, so the rest of the painting completes itself. */
   | Settled
+  /** A boss carried a loose piece back to the box, from where it lay; others may have been dealt. */
+  | { type: 'taken'; piece: number; x: number; y: number; dealt: number[] }
+  /** A boss moved the loose pieces: where each lay before. */
+  | { type: 'stirred'; moves: { piece: number; x: number; y: number }[] }
   | { type: 'end'; won: boolean };
 /** `pieces` are the ones that place themselves. `bonus` is for the level, when it was finished whole. */
 export interface Settled { type: 'settled'; pieces: number[]; from: number; bonus: number; seconds: number; paid: number }
@@ -149,6 +153,12 @@ export class Round {
   private wheel = 0;
   private steady = 0;
   private rng: () => number;
+  /** The boss's own dice, so its tricks leave the deal as it would be without them. */
+  private trick: () => number;
+  /** Seconds of play until the boss next carries off or moves pieces. */
+  mischief = Infinity;
+  /** What the player holds, which no boss touches. */
+  holding: Cluster | null = null;
   /** Fakes among the pieces of this level. They never join. */
   forged = new Set<number>();
   /** Fakes the Loupe has shown, or that were placed. */
@@ -179,6 +189,8 @@ export class Round {
     this.targetHit = this.score >= spec.target;
     this.clock = spec.time + this.mods.time;
     this.rng = makeRng(spec.board.seed ^ 0x2f6e);
+    this.trick = makeRng(spec.board.seed ^ 0x7a11);
+    this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
     this.gilded = new Set(spec.gilded ?? []);
     this.borrowed = new Set(spec.borrowed ?? []);
     this.commission = new Set(spec.commission ?? []);
@@ -216,6 +228,7 @@ export class Round {
     if (level) { this.clock = level.time + this.mods.time; this.slams = 0; this.pot = 0; this.frozen = 0; this.levelMistakes = 0; this.pardons = 0; this.heat = this.combo ? 1 : 0; this.singles = 0; }
     this.specials.clear();
     this.numbers.clear();
+    this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
     this.primeSpares();
     this.box = [...this.active].filter((p) => !this.table.clusterOf(p).locked);
     this.shuffle(this.box);
@@ -412,7 +425,39 @@ export class Round {
       if (this.coolTimer >= 0.6) { this.coolTimer = 0; this.combo--; }
     }
     if (this.clock <= 0) { this.clock = 0; return this.spec.levels ? this.endLevel() : [this.finish()]; }
-    return [];
+    if (this.settled || this.between) return [];
+    this.mischief -= dt;
+    if (this.mischief > 0) return [];
+    this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
+    return this.rules.thief ? this.steal() : this.stir();
+  }
+
+  /** Loose single pieces a boss may touch: not held, not fakes. */
+  private strays(): Cluster[] { return this.loose().filter((c) => c.members.length === 1 && c !== this.holding && !this.forged.has(c.members[0]!)); }
+  /** Carries one loose piece back to the bottom of the box; the box deals in its place. */
+  private steal(): GameEvent[] {
+    const all = this.strays(), c = all[Math.floor(this.trick() * all.length)];
+    if (!c || !this.box.length) return this.rules.shuffle ? this.stir() : [];
+    const p = c.members[0]!, { x, y } = c;
+    this.table.move(c, 1000 + p * 50, 1000);
+    this.box.push(p);
+    this.numbers.delete(p);
+    const was = new Set(this.box);
+    this.deal();
+    return [{ type: 'taken', piece: p, x, y, dealt: [...was].filter((q) => !this.box.includes(q)) }];
+  }
+  /** The loose single pieces swap places, none keeping its own. */
+  private stir(): GameEvent[] {
+    const all = this.strays(), { cols } = this.board;
+    if (all.length < 2) return [];
+    const at = all.map((c) => [c.x + (c.members[0]! % cols), c.y + Math.floor(c.members[0]! / cols)] as const), order = all.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(this.trick() * (i + 1)); [order[i], order[j]] = [order[j]!, order[i]!]; }
+    const moves = all.map((c) => ({ piece: c.members[0]!, x: c.x, y: c.y }));
+    order.forEach((i, n) => { // each takes the place of the next in a ring, so none keeps its own
+      const c = all[i]!, [x, y] = at[order[(n + 1) % order.length]!]!, p = c.members[0]!;
+      this.table.move(c, x - (p % cols), y - Math.floor(p / cols));
+    });
+    return [{ type: 'stirred', moves }];
   }
 
   /** Ends the round early once the target is met. */

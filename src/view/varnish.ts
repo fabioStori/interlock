@@ -72,7 +72,7 @@ export class Varnish {
   constructor(texture: Texture, cols: number, rows: number, size: number, x: number, y: number) {
     const w = cols * size, h = rows * size;
     this.reach = Math.hypot(Math.max(x, cols - x), Math.max(y, rows - y)) + 0.6 + REST;
-    this.seconds = 1.8 + this.reach * 0.085;
+    this.seconds = 0.85 + this.reach * 0.045;
     this.paint = new UniformGroup({
       uCells: { value: [cols, rows], type: 'vec2<f32>' }, uFrom: { value: [x, y], type: 'vec2<f32>' },
       uFront: { value: 0, type: 'f32' }, uTime: { value: 0, type: 'f32' },

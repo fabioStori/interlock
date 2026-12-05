@@ -172,7 +172,7 @@ export class CampaignUi {
   };
 
   private choose(): void {
-    const c = this.c!, pair = c.ideas(twists()).has('commission') ? commissioned(c.choices(), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices();
+    const c = this.c!, pair = c.ideas(twists()).has('commission') ? commissioned(c.choices(twists()), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices(twists());
     for (const x of pair) void loadImage(this.host.base + c.art[x.art]!.file); // both are ready when one is picked
     document.body.classList.add('title'); // only the scene shows behind the doors
     this.host.card(choiceHtml(c, pair, this.host.base));

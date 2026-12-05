@@ -3,7 +3,7 @@ import { collection, paintingsIn } from './collections.ts';
 import type { Borrow, Commission } from './mix.ts';
 import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { USUAL, readRules, type Rules } from './difficulty.ts';
-import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, PAIRS, SHELVES, VILLAINS, booster, curio, BOOSTERS, gentleFirst, type Boss, type Curio, type ShelfId } from './items.ts';
+import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, PAIRS, SHELVES, booster, curio, BOOSTERS, bossesFor, type Boss, type Curio, type ShelfId } from './items.ts';
 import { TWISTS, type TwistId } from './twists.ts';
 import { makeLayout, MASKS, shapeLayout, type Layout, type Shape } from './layout.ts';
 import { LEAST, markedPieces, partsOn, SUBJECTS, type Marks, type Parts, type Subject } from './marks.ts';
@@ -17,10 +17,12 @@ export interface PaintingPlan { rows: number; cols: number; secs: readonly [numb
 const plan = (rows: number, cols: number, a: number, b: number, c: number, goal: number, boss = false): PaintingPlan => ({ rows, cols, secs: [a, b, c], goal, boss });
 /** Goals come from tools/campaign-check.mjs. */
 export const STANDARD: PaintingPlan[] = [
-  plan(4, 6, 45, 45, 60, 3500), plan(5, 6, 45, 45, 60, 4500), plan(5, 7, 50, 50, 65, 6500), plan(5, 7, 55, 55, 70, 8000, true),
-  plan(6, 6, 55, 55, 70, 13000), plan(5, 8, 60, 60, 75, 16000), plan(6, 8, 75, 75, 90, 19000, true),
-  plan(6, 8, 70, 70, 90, 26000), plan(6, 9, 80, 80, 95, 31500), plan(7, 10, 105, 105, 125, 36000, true),
+  plan(4, 6, 45, 45, 60, 4000), plan(5, 6, 45, 45, 60, 6000), plan(5, 7, 50, 50, 65, 9000), plan(5, 7, 55, 55, 70, 11500, true),
+  plan(6, 6, 55, 55, 70, 19000), plan(5, 8, 60, 60, 75, 24000), plan(6, 8, 75, 75, 90, 24500, true),
+  plan(6, 8, 70, 70, 90, 34000), plan(6, 9, 80, 80, 95, 39500), plan(7, 10, 105, 105, 125, 41500, true),
 ];
+/** Ideas on trial that make a painting easier ask for this much more, each. */
+export const HELPFUL: Partial<Record<TwistId, number>> = { living: 0.08, borrowed: 0.08, museum: 0.05 };
 /** What lifting the cloths off the next canvases costs. */
 export const LIFT_PRICE = 4;
 export const START_BOOSTERS = ['knife', 'hourglass'];
@@ -127,7 +129,8 @@ export class Campaign {
     }
     this.run.boosters = this.run.boosters.slice(-this.run.supplyRoom || this.run.boosters.length).slice(0, this.run.supplyRoom);
     const rng = makeRng(mix(seed, 1));
-    this.bosses = gentleFirst(shuffled(VILLAINS, rng)).slice(0, 3);
+    const ids = new Set(this.deck.map((i) => art[i]!.id));
+    this.bosses = bossesFor((id) => ids.has(id), rng);
     const spots = shuffled(ODD_SPOTS, rng).slice(0, SPECIALS);
     const kinds = shuffled([...(Object.keys(MASKS) as Exclude<Shape, 'rect'>[]), 'outside' as const], rng);
     this.specials = new Map(spots.map((s, i) => [s, kinds[i]!]));
@@ -149,12 +152,16 @@ export class Campaign {
   }
 
   /** Covered canvases, two unless a tool says otherwise. The same every time they are looked at. */
-  choices(): Canvas[] {
-    const rng = makeRng(mix(this.seed, 100 + this.index)), p = this.plan();
+  choices(on: ReadonlySet<TwistId> = new Set()): Canvas[] {
+    const rng = makeRng(mix(this.seed, 100 + this.index)), lift = 1 + [...this.ideas(on)].reduce((s, id) => s + (HELPFUL[id] ?? 0), 0);
+    const p0 = this.plan(), p = { ...p0, goal: Math.round((p0.goal * lift) / 100) * 100 };
     const tools = this.run.curios.map(curio), doors = Math.max(2, ...tools.map((c) => c.doors ?? 0)), wanted = tools.flatMap((c) => c.steers ?? []);
-    const fresh = shuffled(this.deck.filter((i) => !this.used.includes(i)), rng), all = [...fresh, ...shuffled(this.deck.filter((i) => this.used.includes(i)), rng)];
+    // A boss hangs the painting it is named after; until then, that painting is kept for it.
+    const named = (b: Boss | null) => this.deck.find((i) => b?.art === this.art[i]!.id && !this.used.includes(i)) ?? -1, own = named(this.boss());
+    const kept = this.bosses.map(named).filter((i) => i >= 0 && i !== own), open = this.deck.filter((i) => !this.used.includes(i) && !kept.includes(i) && i !== own);
+    const fresh = [...(own >= 0 ? [own] : []), ...shuffled(open.length >= 3 ? open : this.deck.filter((i) => !this.used.includes(i) && i !== own), rng)], all = [...fresh, ...shuffled(this.deck.filter((i) => this.used.includes(i)), rng)];
     const shows = (i: number) => wanted.filter((s) => (this.art[i]!.marks[s]?.length ?? 0) > 0).length;
-    const left = wanted.length ? all.sort((a, b) => Number(fresh.includes(b)) - Number(fresh.includes(a)) || shows(b) - shows(a)) : all;
+    const left = wanted.length ? all.sort((a, b) => Number(b === own) - Number(a === own) || Number(fresh.includes(b)) - Number(fresh.includes(a)) || shows(b) - shows(a)) : all;
     const supplies = this.index < TAUGHT.swatch ? BOOSTERS.filter((b) => SIMPLE_SUPPLIES.includes(b.id)) : BOOSTERS;
     const rewards: Reward[] = shuffled<Reward>([{ kind: 'coins', coins: 3 }, { kind: 'booster', id: shuffled(supplies, rng)[0]!.id }, { kind: 'reroll' }], rng);
     const classic = this.index < TAUGHT.cuts ? 1 : this.index < TAUGHT.odd ? MOSTLY_CLASSIC : CLASSIC;

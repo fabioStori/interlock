@@ -44,7 +44,7 @@ export function whole(seed, sk, rules) {
   for (let g = 0; camp.phase !== 'done' && g < 40; g++) {
     if (camp.phase === 'choice') { const two = camp.choices(); camp.choose(two.find((c) => !c.special) ?? two[0]); }
     const index = camp.index, o = paint(camp, camp.canvas, sk, rng, run.curios, run.boosters), end = camp.finish(o.round);
-    log.push({ index, met: end.met, ratio: o.score / camp.canvas.goal, done: o.done });
+    log.push({ index, met: end.met, ratio: o.score / camp.canvas.goal, done: o.done, early: end.met && o.round.level < 2 });
     if (camp.phase !== 'shop') break;
     if (camp.gift.length) camp.take(camp.gift[0]);
     for (let turn = 0; turn < 3; turn++) {
@@ -60,11 +60,14 @@ export function whole(seed, sk, rules) {
 }
 export const items = (k, rng, kind) => { const n = Math.min(5, k), ids = shuffle(CURIOS.map((c) => c.id), rng); return [kind === 'none' ? [] : kind === 'good' ? ['glue', 'encore', 'candle', 'block', 'hot'].slice(0, n) : ids.slice(0, n), kind === 'none' ? [] : [shuffle(BOOSTERS.map((b) => b.id), rng)[0]]]; };
 if (process.argv[1]?.endsWith('campaign-check.mjs')) {
+  // To try other goals: SCALE=1.2 or SCALE=1,1,1.1,... (one a painting)
+  if (process.env.SCALE) { const k = process.env.SCALE.split(',').map(Number); STANDARD.forEach((p, i) => { p.goal = Math.round(p.goal * (k[i] ?? k[k.length - 1]) / 500) * 500; }); }
+  if (process.env.ONLY) for (const k of Object.keys(PRESETS)) if (k !== process.env.ONLY) delete PRESETS[k];
   const SHAPES = ['rect', 'outside', ...Object.keys(MASKS)];
   if (MODE === 'whole') for (const [name, rules] of Object.entries(PRESETS)) for (const [sn, sk] of Object.entries(SKILL)) {
     const all = Array.from({ length: N }, (_, s) => whole(s * 31 + 7, sk, rules));
     const at = STANDARD.map((_, i) => { const tries = all.flatMap((a) => a.log.filter((l) => l.index === i)); return tries.length ? `${share(tries, (l) => l.met).trim()}×${pc(tries.map((l) => l.ratio), .5).toFixed(1)}` : '-'; });
-    console.log(`${name.padEnd(7)} ${sn.padEnd(8)} won ${share(all, (a) => a.won)} | reached ${(all.reduce((x, a) => x + a.reached + 1, 0) / N).toFixed(1)} | met × median score/goal: ${at.join('  ')}`);
+    console.log(`${name.padEnd(7)} ${sn.padEnd(8)} won ${share(all, (a) => a.won)} | met before level 3 ${share(all.flatMap((a) => a.log.filter((l) => l.met)), (l) => l.early)} | reached ${(all.reduce((x, a) => x + a.reached + 1, 0) / N).toFixed(1)} | met × median score/goal: ${at.join('  ')}`);
   }
   if (MODE === 'daily') {
     const out = {};

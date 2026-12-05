@@ -1,6 +1,6 @@
 // A custom game: one painting with every rule chosen by the player, and the address that brings it back.
 import { CUTS, type CutStyle } from './cut.ts';
-import { BOOSTERS, BOSSES, CURIOS, EYES, VILLAINS, type Boss } from './items.ts';
+import { BOOSTERS, BOSSES, CURIOS, EYES, THEMED, VILLAINS, type Boss } from './items.ts';
 import { makeLayout, MASKS, SHAPE_NAMES, shapeLayout, type Layout, type Shape } from './layout.ts';
 import type { Level } from './round.ts';
 import { BOOSTER_SLOTS, CURIO_SLOTS } from './run.ts';
@@ -26,7 +26,7 @@ export interface Custom {
   seed: number | null;
 }
 export const PLAIN: Custom = { art: null, board: '5x7', split: '3', secs: 60, goal: 0, boss: null, cut: 'classic', alike: true, curios: [], boosters: [], seed: null };
-export const ALL_BOSSES: Boss[] = [...new Map([...BOSSES, ...VILLAINS].map((b) => [b.id, b])).values()];
+export const ALL_BOSSES: Boss[] = [...new Map([...THEMED, ...BOSSES, ...VILLAINS].map((b) => [b.id, b])).values()];
 export const SPLITS: [Split, string][] = [['1', 'One level'], ['3', 'Three levels'], ['outside', 'Three levels, border first']];
 type Odd = Exclude<Shape, 'rect'>;
 const ODD = Object.keys(MASKS) as Odd[];

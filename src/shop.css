@@ -10,7 +10,9 @@
 .pips { display: inline-flex; gap: 4px; vertical-align: middle; }
 .pips i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; opacity: .5; }
 .pips i.on { background: #f2b21b; border-color: #8a5a00; opacity: 1; }
-.named { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+/* The name sits on the line of text around it; only the icon is centred on it. */
+.named { white-space: nowrap; }
+.named .tile { vertical-align: middle; margin-right: 6px; }
 .named .tile { --size: 28px; box-shadow: inset 0 0 0 1px #fff6; }
 #guide dt .named .tile, #guide h3 .named .tile { --size: 24px; }
 .eyes .tile, .door > span .tile { --size: 22px; vertical-align: middle; }
@@ -183,11 +185,19 @@ body.short #card:not(:has(.shop)) .foot-row { bottom: -10px; }
 .how summary { font-weight: 700; }
 #card p.which { opacity: .85; margin-top: 2px; }
 /* What hangs beside a painting. */
-.label { width: fit-content; max-width: min(56ch, 100%); margin: 10px auto; padding: 8px 14px; text-align: left; background: #fffdf6; color: #26201c; border-radius: 2px; box-shadow: 0 2px 5px #0005; font-size: 14px; font-weight: 400; line-height: 1.35; }
+/* A museum plaque: dark lacquer, a gilt rule inside, a gold initial. */
+.label { --gilt: #e2bd62; width: fit-content; max-width: min(58ch, 100%); margin: 12px auto; padding: 13px 20px 13px; text-align: left; color: #f5ead2; border-radius: 6px; font-size: 14.5px; font-weight: 400; line-height: 1.42;
+  background: radial-gradient(120% 90% at 0% 0%, #ffffff14, #0000 60%), linear-gradient(155deg, #26384a, #16212d); border: 1px solid #8a6a2c;
+  box-shadow: inset 0 0 0 4px #0000, inset 0 0 0 5px #e2bd6266, 0 1px 0 #ffffff22 inset, 0 6px 16px #0007; }
+.label .kicker { display: block; margin: 0 0 7px; font-family: var(--display, var(--font)); font-size: 11.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--gilt); }
+.label .kicker::after { content: ''; display: block; width: 46px; height: 2px; margin-top: 6px; background: linear-gradient(90deg, var(--gilt), #0000); }
 #card .label p { margin: 0; text-wrap: pretty; }
-#card .label p + p, #card .label b + p, #card .label summary + p { margin-top: 5px; }
-#card .label .more { border-top: 1px solid #0003; padding-top: 5px; }
-.label.note { border-left: 5px solid #d9a02b; width: auto; }
+#card .label > .kicker + p::first-letter { float: left; font-family: var(--display, Georgia, serif); font-size: 2.75em; line-height: .82; padding: 4px 7px 0 0; color: var(--gilt); text-shadow: 0 1px 0 #0008; }
+#card .label p + p, #card .label summary + p { margin-top: 7px; }
+#card .label .more { border-top: 1px solid #e2bd6244; padding-top: 7px; color: #d9cdb2; font-size: 13px; font-style: italic; }
+.label .gilt { display: inline-block; width: 15px; height: 11px; margin-right: 7px; vertical-align: -1px; border: 3px solid var(--gilt); border-radius: 1px; box-shadow: inset 0 0 0 1px #0006, 0 0 6px #e2bd6288; }
+.label.note { --gilt: #f0c981; width: auto; background: radial-gradient(120% 90% at 0% 0%, #ffffff14, #0000 60%), linear-gradient(155deg, #5b2433, #34121c); }
+.label summary { color: var(--gilt); }
 .plainbtn { all: unset; cursor: pointer; }
 .plainbtn:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .plainbtn:hover .hung img { filter: brightness(1.08); }

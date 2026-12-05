@@ -218,16 +218,71 @@ export interface BossRules {
   stroke?: number;
   /** The most paint the palette holds. */
   palette?: number;
+  /** Every so many seconds of play, a loose piece is carried back to the box. */
+  thief?: number;
+  /** Every so many seconds of play, the loose pieces change places. */
+  shuffle?: number;
+  /** Loose pieces lie in the dark: lit only near the hand, by a wandering spotlight too, or by lightning now and then. */
+  dark?: 'lamp' | 'spot' | 'storm';
+  /** Loose pieces darken as the clock of the level runs down. */
+  dusk?: boolean;
+  /** Loose pieces show their backs until picked up. */
+  facedown?: boolean;
+  /** Loose pieces lie upside down until picked up. */
+  mirror?: boolean;
+  /** The reference is blurred. */
+  fog?: boolean;
+  /** The reference is broken into blocks of colour. */
+  planes?: boolean;
 }
-export interface Boss { id: string; name: string; text: string; rules: BossRules; /** Too much for a first boss. */ hard?: boolean }
+export interface Boss {
+  id: string; name: string; text: string; rules: BossRules; /** Too much for a first boss. */ hard?: boolean;
+  /** The painting it is named after, which hangs as the boss painting when it can. */ art?: string;
+  /** Whether it comes first, second or last in a campaign. */ tier?: 1 | 2 | 3;
+  /** What carries pieces away, or moves them. */ by?: 'crow' | 'wind' | 'hand' | 'wave' | 'dance';
+}
 export const BOSSES: Boss[] = [
   { id: 'miser', name: 'The Miser', text: 'Placing a single piece scores nothing', rules: { solo: 0 }, hard: true },
   { id: 'draft', name: 'The Draft', text: 'The flow dries twice as fast', rules: { heat: 0.5 } },
   { id: 'critic', name: 'The Critic', text: 'Every mistake costs 6 seconds', rules: { mistakeTime: 6 } },
 ];
-/** Campaign bosses. All but the first also stop the flow at ×3 on the last level. */
+/** Bosses named after paintings, each with a way of its own. Campaigns meet these. */
+export const THEMED: Boss[] = [
+  { id: 'kitchen', name: 'The Dark Kitchen', art: 'fireplace', tier: 1, text: 'Loose pieces lie in the dark. Only the ones near your hand are lit', rules: { dark: 'lamp' } },
+  { id: 'crows', name: 'The Crows', art: 'wheat-field', tier: 2, by: 'crow', text: 'Every 8 seconds a crow carries a loose piece back to the box', rules: { thief: 8 } },
+  { id: 'mistral', name: 'The Mistral', art: 'cypresses', tier: 3, by: 'wind', text: 'Every 8 seconds the wind blows the loose pieces to new places, and the flow dries faster', rules: { shuffle: 8, heat: 0.7 } },
+  { id: 'fog', name: 'London Fog', art: 'parliament', tier: 1, text: 'The reference is lost in fog', rules: { fog: true } },
+  { id: 'reflections', name: 'Reflections', art: 'water-lilies', tier: 2, text: 'Loose pieces lie upside down, like reflections in the pond, until you pick them up', rules: { mirror: true } },
+  { id: 'dusk', name: 'Dusk', art: 'wheatstacks', tier: 3, text: 'The light fades as the clock runs down, and loose pieces lie upside down until you pick them up', rules: { dusk: true, mirror: true } },
+  { id: 'cards', name: 'The Card Players', art: 'card-players', tier: 1, text: 'Loose pieces lie face down until you pick them up', rules: { facedown: true } },
+  { id: 'mountain', name: 'The Mountain', art: 'sainte-victoire', tier: 2, text: 'The reference is broken into blocks of colour', rules: { planes: true } },
+  { id: 'table', name: 'The Tilted Table', art: 'basket-apples', tier: 3, by: 'wave', text: 'Every 8 seconds the loose pieces roll to new places, and the reference is in blocks of colour', rules: { shuffle: 8, planes: true } },
+  { id: 'star', name: 'The Star', art: 'the-star', tier: 1, text: 'The stage is dark. A spotlight wanders over the loose pieces, and your hand lights a few', rules: { dark: 'spot' } },
+  { id: 'class', name: 'The Dance Class', art: 'dance-class', tier: 2, by: 'dance', text: 'Every 7 seconds the loose pieces change places, like dancers', rules: { shuffle: 7 } },
+  { id: 'opera', name: 'Opening Night', art: 'opera-ballet', tier: 3, by: 'dance', text: 'A dark stage with a wandering spotlight, and every 9 seconds the loose pieces change places', rules: { dark: 'spot', shuffle: 9 } },
+  { id: 'ejiri', name: 'The Wind at Ejiri', art: 'ejiri', tier: 1, by: 'wind', text: 'Every 9 seconds the wind blows a loose piece back into the box', rules: { thief: 9 } },
+  { id: 'wave', name: 'The Great Wave', art: 'great-wave', tier: 2, by: 'wave', text: 'Every 8 seconds a wave washes the loose pieces to new places', rules: { shuffle: 8 } },
+  { id: 'storm', name: 'Storm below the Summit', art: 'storm-fuji', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 10 seconds the wind takes a loose piece', rules: { dark: 'storm', thief: 10 } },
+  { id: 'orion', name: 'Blind Orion', art: 'orion', tier: 1, text: 'Orion cannot see, and the reference is lost in mist', rules: { fog: true } },
+  { id: 'pickpockets', name: 'The Pickpockets', art: 'fortune-teller', tier: 2, by: 'hand', text: 'Every 8 seconds a pickpocket slips a loose piece back into the box', rules: { thief: 8 } },
+  { id: 'toledo', name: 'Storm over Toledo', art: 'toledo', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 9 seconds the wind moves the loose pieces', rules: { dark: 'storm', shuffle: 9 } },
+  { id: 'gulf', name: 'The Gulf Stream', art: 'gulf-stream', tier: 1, by: 'wave', text: 'Every 10 seconds a wave washes the loose pieces to new places', rules: { shuffle: 10 } },
+  { id: 'northeaster', name: 'Northeaster', art: 'northeaster', tier: 2, by: 'wind', text: 'Every 8 seconds the gale blows a loose piece back into the box', rules: { thief: 8 } },
+  { id: 'crossing', name: 'The Night Crossing', art: 'delaware', tier: 3, by: 'wave', text: 'Loose pieces lie in the dark, lit only near your hand, and every 9 seconds the ice moves them', rules: { dark: 'lamp', shuffle: 9 } },
+];
+/** Bosses of the arcade and of your own rules, from before. All but the first also stop the flow at ×3 on the last level. */
 export const VILLAINS: Boss[] = [...BOSSES.filter((b) => b.id !== 'draft'), { id: 'hoarder', name: 'The Hoarder', text: 'You can hold only 5 pieces', rules: { capacity: -3 } },
   { id: 'purist', name: 'The Purist', text: 'Strokes come half as often', rules: { stroke: 2 } }, { id: 'minimalist', name: 'The Minimalist', text: 'The palette holds at most 60 paint', rules: { palette: 60 } }];
+/** A campaign's three bosses: ones whose paintings it holds where it can, so an artist meets their own; the first gentle, the last the hardest. */
+export function bossesFor(has: (art: string) => boolean, rng: () => number): Boss[] {
+  const used = new Set<string>();
+  return ([1, 2, 3] as const).map((tier) => {
+    const all = THEMED.filter((b) => b.tier === tier && !used.has(b.id));
+    const held = all.filter((b) => has(b.art!)), from = held.length ? held : all, b = from[Math.floor(rng() * from.length)]!;
+    used.add(b.id);
+    return b;
+  });
+}
 export const CHAIN_CAP = 4;
 /** The same bosses, never a hard one first. */
 export function gentleFirst(list: readonly Boss[]): Boss[] {
@@ -236,7 +291,7 @@ export function gentleFirst(list: readonly Boss[]): Boss[] {
 }
 
 export const curio = (id: string): Curio => (CURIOS.find((c) => c.id === id) ?? EYES.find((c) => c.id === id) ?? PAIRS.find((c) => c.id === id))!;
-export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? null;
+export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? THEMED.find((b) => b.id === id) ?? null;
 export const booster = (id: string): Booster => (BOOSTERS.find((b) => b.id === id) ?? TRIAL_SUPPLIES.find((b) => b.id === id))!;
 export function modsFor(ids: readonly string[], polish: Record<string, number> = {}): Mods {
   const m = baseMods();

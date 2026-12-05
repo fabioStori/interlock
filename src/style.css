@@ -49,6 +49,7 @@ body.right #hud { left: auto; right: 14px; }
 #reference { margin: 0; flex: 0 1 auto; min-height: 120px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--paper); color: var(--ink); border-radius: var(--radius); padding: 9px 9px 7px; box-shadow: var(--edge); }
 #lid { min-height: 0; max-width: 100%; flex: 0 1 auto; object-fit: contain; }
 #lid.landed { animation: landed .5s; }
+#lid.fog { filter: blur(6px) saturate(0.7) brightness(1.08); } /* a boss: the reference lost in fog */
 #lid-title { font-size: 12px; font-weight: 400; line-height: 1.2; max-width: 100%; text-align: center; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; flex: none; }
 .flying { position: fixed; z-index: 6; pointer-events: none; transform-origin: 0 0; }
 #plate { text-align: center; font-size: 19px; line-height: 1.15; flex: none; }
@@ -140,7 +141,7 @@ body.tight .tip .who { display: block; }
 #flash.on { animation: flash .4s; }
 
 /* Title, choices, shop, results */
-#overlay { position: fixed; inset: 0; display: grid; place-items: center; background: var(--veil); }
+#overlay { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--veil); } /* over the score box, under tips and settings */
 #overlay.solid { background: var(--ground); }
 #card { width: min(900px, calc(100vw - 40px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); color: var(--text); border: var(--panel-line, 0); border-radius: calc(var(--radius) * 2); padding: 22px 30px; text-align: center; box-shadow: 0 8px 0 #0007; animation: slam .25s cubic-bezier(.2,1.4,.4,1); }
 #card h1 { font-family: var(--display, var(--font)); font-size: 80px; line-height: 1; margin: 0 0 6px; color: var(--head); letter-spacing: var(--tight, 0); }
@@ -188,6 +189,7 @@ fieldset.form legend { font-size: 13px; padding: 0; margin-bottom: 2px; }
 .door { width: min(330px, 44%); background: var(--paper); color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 14px 14px 12px; border-radius: calc(var(--radius) * 1.4); }
 .doors.three .door { width: min(270px, 31%); }
 .door.special { outline: 3px dashed var(--accent); outline-offset: -8px; }
+.door .odd { font-style: normal; font-size: 12px; font-weight: 700; color: var(--accent); }
 .door .covered { width: 88%; height: 150px; margin-bottom: 4px; }
 .door .covered { transition: transform .15s; }
 .door:hover .covered { transform: scale(1.04) rotate(-1deg); }

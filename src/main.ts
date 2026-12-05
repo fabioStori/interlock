@@ -14,7 +14,7 @@ import { pips, tile } from './icons';
 import { guideHtml, readyHtml, turnTo, type Page } from './guide';
 import { STANDARD, type Art } from './core/campaign';
 import { dayKey, dayNumber } from './core/daily';
-import { booster, curio, type Eye, type ShelfId } from './core/items';
+import { booster, curio, type BossRules, type Eye, type ShelfId } from './core/items';
 import { Round, type BoardSpec, type GameEvent, type Parts } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
@@ -93,12 +93,20 @@ async function main(): Promise<void> {
   }
   const sketch = () => [0.5, 0.36, 0.24][Math.min(2, Math.floor(run.index / 3))]!;
   /** The reference shows the same crop and colours as the board. */
-  function showLid(i: Art, picture: Picture, title: string | null = null): void {
+  function showLid(i: Art, picture: Picture, title: string | null = null, rules: BossRules = {}): void {
     info = i;
-    const c = document.createElement('canvas'), w = 720;
+    const c = document.createElement('canvas'), w = 720, g = c.getContext('2d')!;
     c.width = w;
     c.height = Math.round((w * picture.canvas.height) / picture.canvas.width);
-    c.getContext('2d')!.drawImage(picture.canvas, 0, 0, w, c.height);
+    if (rules.planes) { // a boss breaks it into blocks of colour, about two to a piece's width
+      const small = document.createElement('canvas'), across = Math.max(6, (round?.board.cols ?? 6) * 2);
+      small.width = across;
+      small.height = Math.max(4, Math.round((across * c.height) / w));
+      small.getContext('2d')!.drawImage(picture.canvas, 0, 0, small.width, small.height);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(small, 0, 0, w, c.height);
+    } else g.drawImage(picture.canvas, 0, 0, w, c.height);
+    $('lid').classList.toggle('fog', !!rules.fog);
     $<HTMLImageElement>('lid').src = c.toDataURL('image/jpeg', 0.9);
     $('lid-title').textContent = title ? `${title} (${i.artist})` : `${i.title}, ${i.artist}`;
     $<HTMLImageElement>('lid').alt = `The finished painting: ${i.title}`;
@@ -124,7 +132,7 @@ async function main(): Promise<void> {
     clockless = !!b.clockless;
     $('hud').classList.toggle('boss', b.boss);
     $('target').textContent = Number.isFinite(round.spec.target) ? num(round.spec.target) : 'None';
-    showLid(b.info, b.picture, b.title ?? null);
+    showLid(b.info, b.picture, b.title ?? null, round.rules);
     // The first few paintings explain each score; later, a tap on the ticket does.
     explaining = mode !== 'practice' && stored<number>(EXPLAINED, 0) < EXPLAIN_FOR;
     if (explaining) store(EXPLAINED, stored<number>(EXPLAINED, 0) + 1);
@@ -709,7 +717,7 @@ async function main(): Promise<void> {
     const dt = t.deltaMS / 1000;
     clockTime += dt;
     if (!paused) {
-      if (round && playing) { const events = (clockless && (round.clock = 1), round.tick(dt)); if (events.length) view.onEvents(events); }
+      if (round && playing) { const events = (clockless && (round.clock = 1), round.tick(dt)); if (events.length) { view.react(events); view.onEvents(events); } }
       view.update(dt);
     }
     hud(dt);
