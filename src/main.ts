@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, payRows, plural, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, patchesHtml, payRows, plural, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { Coach } from './coach';
 import { CustomUi } from './custom-ui';
 import { fromQuery } from './core/custom';
@@ -18,6 +18,7 @@ import { booster, curio, type BossRules, type Eye, type ShelfId } from './core/i
 import { Round, type BoardSpec, type GameEvent, type Parts } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
+import { VERSION } from './patches';
 import { bindSettings, settingsHtml, startSettings } from './settings';
 import { BEST, dailyLog, firstTip, gallery, keepLook, keepMine, LOG, mixes, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
 import { ideasCard, museumCard } from './trials';
@@ -473,7 +474,7 @@ async function main(): Promise<void> {
     coach = null;
   }
   function ready(): void {
-    card(readyHtml({ title: 'To the title', campaign: 'Start the campaign', arcade: 'Start playing' }[onward], onward !== 'title'));
+    card(readyHtml({ title: 'To the main menu', campaign: 'Start the campaign', arcade: 'Start playing' }[onward], onward !== 'title'));
     $('go').onclick = { title, campaign: newCampaign, arcade: newRun }[onward];
     if (onward !== 'title') $('home').onclick = title;
     $('go').focus();
@@ -513,7 +514,7 @@ async function main(): Promise<void> {
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
       <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button><button class="quiet" id="prefs">Settings</button><button class="quiet" id="ideas">New ideas</button>${twists().has('museum') ? '<button class="quiet" id="museum">Museum</button>' : ''}</div>
       ${best ? `<p>Best arcade run: ${num(best)}</p>` : ''}
-      <p class="foot"><button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p>`);
+      <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p>`);
     $('log').onclick = async () => {
       const log = JSON.stringify({ arcade: stored(LOG, []), campaign: stored(PAINTINGS, []) });
       $('log').textContent = await navigator.clipboard.writeText(log).then(() => 'Copied. Paste it in a message', () => 'This browser blocked copying');
@@ -526,6 +527,7 @@ async function main(): Promise<void> {
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
     $('looks').onclick = () => looks();
+    $('patches').onclick = () => { card(patchesHtml()); $('home').onclick = title; $('home').focus({ preventScroll: true }); };
     $('prefs').onclick = () => {
       card(`<h2>Settings</h2>${settingsHtml()}<div class="row"><button class="big-btn" id="home">Back</button></div>`);
       bindSettings($('card'));
@@ -647,7 +649,7 @@ async function main(): Promise<void> {
     const advice = adviceFor(r, run);
     card(`<h2>${num(r.spec.target - r.score)} short</h2><p>${esc($('round-name').textContent ?? '')}: ${num(r.score)} of ${num(r.spec.target)}</p>
       <p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo} · Mistakes ${r.mistakes}</p><p>Run total ${num(runScore)}. ${saveBest()}</p>${advice ? tipHtml(advice) : ''}
-      <div class="row"><button class="quiet" id="home">Title</button><button class="big-btn" id="go">Go again <kbd>Enter</kbd></button></div>`);
+      <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Go again <kbd>Enter</kbd></button></div>`);
     $('go').onclick = newRun;
     $('home').onclick = title;
     $('go').focus();
@@ -655,7 +657,7 @@ async function main(): Promise<void> {
   function victory(r: Round): void {
     sounds.target();
     card(`<h2>The gallery is complete!</h2><p>Run total ${num(runScore)}. ${saveBest()}</p><p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo}</p>
-      <div class="row"><button class="quiet" id="home">Title</button><button class="quiet" id="more">Keep going (endless)</button><button class="big-btn" id="go">New run</button></div>`);
+      <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="more">Keep going (endless)</button><button class="big-btn" id="go">New run</button></div>`);
     $('go').onclick = newRun;
     $('home').onclick = title;
     $('more').onclick = () => arcadeShop(r);

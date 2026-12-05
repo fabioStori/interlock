@@ -29,7 +29,7 @@ export const readyHtml = (go: string, withTitle: boolean): string => `<h2>The ru
   <li><b>Look-alikes are painted in.</b> When many pieces look the same, some are already in place, and add paint to the palette.</li>
   <li><b>Use your supplies.</b> Each works once: ${say('click it, or press its number', 'tap it. Hold it to read what it does')}.</li>
   <li><b>Forgot a rule?</b> ${say('Press <kbd>G</kbd> for the guide', 'Tap <b>Pause</b>, then <b>Guide</b>')}. It stops the clock.</li></ul>
-  <div class="row">${withTitle ? '<button class="quiet" id="home">Title</button>' : ''}<button class="big-btn" id="go">${go}</button></div>`;
+  <div class="row">${withTitle ? '<button class="quiet" id="home">Main menu</button>' : ''}<button class="big-btn" id="go">${go}</button></div>`;
 
 const svg = (body: string) => `<svg viewBox="-50 -50 100 100" aria-hidden="true">${body}</svg>`;
 const star = Array.from({ length: 20 }, (_, i) => { const r = i % 2 ? 29 : 42, a = (i / 20) * 2 * Math.PI - Math.PI / 2; return `${(r * Math.cos(a)).toFixed(1)},${(r * Math.sin(a)).toFixed(1)}`; }).join(' ');

@@ -1,0 +1,111 @@
+// What changed in each version: one patch for each published change, newest first.
+export interface Patch { version: string; date: string; title: string; notes: string[] }
+
+export const PATCHES: Patch[] = [
+  {
+    version: 'v0.14', date: '4 December 2026', title: 'Patch notes',
+    notes: [
+      'These patch notes, opened from the main menu.',
+      'The buttons that went back to the title screen are now called Main menu.',
+    ],
+  },
+  {
+    version: 'v0.13', date: '4 December 2026', title: 'Painted looks',
+    notes: [
+      'Six new looks after Monet, Van Gogh, Hokusai, Seurat, Cézanne and Vermeer, replacing the old five. Each is painted in your browser, so it fits any screen.',
+      'Each look moves a little: light on the lily pond, stars that twinkle, mist over the waves, summer sun, cloud shadows on the mountain, a beam from Vermeer’s window.',
+      'Each look has its own lettering, colours and frame.',
+      'The Studio, on the Looks card: choose a painter’s brushwork, take colours from a look or from any painting you have hung, and pick a frame. More frames come with paintings hung in gold.',
+    ],
+  },
+  {
+    version: 'v0.12', date: '4 December 2026', title: 'Themed bosses',
+    notes: [
+      'Each campaign’s bosses play on its paintings: crows that carry pieces off, the mistral and the great wave stirring the table, London fog over the reference, lightning storms and more.',
+      'Goals rise, gently at first, and more so when helpful ideas are on.',
+      'A finished painting now pops in under a second.',
+      'Wall labels and notes are museum plaques, and the gold frame is explained.',
+    ],
+  },
+  {
+    version: 'v0.11', date: '4 December 2026', title: 'Artist campaigns',
+    notes: [
+      'Monet, Cézanne, Degas and Hokusai campaigns, with 31 new paintings.',
+      'The campaign brings in tools, shelves and new ideas a few at a time.',
+      'New tools meant to work together as schools of play.',
+      'Finished paintings celebrate by painter, subject and how it went.',
+      'Regions show faintly, and only while a piece is held.',
+    ],
+  },
+  {
+    version: 'v0.10', date: '4 December 2026', title: 'Parts marked by hand',
+    notes: [
+      'Every painting has its skies, water, fields, trees, figures and faces marked by hand.',
+      'Borrowing and commissions swap sky for sky and fields for fields, and whole faces for whole faces.',
+    ],
+  },
+  {
+    version: 'v0.9', date: '4 December 2026', title: 'Mixing paintings',
+    notes: [
+      'Borrowed sky, an idea on trial: swap a part for the same part of a painting you have hung.',
+      'Commissions, an idea on trial: a patron’s area from another painting on your canvas.',
+      'While a piece is held, the points it would make show beside it.',
+      'Separate volume for music and for effects, and more music.',
+    ],
+  },
+  {
+    version: 'v0.8', date: '4 December 2026', title: 'Sound on iPhones',
+    notes: ['On iPhones, music tracks no longer pile up, and piece sounds play.'],
+  },
+  {
+    version: 'v0.7', date: '4 December 2026', title: 'New ideas on trial',
+    notes: [
+      'Five ideas to switch on from the New ideas card: forgeries, the painting comes alive, pastiche, your museum and mise en abyme.',
+      'They change campaigns and custom games, never the daily challenge or arcade.',
+    ],
+  },
+  {
+    version: 'v0.6', date: '3 December 2026', title: 'A painting finishes itself',
+    notes: ['Once its goal is reached, the pieces left glide home and varnish spreads over the painting.'],
+  },
+  {
+    version: 'v0.5', date: '3 December 2026', title: 'Daily challenge',
+    notes: [
+      'A daily challenge, the same for everyone each day.',
+      'Themed campaigns and difficulty settings.',
+      '57 new paintings.',
+      'Five new board shapes, more cuts, tools and supplies, and wall labels.',
+      'A clear view of the painting while holding a piece.',
+    ],
+  },
+  {
+    version: 'v0.4', date: '3 December 2026', title: 'Shop and paintbox',
+    notes: [
+      'A new shop: a drawing for every item, and drag to reorder.',
+      'The paintbox: tools kept for good, packed before a campaign.',
+      'Studies to choose after a missed goal, and easier goals from the fifth painting.',
+      'Pieces that look alike are painted in for you.',
+      'A track of music for each painting.',
+    ],
+  },
+  {
+    version: 'v0.3', date: '3 December 2026', title: 'Phones',
+    notes: ['A layout for phones, upright and on their side, with touch controls and the same rules.'],
+  },
+  {
+    version: 'v0.2', date: '3 December 2026', title: 'A first player’s pass',
+    notes: [
+      'The tutorial can no longer get stuck, and has Next and End tutorial buttons.',
+      'A full guide, with a page for each mode.',
+      'Campaign: an introduction, a route, a keepsake, and a gentler start and first boss.',
+      'Custom mode, with a link to share your rules.',
+    ],
+  },
+  {
+    version: 'v0.1', date: '3 December 2026', title: 'The first version',
+    notes: ['Arcade and campaign: rebuild old master paintings piece by piece against the clock.'],
+  },
+];
+
+/** The version being played. */
+export const VERSION = PATCHES[0]!.version;

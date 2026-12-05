@@ -13,6 +13,7 @@ import type { Round } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Run } from './core/run';
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
+import { PATCHES, VERSION } from './patches';
 import { notesOf, type Choice, type Frame } from './store';
 import { FRAME_ORDER, FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
@@ -94,7 +95,7 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
     <h3>Difficulty</h3><div class="stocks four">${DIFFICULTIES.map(level).join('')}</div>${own}
     <h3>Paintings <small>each boss beaten in a themed campaign tells you a little more about its subject</small></h3>
     ${kinds.map((k) => `<div class="themes" role="group" aria-label="${k}">${k === 'All' ? '' : `<h4>By ${k.toLowerCase()}</h4>`}<div class="stocks">${COLLECTIONS.filter((x) => x.kind === k).map(chip).join('')}</div></div>`).join('')}
-    <div class="row foot-row"><button class="quiet" id="home">Title</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pack ? 'Pack your paintbox' : 'Start'}</button></div>`;
+    <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pack ? 'Pack your paintbox' : 'Start'}</button></div>`;
 }
 function howHtml(c: Campaign): string {
   const bosses = STANDARD.flatMap((p, i) => (p.boss ? [i + 1] : []));
@@ -124,7 +125,7 @@ export function packHtml(p: Pack, owned: readonly string[], bosses: number): str
     <h3>Start with</h3>
     <div class="stocks">${step('coins', 'coin', `$${4 + p.coins * COINS_PER_POINT}`, `1 point for $${COINS_PER_POINT} more`, p.coins > 0, p.coins < MOST_COINS && left > 0)}</div>
     <p>Each boss you beat, in any campaign, adds a point.</p>
-    <div class="row foot-row"><button class="quiet" id="home">Title</button><button class="quiet" id="none">Take nothing</button><button class="big-btn" id="go">Start</button></div>`;
+    <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="none">Take nothing</button><button class="big-btn" id="go">Start</button></div>`;
 }
 
 /** The collection and the difficulty, in a line. */
@@ -180,12 +181,12 @@ export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId |
   const met = c.gallery.filter((h) => h.met !== false), gold = met.filter((h) => h.gold).length;
   const wall = `<div class="wall">${met.map((h) => { const a = c.art.find((x) => x.id === h.id)!; return `<figure class="hung ${h.gold ? 'gold' : 'patched'}"><img src="${base}${a.file}" alt="${esc(a.title)}"></figure>`; }).join('')}</div>`;
   if (o.won) return `<h2>The gallery is complete!</h2>${routeHtml(c)}<p>${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.</p>
-    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}<div class="row"><button class="quiet" id="home">Title</button><button class="big-btn" id="go">New campaign</button></div>`;
+    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}<div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">New campaign</button></div>`;
   return `<h2>${num(Math.max(1, goal - o.score))} short</h2>${routeHtml(c)}
     <p>${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.</p>
     ${advice ? tipHtml(advice) : ''}${keepHtml(keep)}
     <dl class="plain"><dt>Kept</dt><dd>Looks, beaten bosses, the gallery and your paintbox</dd><dt>Starts over</dt><dd>Coins, supplies, the other tools, their polish and your place</dd></dl>
-    ${wall}<div class="row"><button class="quiet" id="home">Title</button><button class="big-btn" id="go">Try again</button></div>`;
+    ${wall}<div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Try again</button></div>`;
 }
 
 /** Which tools go into the paintbox for good. */
@@ -276,7 +277,7 @@ export function customHtml(c: Custom, art: readonly Art[]): string {
     <fieldset class="form"><legend>Tools, always on</legend>${Array.from({ length: CURIO_SLOTS }, (_, i) => `<select name="curio" aria-label="Tool ${i + 1}">${curios(c.curios[i])}</select>`).join('')}</fieldset>
     <div class="form two"><fieldset class="form"><legend>Supplies, one use</legend>${Array.from({ length: BOOSTER_SLOTS }, (_, i) => `<select name="booster" aria-label="Supply ${i + 1}">${boosters(c.boosters[i])}</select>`).join('')}</fieldset>
       ${write('seed', 'Seed <small>empty: a new deal each time</small>', c.seed, 'Random')}</div>
-    <div class="row"><button class="quiet" id="home">Title</button><button class="quiet" id="plain">Reset</button><button class="quiet" id="copy">Copy link</button><button class="big-btn" id="go">Play</button></div>`;
+    <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="plain">Reset</button><button class="quiet" id="copy">Copy link</button><button class="big-btn" id="go">Play</button></div>`;
 }
 
 export function customResultHtml(r: Round, a: Art, img: string, met: boolean): string {
@@ -284,7 +285,7 @@ export function customResultHtml(r: Round, a: Art, img: string, met: boolean): s
   return `<h2>${met ? (goal ? 'Goal reached!' : 'Painting finished!') : goal ? `${num(r.spec.target - r.score)} short` : 'Out of time'}</h2><figure class="hung ${gold ? 'gold' : 'patched'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>
     <p><b>${num(r.score)}</b>${goal ? ` of ${num(r.spec.target)}` : ' points'}${left ? `. ${plural(left, 'piece')} left grey` : ''}${r.settled ? '. The goal was reached, so the rest of the painting placed itself' : ''}</p>
     <p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo} · Mistakes ${r.mistakes}</p>
-    <div class="row"><button class="quiet" id="home">Title</button><button class="quiet" id="change">Change</button><button class="big-btn" id="go">Again</button></div>`;
+    <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="change">Change</button><button class="big-btn" id="go">Again</button></div>`;
 }
 
 // ---- gallery and looks
@@ -303,14 +304,14 @@ export function dailyHtml(c: Custom, a: Art, log: DailyLog, date: string): strin
     ${boss ? `<dt>Boss</dt><dd><b>${esc(boss.name)}.</b> ${esc(boss.text)}</dd>` : ''}
     <dt>Tools</dt><dd>${listed(c.curios)}</dd><dt>Supplies</dt><dd>${listed(c.boosters)}</dd>
     <dt>So far</dt><dd>${log.best ? `Best today <b>${num(log.best)}</b>${log.met ? ', goal reached' : ''}. ` : 'Not played yet today. '}${log.streak ? `Goal reached ${plural(log.streak, 'day')} in a row.` : ''}</dd></dl>
-    <div class="row"><button class="quiet" id="home">Title</button><button class="big-btn" id="go">Play</button></div>`;
+    <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Play</button></div>`;
 }
 export function dailyResultHtml(r: Round, a: Art, img: string, met: boolean, log: DailyLog, date: string, best: boolean): string {
   const left = r.patched.length;
   return `<h2>${met ? 'Goal reached!' : `${num(r.spec.target - r.score)} short`}</h2><p class="which">Daily challenge, ${esc(date)}</p><figure class="hung ${left ? 'patched' : 'gold'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>${wallLabel(a, !left)}
     <p><b>${num(r.score)}</b> of ${num(r.spec.target)}${best ? ', your best today' : log.best > r.score ? `. Your best today is ${num(log.best)}` : ''}</p>
     <p>${log.streak ? `Goal reached <b>${plural(log.streak, 'day')} in a row</b>. A new challenge comes tomorrow.` : 'Reach the goal to start a row of days.'}</p>
-    <div class="row"><button class="quiet" id="home">Title</button><button class="quiet" id="copy">Copy result</button><button class="big-btn" id="go">Again</button></div>`;
+    <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="copy">Copy result</button><button class="big-btn" id="go">Again</button></div>`;
 }
 
 /** A hung painting, seen close, with what its label tells. */
@@ -318,6 +319,12 @@ export function labelHtml(a: Art, frame: Frame, base: string): string {
   return `<h2>${esc(a.title)}</h2><p class="which">${esc(a.artist)}, ${esc(a.date)}</p><figure class="hung close ${frame}"><img src="${base}${a.file}" alt=""></figure>${wallLabel(a, frame === 'gold')}
     <p class="which">Hangs in: ${COLLECTIONS.filter((c) => c.tag && a.tags?.includes(c.tag)).map((c) => esc(c.name)).join(', ') || 'The whole gallery'}</p>
     <div class="row"><button class="big-btn" id="back">Back to the gallery</button></div>`;
+}
+
+/** Every version so far, newest first. */
+export function patchesHtml(): string {
+  const list = PATCHES.map((p) => `<section class="patch${p.version === VERSION ? ' now' : ''}"><h3><b>${p.version}</b> ${esc(p.title)}<small>${p.date}</small></h3><ul>${p.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>`).join('');
+  return `<h2>Patch notes</h2><p>You are playing Interlock ${VERSION}.</p><div class="patches">${list}</div><div class="row"><button class="big-btn" id="home">Back</button></div>`;
 }
 
 export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, names: Record<string, string> = {}): string {

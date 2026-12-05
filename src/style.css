@@ -211,6 +211,14 @@ fieldset.form legend { font-size: 13px; padding: 0; margin-bottom: 2px; }
 .mini { width: 128px; height: 80px; border-radius: 6px; object-fit: cover; display: block; flex: none; background: #0002; }
 .unlock { display: flex; align-items: center; gap: 16px; justify-content: center; background: var(--inset); border-radius: var(--radius); padding: 10px 16px; margin: 10px auto; width: fit-content; text-align: left; }
 .unlock span { display: block; font-weight: 400; }
+.patches { text-align: left; max-width: 660px; margin: 0 auto 6px; }
+.patch { background: var(--inset); border-radius: var(--radius); padding: 10px 16px 8px; margin: 10px 0; }
+.patch.now { outline: 3px solid var(--accent); outline-offset: -3px; }
+.patch h3 { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.patch h3 b { color: var(--head); }
+.patch h3 small { margin-left: auto; font-size: 13px; font-weight: 400; opacity: .75; }
+.patch ul { margin: 0; padding-left: 20px; }
+.patch li { margin: 3px 0; font-weight: 400; }
 body.title :is(#hud, #curios, #boosters, #plaque) { visibility: hidden; }
 .fan { display: flex; justify-content: center; margin: 8px 0 38px; }
 .fan img { width: 152px; height: 112px; object-fit: cover; border: 5px solid #d9a02b; margin: 0 -9px; box-shadow: 0 4px 8px #0006; rotate: calc(var(--i) * 5deg); translate: 0 calc(var(--i) * var(--i) * 4px); animation: deal .45s calc((var(--i) + 2) * .07s) backwards cubic-bezier(.2,1.5,.4,1); }

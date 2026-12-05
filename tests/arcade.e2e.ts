@@ -459,3 +459,15 @@ test('a custom game: the form, no clock, the result, and the same setup from its
   await expect(page.locator('[name=boss]')).toHaveValue('critic');
   expect(errors).toEqual([]);
 });
+
+test('the patch notes open from the main menu and lead back to it', async ({ page }) => {
+  const errors = await open(page, '');
+  const version = await page.evaluate(() => document.getElementById('patches')!.textContent!.match(/v0\.\d+/)![0]);
+  await page.click('#patches');
+  expect(await page.locator('#card h2').textContent()).toBe('Patch notes');
+  expect(await page.locator('.patch.now b').textContent()).toBe(version);
+  expect(await page.locator('.patch b').last().textContent()).toBe('v0.1');
+  await page.click('#home');
+  expect(await page.locator('#campaign').isVisible()).toBe(true);
+  expect(errors).toEqual([]);
+});
