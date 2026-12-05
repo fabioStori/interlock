@@ -33,7 +33,7 @@ describe('the campaign for two', () => {
   it('asks more of a pair than of one player, and every painting has a line and a name for each challenge', () => {
     const names = ['Ana', 'Ben'];
     DUO_PLAN.forEach((p, i) => {
-      expect(p.goal).toBeGreaterThanOrEqual(1.2);
+      expect(p.goal).toBeGreaterThan(1.1);
       expect(p.goal).toBeLessThanOrEqual(1.8);
       expect(challengeLines(i, names)).toHaveLength(p.challenges.length);
       expect(roleLines(i, names)).toHaveLength(p.challenges.length);

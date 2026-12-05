@@ -10,7 +10,7 @@ export interface DuoPainting { challenges: Challenge[]; /** The goal, against on
 export const DUO_PLAN: DuoPainting[] = [
   { challenges: ['halves'], goal: 1.8 },
   { challenges: ['relay'], goal: 1.4 },
-  { challenges: ['reach'], goal: 1.4 },
+  { challenges: ['reach'], goal: 1.15 },
   { challenges: ['eyes'], goal: 1.2 },
   { challenges: ['briefs'], goal: 1.5 },
   { challenges: ['reach', 'briefs'], goal: 1.45 },

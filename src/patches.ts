@@ -3,6 +3,12 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.19', date: '5 December 2026', title: 'A kinder third painting for two',
+    notes: [
+      'Two players: the third painting, the first with Reach, asks for fewer points. Its usual goal falls from 12,600 to 10,400.',
+    ],
+  },
+  {
     version: 'v0.18', date: '5 December 2026', title: 'A freer shop for two',
     notes: [
       'Two players: either of you may now buy as much as the shared purse holds. The one-buy limit and the veto are gone.',
