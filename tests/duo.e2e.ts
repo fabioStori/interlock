@@ -174,3 +174,25 @@ test('the main menu offers two players, and the second hand keys can be changed 
   expect(await page.locator('[data-bind="grab"]').textContent()).toBe('J');
   expect(errors).toEqual([]);
 });
+
+test('two players choose a difficulty for a new campaign, and the pause names the music playing', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#duo');
+  await page.waitForSelector('.duo-levels [data-level]');
+  expect(await page.locator('.duo-levels [data-level]').count()).toBe(3);
+  expect(await page.locator('[data-level="studio"]').getAttribute('aria-pressed')).toBe('true');
+  await page.click('[data-level="master"]');
+  expect(await page.locator('[data-level="master"]').getAttribute('aria-pressed')).toBe('true');
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo.level')))!)).toBe('master');
+  await open(page, '?auto=duo&seed=7');
+  await page.waitForSelector('#lesson-ok');
+  await page.click('#lesson-ok');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await page.waitForFunction(() => document.getElementById('track')!.textContent!.startsWith('♪'));
+  await shot(page, 'duo-track');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#card .track-line');
+  expect(await page.locator('#card .track-line').textContent()).toBe(await page.locator('#track').textContent());
+  expect(errors).toEqual([]);
+});

@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.21', date: '5 December 2026', title: 'What is playing, and how hard',
+    notes: [
+      'The music playing is named in small letters under the painting’s caption, and on the pause card. Hover over it for who plays it. On upright phones it shows when the painting is opened large.',
+      'Two players: choose Sunday Painter, Studio Painter or Old Master for a new campaign, as in a campaign for one. On two devices, the host’s choice counts.',
+    ],
+  },
+  {
     version: 'v0.20', date: '5 December 2026', title: 'The eyes, set right',
     notes: [
       'A tool you already have can no longer be bought again or taken as a prize. A second copy counted twice: two Colour Eyes numbered twice as many pieces. In the shop, a copy shows as Already yours. A save holding a tool twice keeps one.',

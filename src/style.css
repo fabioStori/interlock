@@ -51,6 +51,9 @@ body.right #hud { left: auto; right: 14px; }
 #lid.fog { filter: blur(6px) saturate(0.7) brightness(1.08); } /* a boss: the reference lost in fog */
 #lid-title { font-size: 12px; font-weight: 400; line-height: 1.2; max-width: 100%; text-align: center; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; flex: none; }
 .flying { position: fixed; z-index: 6; pointer-events: none; transform-origin: 0 0; }
+#track { font-size: 11px; line-height: 1.2; max-width: 100%; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+#track:empty { display: none; }
+.track-line { opacity: .75; }
 #plate { text-align: center; font-size: 19px; line-height: 1.15; flex: none; }
 #plate small { display: block; white-space: pre-line; text-wrap: balance; }
 #ticket { text-align: center; background: var(--paper); color: var(--ink); border-radius: var(--radius); padding: 6px 10px; box-shadow: var(--edge); flex: none; }

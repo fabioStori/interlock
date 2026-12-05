@@ -5,7 +5,7 @@ import { sitting, type Host, type ShopAsk } from './campaign-ui';
 import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel } from './cards';
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
-import { USUAL } from './core/difficulty';
+import { DIFFICULTIES, difficultyOf, isDifficulty, PRESETS, type DifficultyId } from './core/difficulty';
 import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, challengesAt, creditLine, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, type Challenge } from './core/duo';
 import { lessonHtml, nameTag, newRules, tagged } from './duo-lessons';
 import { booster, curio, SHELVES, type Boss, type ShelfId } from './core/items';
@@ -23,7 +23,7 @@ import { themeOf } from './view/finale';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 
 const $ = (id: string) => document.getElementById(id)!;
-const SAVE = 'interlock.duo', NAMES = 'interlock.duo.names';
+const SAVE = 'interlock.duo', NAMES = 'interlock.duo.names', LEVEL = 'interlock.duo.level';
 /** Seconds in which the other player can undo a buy. */
 const DUO_ON: ReadonlySet<TwistId> = new Set(DUO_TWISTS);
 const ASKS = new Set<string>(['buy', 'shelf', 'take', 'sell', 'polish', 'counter', 'reroll', 'move', 'undo', 'ready']);
@@ -91,12 +91,15 @@ export class DuoUi {
   setup(): void {
     this.end();
     document.body.classList.add('title');
-    const n = this.names(), saved = this.saved();
+    const n = this.names(), saved = this.saved(), levels = DIFFICULTIES.filter((d) => d.id !== 'own');
+    let level = this.level();
     this.host.card(`<h2>Two players</h2>
       <p>A campaign of ${STANDARD.length} paintings for two, with one goal for the pair. Each painting asks something of you: corners of your own, one sorting while the other fits, a lamp and a pair of hands. The roles swap every painting.</p>
       <div class="duo-names"><label>Your name <input id="me" maxlength="16" value="${esc(n.me)}" autocomplete="off" spellcheck="false"></label>
         <label>Second player <small>one computer only</small> <input id="friend" maxlength="16" value="${esc(n.friend)}" autocomplete="off" spellcheck="false"></label></div>
       ${saved ? `<label class="check"><input type="checkbox" id="saved" checked> Continue the saved campaign: painting ${saved.c.nextUp + 1} of ${STANDARD.length}</label>` : ''}
+      <div class="duo-levels" ${saved ? 'hidden' : ''}><h3>Difficulty <small>for a new campaign; on two devices, the host’s</small></h3>
+        <div class="stocks four">${levels.map((d) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === level}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`).join('')}</div></div>
       <div class="row modes duo-modes">
         <button class="mode main" id="one-pc"><b>One computer</b><span>One plays with the mouse, the other with W A S D and J K L</span></button>
         <button class="mode" id="host-net"><b>Two devices: host</b><span>Opens a game, with a code for the other device</span></button>
@@ -110,12 +113,23 @@ export class DuoUi {
       return got;
     };
     const resume = () => (saved && (document.getElementById('saved') as HTMLInputElement | null)?.checked ? saved.save : null);
+    const box = document.getElementById('saved') as HTMLInputElement | null, row = $('card').querySelector<HTMLElement>('.duo-levels')!;
+    if (box) box.onchange = () => { row.hidden = box.checked; };
+    for (const b of row.querySelectorAll<HTMLElement>('[data-level]')) b.onclick = () => {
+      level = b.dataset.level as Exclude<DifficultyId, 'own'>;
+      store(LEVEL, level);
+      for (const o of row.querySelectorAll('[data-level]')) o.setAttribute('aria-pressed', String(o === b));
+      sounds.pick();
+    };
     $('one-pc').onclick = () => { const g = read(); this.oneComputer(g.me, g.friend, resume()); };
     $('host-net').onclick = () => { const g = read(); void this.hostNet(g.me, resume()); };
     $('join-net').onclick = () => { const g = read(); this.joinCard(g.me); };
     $('home').onclick = () => this.host.title();
     $('one-pc').focus();
   }
+
+  /** The difficulty chosen for a new campaign. */
+  private level(): Exclude<DifficultyId, 'own'> { const v = stored<unknown>(LEVEL, 'studio'); return isDifficulty(v) && v !== 'own' ? v : 'studio'; }
 
   /** Both at one computer: the mouse is the first player, the keys the second. */
   oneComputer(me = this.names().me, friend = this.names().friend, resume: DuoSave | null = null): void {
@@ -220,7 +234,7 @@ export class DuoUi {
     let c: Campaign | null = null;
     try { c = resume ? Campaign.fromJSON(resume.camp, this.host.art) : null; } catch { c = null; }
     if (!c?.duo) {
-      c = new Campaign(seed(), this.host.art, undefined, USUAL, 'all', true);
+      c = new Campaign(seed(), this.host.art, undefined, { ...PRESETS[this.level()] }, 'all', true);
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
     }
     this.c = c;
@@ -348,7 +362,7 @@ export class DuoUi {
   private bossAt(i?: number): Boss | null { const b = this.c?.boss(i) ?? null; return b && this.one && b.one ? { ...b, ...b.one } : b; }
   /** What this painting asks of the two, by name. */
   private planHtml(i = this.c!.index): string {
-    return `<div class="duo-plan"><b class="kicker">${esc(challengeNames(i, this.one))}</b><ul>${this.planLines(i)}</ul></div>`;
+    return `<div class="duo-plan"><b class="kicker">${esc(challengeNames(i, this.one))}</b><ul>${this.planLines(i)}</ul><p class="small">${esc(difficultyOf(this.c!.rules).name)}</p></div>`;
   }
 
   /** One line a rule; with two rules, each says which it is. */

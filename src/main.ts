@@ -1,6 +1,6 @@
 import 'pixi.js/unsafe-eval'; // lets the page forbid code built from text
 import { Application } from 'pixi.js';
-import { music } from './audio/music';
+import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
 import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, patchesHtml, payRows, plural, shopHtml, textOf, tipHtml, type Service } from './cards';
@@ -114,6 +114,13 @@ async function main(): Promise<void> {
     $('lid-title').textContent = title ? `${title} (${i.artist})` : `${i.title}, ${i.artist}`;
     $<HTMLImageElement>('lid').alt = `The finished painting: ${i.title}`;
   }
+
+  // What plays: under the painting, and in the pause card.
+  onTrack(() => {
+    const t = trackNow(), el = $('track');
+    el.textContent = trackLine(t);
+    el.title = t ? `${t.composer}: ${t.title}${t.performer ? `, played by ${t.performer}` : ''}` : '';
+  });
 
   let starting = false; // a double click must not start two rounds
   function once(job: () => Promise<void>): void {
@@ -730,7 +737,7 @@ async function main(): Promise<void> {
     const s = mode === 'duo' ? duo.session : null;
     if (s && !quiet) s.send({ t: 'pause', on: true });
     const leave = mode === 'campaign' ? 'Save and quit' : s ? (s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit') : 'Quit';
-    card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${s ? duo.pauseHtml() : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
+    card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
     $('go').onclick = () => resume();
     $('quit').onclick = mode === 'campaign' ? camp.quit : s ? () => duo.leave() : title;
     bindSettings($('card'));

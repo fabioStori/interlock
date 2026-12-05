@@ -71,6 +71,26 @@ function sync(): void {
   fade();
 }
 
+/** A track's name and maker, from music/music.json. */
+export interface Track { id: string; title: string; composer: string; performer?: string; license?: string }
+let tracks: Map<string, Track> | null = null, asked = false;
+const heard = new Set<() => void>();
+const told = () => { for (const f of heard) f(); };
+function learn(): void {
+  if (asked) return;
+  asked = true;
+  fetch(`${import.meta.env.BASE_URL}music/music.json`).then((r) => r.json()).then((list: Track[]) => {
+    tracks = new Map(list.filter((t) => t && typeof t.id === 'string' && typeof t.title === 'string' && typeof t.composer === 'string').map((t) => [t.id, t]));
+    told();
+  }).catch(() => { /* no names: the line stays empty */ });
+}
+/** What plays now, once the names are in. */
+export function trackNow(): Track | null { return tracks?.get(want) ?? null; }
+/** "♪ Bizet: Carmen, prelude to act 1", or nothing. */
+export function trackLine(t = trackNow()): string { return t ? `♪ ${t.composer.split(' ').at(-1)}: ${t.title}` : ''; }
+/** Called whenever another track starts, or the names arrive. */
+export function onTrack(f: () => void): void { heard.add(f); }
+
 export const music = {
   /** The track for a painting, or the title's. Keeps going if it already plays. */
   play(id: string): void {
@@ -82,6 +102,8 @@ export const music = {
       now.loop = true;
       now.preload = 'none';
       setLoud(now, 0);
+      learn();
+      told();
     }
     sync();
   },
