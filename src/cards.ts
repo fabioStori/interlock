@@ -61,12 +61,12 @@ function covered(l: Layout): string {
 
 // ---- campaign
 
-/** The ten paintings: how the past ones went, where the player is, and where the bosses wait. */
-export function routeHtml(c: Campaign): string {
-  const now = c.phase === 'done' ? -1 : c.phase === 'shop' ? c.nextIndex : c.index;
+/** The ten paintings: how the past ones went, where the player is, and where the bosses wait. With no campaign, all of them ahead. */
+export function routeHtml(c: Campaign | null): string {
+  const now = !c || c.phase === 'done' ? -1 : c.phase === 'shop' ? c.nextIndex : c.index, at = c?.index ?? -1;
   return `<ol class="route" aria-label="The campaign's paintings">${STANDARD.map((p, i) => {
-    const h = i === now || i > c.index ? undefined : c.gallery[i];
-    const state = i === now ? 'now' : h ? (h.met === false ? 'missed' : h.gold ? 'gold' : 'met') : i < c.index ? 'met' : 'ahead';
+    const h = i === now || i > at ? undefined : c?.gallery[i];
+    const state = i === now ? 'now' : h ? (h.met === false ? 'missed' : h.gold ? 'gold' : 'met') : i < at ? 'met' : 'ahead';
     const say = { now: 'you are here', missed: 'goal missed', gold: 'gold frame', met: 'goal reached', ahead: 'ahead' }[state];
     const mark = { now: String(i + 1), missed: '✗', gold: '★', met: '✓', ahead: p.boss ? '♛' : String(i + 1) }[state];
     return `<li class="${state}${p.boss ? ' boss' : ''}" title="Painting ${i + 1}${p.boss ? ', boss' : ''}: ${say}">${p.boss && state === 'now' ? '♛' : mark}</li>`;

@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.33', date: '5 December 2026', title: 'A new main menu',
+    notes: [
+      'The campaign has a panel of its own at the top of the main menu, with its ten paintings and how far you are.',
+      'Continue and New campaign now sit side by side. New campaign still asks once before it gives up the saved one.',
+      'Two players, Daily, Arcade and Custom are four even buttons below it, two by two on a phone.',
+      'The tutorial, the guide, the gallery, looks, settings and new ideas are in a quieter row underneath.',
+      'The menu takes the colours of the look you wear, and the fan of paintings no longer covers the line under the title.',
+    ],
+  },
+  {
     version: 'v0.32', date: '5 December 2026', title: 'Look-alikes',
     notes: [
       'Pieces that look alike are no longer painted in for you when a level starts. You place them all yourself.',

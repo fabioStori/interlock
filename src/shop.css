@@ -203,7 +203,6 @@ body.phone .wall .plainbtn { width: calc(33% - 8px); }
 body.phone .wall .plainbtn .hung { width: 100%; }
 
 /* Two players: names, finding each other, the keys of the second hand, the plan of a painting, and the shared shop. */
-.modes:has(> .mode:nth-child(5)) .mode { width: 168px; }
 .duo-names { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 10px 0; text-align: left; }
 .duo-names label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
 .duo-names small { font-weight: 400; opacity: .75; }

@@ -3,7 +3,8 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, patchesHtml, payRows, plural, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { difficultyOf } from './core/difficulty';
 import { Coach } from './coach';
 import { CustomUi } from './custom-ui';
 import { DuoUi } from './duo-ui';
@@ -552,21 +553,22 @@ async function main(): Promise<void> {
     document.body.classList.add('title');
     $('banner').hidden = true;
     const fan = ['sunflowers', 'great-wave', 'water-pitcher', 'toledo', 'irises'].map((id, i) => `<img src="${base}puzzles/${id}.jpg" alt="" style="--i:${i - 2}">`).join('');
-    card(`<h1>Interlock</h1><p>Old masters, fast hands. Rebuild paintings against the clock.</p><div class="fan">${fan}</div>
-      <div class="row modes"><button class="mode main" id="campaign">${save ? `<b>Continue</b><span>Painting ${save.nextUp + 1} of ${STANDARD.length}</span>` : `<b>Campaign</b><span>${STANDARD.length} paintings, 3 bosses, saved as you go</span>`}</button>
-        <button class="mode" id="go"><b>Arcade</b><span>${ROUNDS.length} quick rounds. One miss ends it</span></button>
+    const camp1 = save ? `Painting ${save.nextUp + 1} of ${STANDARD.length}, ${difficultyOf(save.rules).name}` : `${STANDARD.length} paintings, 3 bosses, saved as you go`;
+    card(`<div class="menu"><h1>Interlock</h1><p class="tag">Old masters, fast hands. Rebuild paintings against the clock.</p><div class="fan">${fan}</div>
+      <section class="camp-panel" aria-label="Campaign"><h3>Campaign</h3>${routeHtml(save)}
+        <div class="camp-go"><button class="mode main" id="campaign"><b>${save ? 'Continue' : 'Start a campaign'}</b><span>${camp1}</span></button>${save ? '<button class="mode" id="fresh"><b>New campaign</b><span>Begins again at painting 1</span></button>' : ''}</div></section>
+      <div class="modes"><button class="mode" id="duo"><b>Two players</b><span>A campaign for two, on one computer or two devices</span></button>
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
-        <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button>
-        <button class="mode" id="duo"><b>Two players</b><span>A campaign for two, on one computer or two devices</span></button></div>
-      <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button><button class="quiet" id="prefs">Settings</button><button class="quiet" id="ideas">New ideas</button>${twists().has('museum') ? '<button class="quiet" id="museum">Museum</button>' : ''}</div>
-      ${best ? `<p>Best arcade run: ${num(best)}</p>` : ''}
-      <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p>`);
+        <button class="mode" id="go"><b>Arcade</b><span>${best ? `${ROUNDS.length} quick rounds. Best run ${num(best)}` : `${ROUNDS.length} quick rounds. One miss ends it`}</span></button>
+        <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
+      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="looks">Looks</button><button id="prefs">Settings</button><button id="ideas">New ideas</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
+      <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
     $('log').onclick = async () => {
       const log = JSON.stringify({ arcade: stored(LOG, []), campaign: stored(PAINTINGS, []) });
       $('log').textContent = await navigator.clipboard.writeText(log).then(() => 'Copied. Paste it in a message', () => 'This browser blocked copying');
     };
     $('campaign').onclick = save ? () => { unlockAudio(); camp.resume(); } : () => taught('campaign', newCampaign);
-    if (save) $('fresh').onclick = () => { if ($('fresh').dataset.sure) newCampaign(); else { $('fresh').dataset.sure = '1'; $('fresh').textContent = 'Give up the saved one?'; } };
+    if (save) $('fresh').onclick = () => { if ($('fresh').dataset.sure) newCampaign(); else { $('fresh').dataset.sure = '1'; $('fresh').innerHTML = '<b>Give up the saved one?</b><span>Press again to begin a new one</span>'; } };
     $('go').onclick = () => taught('arcade', newRun);
     $('custom').onclick = () => { unlockAudio(); own.form(); };
     $('duo').onclick = () => { unlockAudio(); duo.setup(); };

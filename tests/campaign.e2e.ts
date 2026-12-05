@@ -186,7 +186,7 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await page.click('[data-keep=glue]');
   await shot(page, 'c6-lost');
   await page.click('#home');
-  expect(await page.locator('#campaign b').textContent()).toBe('Campaign');
+  expect(await page.locator('#campaign b').textContent()).toBe('Start a campaign');
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
@@ -382,7 +382,7 @@ test('winning the last boss ends the campaign and clears the save', async ({ pag
   expect(await page.locator('#card h2').textContent()).toContain('gallery is complete');
   await shot(page, 'c11-won');
   await page.click('#home');
-  expect(await page.locator('#campaign b').textContent()).toBe('Campaign');
+  expect(await page.locator('#campaign b').textContent()).toBe('Start a campaign');
   expect(errors).toEqual([]);
 });
 
