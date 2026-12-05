@@ -229,11 +229,8 @@ body.phone .wall .plainbtn .hung { width: 100%; }
 .door[aria-pressed="true"] { outline: 4px solid var(--focus); }
 .duo-bar { display: grid; gap: 6px; justify-items: center; margin: 8px 0; }
 .duo-bar .who { border-left: 6px solid var(--who); padding: 2px 10px; font-size: 14px; font-weight: 400; background: var(--inset); border-radius: 4px; }
-.duo-bar .turn { display: flex; gap: 8px; align-items: center; font-size: 14px; }
-.duo-bar .turn button { border-bottom: 4px solid var(--who); padding: 4px 12px; }
-.duo-bar .turn button[aria-pressed="true"] { background: var(--who); color: #1d1420; }
-.duo-bar .veto { border: 3px solid var(--who); animation: throb .5s infinite alternate; }
-.duo-bar .veto-wait { margin: 0; font-size: 13px; font-weight: 400; }
+.duo-bar .undo { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duo-bar .undo::before { content: "\21B6"; font-size: 17px; line-height: 1; }
 .duo-bar p.small { margin: 0; max-width: 52ch; }
 .credits ul { margin: 7px 0 0; padding-left: 18px; }
 #brief { margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 700; text-align: center; box-shadow: var(--edge); }

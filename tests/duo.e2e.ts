@@ -73,9 +73,24 @@ test('two players at one computer: the plan, the second hand, a painting, the pl
   await shot(page, 'duo-result');
   await page.click('#go');
   await page.waitForSelector('.duo-bar');
-  await page.click('[data-turn="1"]');
-  expect(await page.locator('[data-turn="1"]').getAttribute('aria-pressed')).toBe('true');
+  // One purse, no limit on buys, and Undo takes a slip back.
+  const coins = () => page.evaluate(() => (window as any).__game.duo.c.run.coins as number);
+  await page.evaluate(() => { const d = (window as any).__game.duo; d.c.run.coins = 40; d.redraw?.(); });
+  const purse = await coins();
+  await page.click('[data-shelf] >> nth=0');
+  await page.waitForSelector('#undo');
+  expect(await page.locator('#undo').textContent()).toContain('opened');
+  await page.click('[data-buy]:not([disabled]) >> nth=0');
+  await page.waitForSelector('#undo:has-text("bought")');
+  const after = await coins();
+  expect(after).toBeLessThan(purse);
+  await page.click('[data-buy]:not([disabled]) >> nth=0'); // a second buy is fine
+  expect(await coins()).toBeLessThan(after);
   await shot(page, 'duo-shop');
+  for (let k = 0; k < 3; k++) await page.click('#undo'); // both buys, then the shelf
+  expect(await coins()).toBe(purse);
+  expect(await page.locator('[data-shelf]').count()).toBe(2);
+  expect(await page.locator('#undo').count()).toBe(0);
   await page.click('#go'); // the next painting
   await page.waitForSelector('#lesson-ok');
   expect(await page.locator('.lesson .kicker').first().textContent()).toBe('Sort and fit');

@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.18', date: '5 December 2026', title: 'A freer shop for two',
+    notes: [
+      'Two players: either of you may now buy as much as the shared purse holds. The one-buy limit and the veto are gone.',
+      'An Undo button takes back the last buy, sale or other change in the shop, one step at a time, for as long as you stay in that shop. Lifting the cloths cannot be taken back, since the paintings under them have been seen.',
+    ],
+  },
+  {
     version: 'v0.17', date: '5 December 2026', title: 'Rules for two, in pictures',
     notes: [
       'Two players: before a painting brings a rule for the first time, a short lesson shows how it goes in three small pictures, in your colours. On two devices, neither of you can choose a painting until both have read it.',

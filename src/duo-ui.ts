@@ -25,9 +25,8 @@ import { loadImage, preparePicture, type Picture } from './view/picture';
 const $ = (id: string) => document.getElementById(id)!;
 const SAVE = 'interlock.duo', NAMES = 'interlock.duo.names';
 /** Seconds in which the other player can undo a buy. */
-const VETO_SECONDS = 4;
 const DUO_ON: ReadonlySet<TwistId> = new Set(DUO_TWISTS);
-const ASKS = new Set<string>(['buy', 'shelf', 'take', 'sell', 'polish', 'counter', 'reroll', 'move', 'veto', 'ready']);
+const ASKS = new Set<string>(['buy', 'shelf', 'take', 'sell', 'polish', 'counter', 'reroll', 'move', 'undo', 'ready']);
 const SOUNDS = { cash: () => sounds.cash(), pick: () => sounds.pick(), special: () => sounds.special() } as const;
 type Sound = keyof typeof SOUNDS;
 
@@ -37,9 +36,12 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const seed = () => ask.whole('seed', 0, 2 ** 31 - 1) ?? Math.floor(Math.random() * 2 ** 31);
 const tab = () => ask.text('duo') === 'tab';
 
-interface DuoSave { camp: Save; vetoes: number[] }
+interface DuoSave { camp: Save }
 /** What the campaign for two needs of the page, beyond what a campaign does. */
 export interface DuoHost extends Host { drawCards: () => void; pause: (on: boolean) => void }
+
+/** A tool's or supply's name, for the Undo button. */
+const itemName = (kind: 'curio' | 'booster', id: string): string => (kind === 'curio' ? curio(id) : booster(id))?.name ?? 'an item';
 
 export class DuoUi {
   session: Session | null = null;
@@ -55,13 +57,13 @@ export class DuoUi {
   /** Bumped when anything starts over, so that late answers are dropped. */
   private token = 0;
   private redraw: (() => void) | null = null;
-  /** Buys this visit, vetoes left this campaign, and who is ready to go on, by player. */
-  private picks = [0, 0];
-  private vetoes = [1, 1];
+  /** Who is ready to go on, by player. */
   private ready = [false, false];
-  private veto: { by: number; p: number; before: Save | null; until: number; timer: number } | null = null;
+  /** The host: the campaign before each change in the shop this visit, newest last, and what each change was. */
+  private undos: { before: Save; what: string }[] = [];
+  /** The guest: what Undo would take back, as the host has it. */
+  private undoText: string | null = null;
   /** One computer: who the shop's clicks are for. */
-  private chooser = 0;
   /** The guest: the result, once the host sent it and the painting was varnished here. */
   private outcome: { o: Outcome; goal: number } | null = null;
   private animDone = false;
@@ -217,14 +219,12 @@ export class DuoUi {
   private start(resume: DuoSave | null): void {
     let c: Campaign | null = null;
     try { c = resume ? Campaign.fromJSON(resume.camp, this.host.art) : null; } catch { c = null; }
-    if (c?.duo) this.vetoes = [0, 1].map((p) => (resume!.vetoes?.[p] === 0 ? 0 : 1));
-    else {
+    if (!c?.duo) {
       c = new Campaign(seed(), this.host.art, undefined, USUAL, 'all', true);
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
-      this.vetoes = [1, 1];
     }
     this.c = c;
-    this.picks = [0, 0];
+    this.undos = [];
     this.ready = [false, false];
     this.go();
   }
@@ -232,7 +232,7 @@ export class DuoUi {
   private save(): void {
     const s = this.session, c = this.c;
     if (!s || s.guest || !c) return;
-    store(SAVE, c.phase === 'done' ? null : { camp: clone(c.toJSON()), vetoes: this.vetoes });
+    store(SAVE, c.phase === 'done' ? null : { camp: clone(c.toJSON()) });
   }
   /** The campaign as it stands, to send. */
   private snap(): Save { return clone(this.c!.toJSON()); }
@@ -552,7 +552,7 @@ export class DuoUi {
     $('go').focus();
   }
 
-  // ---- the shop: one purse, one buy each per visit, and a veto each per campaign
+  // ---- the shop: one purse, as much as you like, and Undo for a slip
 
   private shop(): void {
     const ui = this, c = () => ui.c!;
@@ -577,17 +577,14 @@ export class DuoUi {
       leave: () => this.shopAsk('ready', ''),
     });
   }
-  /** The player whose clicks these are. */
-  private get me(): number { const s = this.session!; return s.link ? s.me : this.chooser; }
   private bar(): string {
-    const s = this.session!, n = s.names, w = this.veto, now = Date.now();
-    const who = (p: number) => `<span class="who" style="--who:${PLAYER_CSS[p]}"><b>${esc(n[p]!)}</b> ${this.picks[p] ? 'has chosen this visit' : 'may buy one thing'} · ${this.vetoes[p] ? 'a veto left' : 'no veto left'}${s.link && this.ready[p] ? ' · <i>ready</i>' : ''}</span>`;
-    const turn = s.link ? '' : `<div class="turn" role="group" aria-label="Who is buying">Buying: ${[0, 1].map((p) => `<button class="quiet" data-turn="${p}" aria-pressed="${p === this.chooser}" style="--who:${PLAYER_CSS[p]}">${esc(n[p]!)}</button>`).join('')}</div>`;
-    const veto = w && w.until > now && this.vetoes[w.by]
-      ? (!s.link || w.by === s.me ? `<button class="quiet veto" id="veto" style="--who:${PLAYER_CSS[w.by]}">${esc(n[w.by]!)}: veto ${esc(n[w.p]!)}’s buy</button>` : `<p class="veto-wait">${esc(n[w.by]!)} may veto that buy for a few seconds</p>`)
-      : '';
-    return `<div class="duo-bar">${who(0)}${who(1)}${turn}${veto}<p class="small">One purse. Each of you may buy one tool or supply per visit, and once a campaign you can veto the other’s buy within ${VETO_SECONDS} seconds.</p></div>`;
+    const s = this.session!, n = s.names, last = this.lastUndo;
+    const ready = s.link ? [0, 1].map((p) => `<span class="who" style="--who:${PLAYER_CSS[p]}"><b>${esc(n[p]!)}</b> ${this.ready[p] ? '<i>ready</i>' : 'shopping'}</span>`).join('') : '';
+    const undo = last ? `<button class="quiet undo" id="undo" title="Takes back the last change in this shop">Undo: ${esc(last)}</button>` : '';
+    return `<div class="duo-bar">${ready}${undo}<p class="small">One purse: either of you may buy as much as it holds. Undo takes back the last buy, sale or change.</p></div>`;
   }
+  /** What Undo would take back, or null. */
+  private get lastUndo(): string | null { return this.session?.guest ? this.undoText : (this.undos.at(-1)?.what ?? null); }
   private leaveText(): string {
     const s = this.session!;
     if (!s.link) return 'Next painting';
@@ -599,16 +596,14 @@ export class DuoUi {
     if (!s) return;
     const quit = document.getElementById('quit');
     if (quit) quit.textContent = s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit';
-    document.getElementById('veto')?.addEventListener('click', () => this.shopAsk('veto', ''));
-    for (const b of $('card').querySelectorAll<HTMLElement>('[data-turn]')) b.onclick = () => { this.chooser = Number(b.dataset.turn) ? 1 : 0; sounds.pick(); this.redraw?.(); };
+    document.getElementById('undo')?.addEventListener('click', () => this.shopAsk('undo', ''));
   }
 
-  private shopAsk(what: ShopAsk | 'veto' | 'ready', value: string): void {
+  private shopAsk(what: ShopAsk | 'undo' | 'ready', value: string): void {
     const s = this.session;
     if (!s) return;
-    if ((what === 'buy' || what === 'shelf') && this.picks[this.me]) { sounds.deny(); this.host.banner('One buy each', `${s.names[this.me]} has bought this visit`, 1.6, true); return; }
     if (s.guest) { s.send({ t: 'ask', what, value }); return; }
-    this.shopAct(what === 'veto' && !s.link ? (this.veto?.by ?? 0) : this.me, what, value);
+    this.shopAct(s.me, what, value);
   }
 
   /** The host: something a player asked for in the shop, if it may be done. */
@@ -616,46 +611,43 @@ export class DuoUi {
     const c = this.c, s = this.session;
     if (!c || !s || c.phase !== 'shop') return;
     const run = c.run, int = (x: string | undefined) => (x !== undefined && /^\d{1,3}$/.test(x) ? Number(x) : -1);
-    let sound: Sound | null = null;
+    const before = clone(c.toJSON()), who = s.link ? `${s.names[p]} ` : '';
+    let sound: Sound | null = null, done = '';
     switch (what) {
-      case 'buy': case 'shelf': {
-        if (this.picks[p]) return;
-        const before = clone(c.toJSON());
-        if (what === 'buy') { const o = run.offers[int(v)]; if (!o || !run.buy(o)) return; sound = 'cash'; }
-        else { if (!(v in SHELVES) || !c.open(v as ShelfId)) return; sound = 'pick'; }
-        this.picks[p]!++;
-        this.openVeto(1 - p, p, before);
-        break;
-      }
-      case 'take': if (!c.take(v)) return; sound = 'special'; break;
+      case 'buy': { const o = run.offers[int(v)]; if (!o || !run.buy(o)) return; sound = 'cash'; done = `bought ${itemName(o.kind, o.id)}`; break; }
+      case 'shelf': if (!(v in SHELVES) || !c.open(v as ShelfId)) return; sound = 'pick'; done = `opened ${SHELVES[v as ShelfId].name}`; break;
+      case 'take': if (!c.take(v)) return; sound = 'special'; done = `took ${itemName('curio', v)}`; break;
       case 'sell': {
         const [k, i] = v.split(','), at = int(i), list = k === 'curio' ? run.curios : k === 'booster' ? run.boosters : null;
         if (!list || at < 0 || at >= list.length) return;
+        const id = list[at]!;
         run.sell(k as 'curio' | 'booster', at);
         sound = 'pick';
+        done = `sold ${itemName(k as 'curio' | 'booster', id)}`;
         break;
       }
-      case 'polish': if (!run.polishUp(v)) return; sound = 'special'; break;
-      case 'counter': if (!(v === 'lift' ? c.lift() : v === 'sitting' ? run.buySitting() : false)) return; sound = 'cash'; break;
-      case 'reroll': if (!c.reroll()) return; sound = 'pick'; break;
+      case 'polish': if (!run.polishUp(v)) return; sound = 'special'; done = `polished ${itemName('curio', v)}`; break;
+      case 'counter': {
+        if (!(v === 'lift' ? c.lift() : v === 'sitting' ? run.buySitting() : false)) return;
+        sound = 'cash';
+        done = v === 'sitting' ? 'bought the sitting' : '';
+        if (v === 'lift') this.undos = []; // what was under the cloths has been seen: no taking it back
+        break;
+      }
+      case 'reroll': if (!c.reroll()) return; sound = 'pick'; done = 'new stock'; break; // the same stock comes again after an undo
       case 'move': {
         const [a, b] = v.split(',').map(int);
         if (a === undefined || b === undefined || a < 0 || b < 0 || a >= run.curios.length || b >= run.curios.length) return;
         run.moveCurio(a, b);
         sound = 'pick';
+        done = 'moved a tool';
         break;
       }
-      case 'veto': {
-        const w = this.veto;
-        if (!w || w.by !== p || !this.vetoes[p] || Date.now() > w.until || !w.before) return;
-        const back = Campaign.fromJSON(w.before, this.host.art);
+      case 'undo': {
+        const last = this.undos.pop(), back = last ? Campaign.fromJSON(last.before, this.host.art) : null;
         if (!back) return;
-        clearTimeout(w.timer);
-        this.veto = null;
         this.c = back;
         this.host.show(back.run, 'duo');
-        this.vetoes[p]!--;
-        this.picks[w.p] = 0;
         sound = 'pick';
         break;
       }
@@ -667,32 +659,20 @@ export class DuoUi {
       }
       default: return;
     }
+    if (done) this.undos.push({ before, what: who + done });
+    if (this.undos.length > 30) this.undos.shift();
     this.shopChanged(sound);
   }
   private shopChanged(sound: Sound | null): void {
-    const w = this.veto;
     this.save();
-    this.session?.send({ t: 'shop', camp: this.snap(), picks: this.picks, vetoes: this.vetoes, ready: this.ready, veto: w ? { by: w.by, p: w.p, ms: Math.max(0, w.until - Date.now()) } : null, sound });
+    this.session?.send({ t: 'shop', camp: this.snap(), ready: this.ready, undo: this.lastUndo, sound });
     if (sound) SOUNDS[sound]();
     this.redraw?.();
   }
-  private openVeto(by: number, p: number, before: Save | null): void {
-    if (this.veto) clearTimeout(this.veto.timer);
-    if (!this.vetoes[by]) { this.veto = null; return; }
-    const until = Date.now() + VETO_SECONDS * 1000;
-    const timer = window.setTimeout(() => {
-      if (this.veto?.until !== until) return;
-      this.veto = null;
-      if (this.session?.guest) this.redraw?.(); else if (this.c?.phase === 'shop') this.shopChanged(null);
-    }, VETO_SECONDS * 1000 + 50);
-    this.veto = { by, p, before, until, timer };
-  }
   private leaveShop(): void {
     const c = this.c!;
-    if (this.veto) clearTimeout(this.veto.timer);
-    this.veto = null;
     c.leaveShop();
-    this.picks = [0, 0];
+    this.undos = [];
     this.ready = [false, false];
     this.go();
   }
@@ -701,14 +681,8 @@ export class DuoUi {
   private shopMirror(m: Record<string, unknown>): void {
     if (!this.mirror(m.camp)) return;
     const pair = (v: unknown, f: (x: unknown) => number | boolean) => (Array.isArray(v) && v.length === 2 ? v.map(f) : null);
-    this.picks = (pair(m.picks, (x) => (x === 1 ? 1 : 0)) as number[] | null) ?? this.picks;
-    this.vetoes = (pair(m.vetoes, (x) => (x === 0 ? 0 : 1)) as number[] | null) ?? this.vetoes;
     this.ready = (pair(m.ready, (x) => x === true) as boolean[] | null) ?? this.ready;
-    const w = m.veto as { by?: unknown; p?: unknown; ms?: unknown } | null;
-    if (w && (w.by === 0 || w.by === 1) && (w.p === 0 || w.p === 1) && typeof w.ms === 'number' && w.ms > 0) {
-      this.openVeto(w.by, w.p, null);
-      if (this.veto) this.veto.until = Date.now() + Math.min(w.ms, VETO_SECONDS * 1000);
-    } else { if (this.veto) clearTimeout(this.veto.timer); this.veto = null; }
+    this.undoText = typeof m.undo === 'string' ? m.undo.slice(0, 80) : null;
     if (typeof m.sound === 'string' && m.sound in SOUNDS) SOUNDS[m.sound as Sound]();
     this.redraw?.();
   }
@@ -802,8 +776,7 @@ export class DuoUi {
     this.token++;
     this.room?.close();
     this.room = null;
-    if (this.veto) clearTimeout(this.veto.timer);
-    this.veto = null;
+    this.undos = [];
     const s = this.session;
     this.session = null;
     s?.close();
