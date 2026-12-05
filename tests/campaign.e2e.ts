@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
 test.describe.configure({ timeout: 150000 });
-const open = async (page: Page, query = '', taught = true) => {
+const open = async (page: Page, query = '', taught = true, lessons = false) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`); });
   if (taught) await page.addInitScript(() => localStorage.setItem('interlock.taught', 'true'));
+  if (!lessons) await page.addInitScript(() => { if (!localStorage.getItem('interlock.settings')) localStorage.setItem('interlock.settings', '{"lessons":false}'); });
   await page.goto('/' + query);
   await page.waitForFunction(() => '__game' in window);
   return errors;
@@ -527,5 +528,33 @@ test('the Sunday Painter: a helper paints pieces in, a loose piece is given a bo
   await painting(page);
   await expect(page.locator('.payout')).toContainText('Pay at 125%');
   await shot(page, 'c22-pay');
+  expect(errors).toEqual([]);
+});
+
+test('picture lessons: before each painting its rules, the Sunday helper once, the plate opens them again, and Settings turns them off', async ({ page }) => {
+  const errors = await open(page, '?seed=11', true, true);
+  await page.click('#campaign');
+  await page.click('[data-level=sunday]');
+  await page.click('#go');
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('#card .lesson[data-lesson=sunday]').count()).toBe(1);
+  const rules = await page.locator('#card .lesson').count();
+  expect(rules).toBeGreaterThan(1); // the rule practised for the first boss, too
+  await page.waitForTimeout(300);
+  await shot(page, 'c23-lessons');
+  await page.click('#lesson-ok');
+  await page.waitForSelector('[data-door]');
+  expect(await page.locator('#card details.lessons .lesson').count()).toBe(rules - 1);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.lessons')))!)).toContain('sunday');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await page.click('#plate');
+  await expect(page.locator('#card details.lessons[open] .lesson')).toHaveCount(rules - 1);
+  await page.waitForTimeout(300);
+  await shot(page, 'c24-plate');
+  await page.click('#go');
+  await page.click('#settings');
+  await page.uncheck('#settings-panel [data-set=lessons]');
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.settings')))!).lessons).toBe(false);
   expect(errors).toEqual([]);
 });

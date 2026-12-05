@@ -10,6 +10,7 @@ import { SUBJECTS } from './core/marks';
 import { Round, type LevelEnd } from './core/round';
 import { BOOSTER_SLOTS, Run } from './core/run';
 import { extrasFor } from './twists-ui';
+import { rulesHtml } from './lessons';
 import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import { CUSTOM, dailyLog, keepDaily, store, stored, twists } from './store';
@@ -105,6 +106,7 @@ export class CustomUi {
     host.begin({
       round, run, info: art, picture, title: extra.title, sketch: 0.45, name: boss?.name ?? (this.day ? 'Daily' : 'Custom'), boss: !!boss, clockless: !c.secs,
       note: () => [level() || SPLITS[0]![1], boss?.text].filter(Boolean).join('\n'),
+      rules: () => (boss ? rulesHtml(boss.rules, boss.by) : ''),
       aim: () => `<p>${c.goal ? `Reach <b>${num(c.goal)}</b> points. ${num(round.score)} so far.` : 'Place every piece.'}${c.secs ? '' : ' There is no clock.'}</p>`,
     });
     host.banner(level() || art.title, [c.goal ? `Goal ${num(c.goal)}` : plural(layout.cells.length, 'piece'), c.secs ? 'The clock starts with your first piece' : 'No clock'].join('\n'), 2.4, true);

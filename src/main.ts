@@ -21,6 +21,7 @@ import { briefText, Round, type BoardSpec, type GameEvent, type Parts } from './
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
 import { VERSION } from './patches';
+import { rulesHtml } from './lessons';
 import { bindSettings, settingsHtml, startSettings } from './settings';
 import { BEST, dailyLog, firstTip, gallery, keepLook, keepMine, LOG, mixes, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
 import { ideasCard, museumCard } from './trials';
@@ -45,7 +46,7 @@ async function main(): Promise<void> {
   let run = new Run(1, art.length), round: Round | null = null, info = art[0]!, runScore = 0, mode: Mode = 'arcade';
   let playing = false, paused = false, shownScore = 0, lastSecond = 0, formulaUntil = 0, clockTime = 0;
   let explaining = false, lastParts: { parts: Parts; size: number; gained: number } | null = null, breakdownTimer = 0;
-  let clockless = false, noteOf = () => '', aimOf = () => '';
+  let clockless = false, noteOf = () => '', aimOf = () => '', rulesOf = () => '';
   let coach: Coach | null = null; // set during the practice round
   const eyesOff = new Set<Eye>();
 
@@ -140,6 +141,8 @@ async function main(): Promise<void> {
     $('round-name').textContent = b.name;
     noteOf = b.note;
     aimOf = b.aim;
+    rulesOf = b.rules ?? (() => '');
+    $('plate').classList.toggle('has-rules', !!rulesOf());
     clockless = !!b.clockless;
     $('hud').classList.toggle('boss', b.boss);
     $('target').textContent = Number.isFinite(round.spec.target) ? num(round.spec.target) : 'None';
@@ -175,6 +178,7 @@ async function main(): Promise<void> {
     begin({
       round: r, run, info: got.info, picture: got.picture, sketch: sketch(), boss: !!boss, clockless: practice, name: practice ? 'Tutorial' : name,
       note: () => (practice ? 'No clock, no goal' : boss ? boss.text : run.index < ROUNDS.length ? `of ${ROUNDS.length}` : 'Endless'),
+      rules: () => (boss && !practice ? rulesHtml(boss.rules, boss.by) : ''),
       aim: () => (practice ? '<p>Nothing is timed or scored here.</p>' : `<p><b>${run.index < ROUNDS.length ? `Round ${run.index + 1} of ${ROUNDS.length}` : `Round ${run.index + 1}`}.</b> ${num(r.score)} of ${num(r.spec.target)} points so far. ${r.targetHit ? 'The round is won.' : 'Miss the goal and the run ends.'}</p>`),
     });
     if (practice) { coach = new Coach(view, r, { done: () => { store(TAUGHT, true); halt(); view.after(1.5, ready); }, redeal: () => void nextBoard() }); fit(); }
@@ -213,7 +217,8 @@ async function main(): Promise<void> {
       if (e.type === 'slam') {
         formula(e.chips, e.mult, e.pot ? `palette ${num(e.pot)} used` : `${e.pieces.length} ${e.pieces.length === 1 ? 'piece' : 'pieces'}`);
         lastParts = { parts: e.parts, size: e.size, gained: e.gained };
-        if (explaining) showBreakdown(lastParts);
+        // On a phone it would cover the tools and supplies: there it opens only when the score is tapped.
+        if (explaining && !document.body.classList.contains('phone')) showBreakdown(lastParts);
         for (const id of e.curios) replay(document.querySelector(`#curios [data-id="${id}"]`), 'fire');
       } else if (e.type === 'join') { replay($('chips'), 'pop'); replay($('mult'), 'pop'); }
       else if (e.type === 'mistake') {
@@ -732,14 +737,15 @@ async function main(): Promise<void> {
   addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target as Node) && !gear.contains(e.target as Node)) showPanel(false); }, true);
   panel.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') { showPanel(false); gear.focus(); } };
   /** `quiet`: the other player paused, so it is not sent back. */
-  function pause(quiet = false): void {
+  /** `rules`: opened from the name plate, to read the painting's rules in pictures. */
+  function pause(quiet = false, rules = false): void {
     if (!playing || paused) return;
     paused = true;
     view.release();
     const s = mode === 'duo' ? duo.session : null;
     if (s && !quiet) s.send({ t: 'pause', on: true });
     const leave = mode === 'campaign' ? 'Save and quit' : s ? (s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit') : 'Quit';
-    card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
+    card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${rulesOf() ? `<details class="how lessons"${rules ? ' open' : ''}><summary>This painting’s rules, in pictures</summary>${rulesOf()}</details>` : ''}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
     $('go').onclick = () => resume();
     $('quit').onclick = mode === 'campaign' ? camp.quit : s ? () => duo.leave() : title;
     bindSettings($('card'));
@@ -755,6 +761,7 @@ async function main(): Promise<void> {
     if (mode === 'duo' && !quiet) duo.session?.send({ t: 'pause', on: false });
   }
   $('pause').onclick = () => { $('pause').blur(); pause(); };
+  $('plate').onclick = () => { if (rulesOf()) pause(false, true); };
   // The guide stops the clock, and hides the table so that reading gives no free look.
   const guide = $<HTMLDialogElement>('guide');
   guide.innerHTML = guideHtml(art);

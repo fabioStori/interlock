@@ -1,5 +1,7 @@
 // Plays a campaign: choosing a canvas, the three levels, the result, the shop, and saving in between.
 import { sounds } from './audio/sounds';
+import { atOf, beforeAt, lessonHtml, markSeen, rulesAt, type Topic } from './lessons';
+import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
 import { adviceFor, choiceHtml, esc, noteHtml, num, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service } from './cards';
 import { collection } from './core/collections';
@@ -45,6 +47,8 @@ export interface Begin {
   note: () => string;
   /** What the pause card says about the goal. */
   aim: () => string;
+  /** The painting's rules in pictures, for the pause card. */
+  rules?: () => string;
   /** The name of a painting mixed with another, for the reference. */
   title?: string | null;
   /** Takes as long as it takes. */
@@ -195,11 +199,15 @@ export class CampaignUi {
   };
 
   private choose(): void {
-    const c = this.c!, pair = c.ideas(twists()).has('commission') && !c.boss() ? commissioned(c.choices(twists()), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices(twists());
+    const c = this.c!, before = lessonsOn() && this.readFor !== c.index ? beforeAt(c, twists()) : [];
+    if (before.length) { this.lesson(before); return; }
+    const pair = c.ideas(twists()).has('commission') && !c.boss() ? commissioned(c.choices(twists()), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices(twists());
     for (const x of pair) void loadImage(this.host.base + c.art[x.art]!.file); // both are ready when one is picked
     document.body.classList.add('title'); // only the scene shows behind the doors
     this.host.card(choiceHtml(c, pair, this.host.base));
     pair.forEach((x, i) => { if (x.commission) $('card').querySelector(`[data-door="${i}"]`)?.insertAdjacentHTML('beforeend', commissionHtml(x.commission, this.host.art)); });
+    const how = rulesAt(c, twists());
+    if (how.length) $('card').querySelector('.doors')?.insertAdjacentHTML('afterend', `<details class="how lessons"><summary>How it works, in pictures</summary>${how.map((t) => lessonHtml(t, atOf(c))).join('')}</details>`);
     $('quit').onclick = this.quit;
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-door]')) b.onclick = () => this.host.once(async () => {
       if (c.phase !== 'choice') return;
@@ -208,6 +216,21 @@ export class CampaignUi {
       sounds.pick();
       await this.paint();
     });
+  }
+
+  /** The painting whose lesson was read, so the doors come next. */
+  private readFor = -1;
+  /** Before each painting: its rules in pictures, and anything else met for the first time. */
+  private lesson(topics: Topic[]): void {
+    const c = this.c!, boss = c.boss(), ahead = c.ahead(), rules = c.rulesAt(), at = atOf(c);
+    const head = boss ? `<h2>${esc(boss.name)}</h2><p>${esc(boss.text)}.</p>`
+      : ahead && rules && Object.keys(rules).length ? `<h2>Painting ${c.index + 1}: ahead of ${esc(ahead.name)}</h2><p>${esc(practiceText(ahead, rules))}.</p>`
+        : `<h2>New on painting ${c.index + 1}</h2>`;
+    document.body.classList.add('title');
+    this.host.card(`${head}${topics.map((t) => lessonHtml(t, at)).join('')}<p class="small">These pictures come before each painting. Turn them off in Settings: <b>Picture lessons</b>.</p><div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
+    const ok = $('lesson-ok');
+    ok.focus();
+    ok.onclick = () => { markSeen(topics); this.readFor = c.index; sounds.pick(); this.choose(); };
   }
 
   private async paint(): Promise<void> {
@@ -240,6 +263,7 @@ export class CampaignUi {
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
       note: () => [`Level ${round.level + 1} of ${levels.length}`, boss?.text ?? practice].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
+      rules: () => rulesAt(c, on).map((t) => lessonHtml(t, atOf(c))).join(''),
     });
     if (round.targetHit) { // it was left while it completed itself
       this.host.view.blocked = true;

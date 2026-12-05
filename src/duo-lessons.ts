@@ -15,27 +15,27 @@ export function newRules(atOf: (j: number) => DuoAt, i: number): Fresh[] {
 
 // ---- the pictures: a canvas, pieces, hands (the rings the players move), arrows
 
-const INK = '#2b2238', SKY = '#8db9dc', SAND = '#d8b27a', LEAF = '#8fbf7f', GREY = '#a7a3ad';
-const svg = (body: string) => `<svg viewBox="0 0 160 100" aria-hidden="true">${body}</svg>`;
-const canvas = (x: number, y: number, w: number, h: number, stroke = '#c9962b') =>
+export const INK = '#2b2238', SKY = '#8db9dc', SAND = '#d8b27a', LEAF = '#8fbf7f', GREY = '#a7a3ad';
+export const svg = (body: string) => `<svg viewBox="0 0 160 100" aria-hidden="true">${body}</svg>`;
+export const canvas = (x: number, y: number, w: number, h: number, stroke = '#c9962b') =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f4ecd8" stroke="${stroke}" stroke-width="3"/>` +
   Array.from({ length: Math.floor(w / 16) - 1 }, (_, k) => `<line x1="${x + 16 * (k + 1)}" y1="${y + 2}" x2="${x + 16 * (k + 1)}" y2="${y + h - 2}" stroke="#0001"/>`).join('') +
   Array.from({ length: Math.floor(h / 16) - 1 }, (_, k) => `<line x1="${x + 2}" y1="${y + 16 * (k + 1)}" x2="${x + w - 2}" y2="${y + 16 * (k + 1)}" stroke="#0001"/>`).join('');
-const piece = (x: number, y: number, fill = SKY) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="${fill}" stroke="${INK}" stroke-width="1.5"/>`;
+export const piece = (x: number, y: number, fill = SKY) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="${fill}" stroke="${INK}" stroke-width="1.5"/>`;
 /** A piece lit in a player's colour: theirs to take. */
-const lit = (x: number, y: number, colour: string, fill = SKY) => `<rect x="${x - 4}" y="${y - 4}" width="24" height="24" rx="6" fill="${colour}" opacity=".45"/>${piece(x, y, fill)}<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="none" stroke="${colour}" stroke-width="3"/>`;
-const hand = (x: number, y: number, colour: string) => `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${INK}" stroke-width="6" opacity=".5"/><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${colour}" stroke-width="3.5"/>`;
-function arrow(x1: number, y1: number, x2: number, y2: number, colour = INK): string {
+export const lit = (x: number, y: number, colour: string, fill = SKY) => `<rect x="${x - 4}" y="${y - 4}" width="24" height="24" rx="6" fill="${colour}" opacity=".45"/>${piece(x, y, fill)}<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="none" stroke="${colour}" stroke-width="3"/>`;
+export const hand = (x: number, y: number, colour: string) => `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${INK}" stroke-width="6" opacity=".5"/><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${colour}" stroke-width="3.5"/>`;
+export function arrow(x1: number, y1: number, x2: number, y2: number, colour = INK): string {
   const a = Math.atan2(y2 - y1, x2 - x1), h = 7, p = (d: number) => `${x2 - h * Math.cos(a + d)},${y2 - h * Math.sin(a + d)}`;
   return `<line x1="${x1}" y1="${y1}" x2="${x2 - 3 * Math.cos(a)}" y2="${y2 - 3 * Math.sin(a)}" stroke="${colour}" stroke-width="2.5" stroke-dasharray="5 3"/><polygon points="${x2},${y2} ${p(0.5)} ${p(-0.5)}" fill="${colour}"/>`;
 }
-const no = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#d64545" stroke-width="3"/><line x1="${x - 6}" y1="${y + 6}" x2="${x + 6}" y2="${y - 6}" stroke="#d64545" stroke-width="3"/>`;
-const word = (x: number, y: number, text: string, colour = INK, size = 14) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="800" fill="${colour}" text-anchor="middle" font-family="Arial, sans-serif">${text}</text>`;
-const pin = (x: number, y: number, colour: string) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 10}" stroke="${INK}" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="5" fill="${colour}" stroke="${INK}" stroke-width="2"/>`;
+export const no = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#d64545" stroke-width="3"/><line x1="${x - 6}" y1="${y + 6}" x2="${x + 6}" y2="${y - 6}" stroke="#d64545" stroke-width="3"/>`;
+export const word = (x: number, y: number, text: string, colour = INK, size = 14) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="800" fill="${colour}" text-anchor="middle" font-family="Arial, sans-serif">${text}</text>`;
+export const pin = (x: number, y: number, colour: string) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 10}" stroke="${INK}" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="5" fill="${colour}" stroke="${INK}" stroke-width="2"/>`;
 /** Outlines a box inside the canvas, in a player's colour. */
-const side = (x: number, y: number, w: number, h: number, colour: string) => `<rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" rx="2" fill="${colour}" fill-opacity=".14" stroke="${colour}" stroke-width="3.5"/>`;
-const bird = (x: number, y: number) => `<path d="M${x - 9} ${y} q4.5 -6 9 0 q4.5 -6 9 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
-const painting = (x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h * 0.55}" fill="${SKY}"/><rect x="${x}" y="${y + h * 0.55}" width="${w}" height="${h * 0.45}" fill="${SAND}"/><circle cx="${x + w * 0.75}" cy="${y + h * 0.25}" r="${h * 0.1}" fill="#f6e27a"/>`;
+export const side = (x: number, y: number, w: number, h: number, colour: string) => `<rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" rx="2" fill="${colour}" fill-opacity=".14" stroke="${colour}" stroke-width="3.5"/>`;
+export const bird = (x: number, y: number) => `<path d="M${x - 9} ${y} q4.5 -6 9 0 q4.5 -6 9 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+export const painting = (x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h * 0.55}" fill="${SKY}"/><rect x="${x}" y="${y + h * 0.55}" width="${w}" height="${h * 0.45}" fill="${SAND}"/><circle cx="${x + w * 0.75}" cy="${y + h * 0.25}" r="${h * 0.1}" fill="#f6e27a"/>`;
 
 // ---- the lessons
 

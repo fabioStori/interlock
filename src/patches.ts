@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.31', date: '5 December 2026', title: 'Picture lessons',
+    notes: [
+      'Before a painting with rules of its own, a card now shows them in pictures, step by step: the varnish line, mist, the dark, stirred and taken-back pieces, fakes and every other boss rule, and the gentler rules of the paintings before a boss.',
+      'Bonus pieces, the Sunday helper and commissions get a card the first time they come up.',
+      'While you play, the painting’s name at the top has a ⓘ: tap or click it to see its rules again. Pause shows them too, and so does “How it works” on the two canvases.',
+      'Picture lessons can be turned off in Settings.',
+      'On a phone, how a placement was counted no longer opens by itself over your tools and supplies. Tap the score to see it.',
+      'The guide is brought up to date: the Sunday helper, bonus marks, pay, the score breakdown and picture lessons.',
+    ],
+  },
+  {
     version: 'v0.30', date: '5 December 2026', title: 'A kinder Sunday',
     notes: [
       'The Sunday Painter now has a helper: every 15 seconds a piece is painted in for you, with paint for the palette, but never the last 3 pieces of a level.',

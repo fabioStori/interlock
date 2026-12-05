@@ -352,3 +352,6 @@ body.title #overlay:not(.solid) { background: none; }
 .abyme img { display: block; width: 100%; animation: pullback 3.2s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes pullback { from { transform: scale(2.8); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .abyme img { animation: none; } }
+/* A painting with rules: its name plate opens them, in pictures. */
+#plate.has-rules { cursor: pointer; pointer-events: auto; }
+#plate.has-rules #round-name::after { content: 'ⓘ'; margin-left: 6px; font-size: .8em; opacity: .8; }

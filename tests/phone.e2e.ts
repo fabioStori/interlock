@@ -8,7 +8,7 @@ const open = async (page: Page, query: string) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`); });
-  await page.addInitScript(() => localStorage.setItem('interlock.taught', 'true'));
+  await page.addInitScript(() => { localStorage.setItem('interlock.taught', 'true'); if (!localStorage.getItem('interlock.settings')) localStorage.setItem('interlock.settings', '{"lessons":false}'); });
   await page.goto('/' + query);
   await page.waitForFunction(() => '__game' in window);
   return errors;
@@ -116,4 +116,20 @@ test('the largest board and the smallest phone: pieces stay large enough to touc
   expect(s.cell).toBeGreaterThan(26);
   expect(await onTable(page)).toBe(0);
   await page.screenshot({ path: 'test-results/phone-largest.png' });
+});
+
+test('picture lessons on a phone: the card before the doors, and the plate opens the rules while playing', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('interlock.settings')) localStorage.setItem('interlock.settings', '{"lessons":true}'); });
+  const errors = await open(page, '?seed=11&auto=campaign');
+  await page.waitForSelector('#lesson-ok');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/p-lessons.png' });
+  await page.tap('#lesson-ok');
+  await page.tap('[data-door="0"]');
+  await started(page);
+  await page.tap('#plate');
+  await expect(page.locator('#card details.lessons[open] .lesson').first()).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/p-plate.png' });
+  expect(errors).toEqual([]);
 });

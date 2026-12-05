@@ -9,7 +9,7 @@ const watch = (page: Page) => {
 };
 const open = async (page: Page, query = '') => {
   const errors = watch(page);
-  await page.addInitScript(() => localStorage.setItem('interlock.taught', 'true'));
+  await page.addInitScript(() => { localStorage.setItem('interlock.taught', 'true'); if (!localStorage.getItem('interlock.settings')) localStorage.setItem('interlock.settings', '{"lessons":false}'); });
   await page.goto('/' + query);
   await page.waitForFunction(() => '__game' in window);
   return errors;

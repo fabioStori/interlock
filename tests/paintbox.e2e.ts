@@ -13,7 +13,7 @@ test('the paintbox: points from all you have done, and a tool packed polished', 
     localStorage.setItem('interlock.looks', JSON.stringify({ bosses: 3 }));
     localStorage.setItem('interlock.paintbox', JSON.stringify(['glue', 'hot', 'solo']));
     localStorage.setItem('interlock.campaign', JSON.stringify({ difficulty: 'studio', own: null, collection: 'all' }));
-    localStorage.setItem('interlock.taught', 'true');
+    { localStorage.setItem('interlock.taught', 'true'); if (!localStorage.getItem('interlock.settings')) localStorage.setItem('interlock.settings', '{"lessons":false}'); };
   });
   await page.goto('/?seed=7');
   await page.waitForFunction(() => '__game' in window);
@@ -36,7 +36,7 @@ test('the paintbox: points from all you have done, and a tool packed polished', 
 test('Edge Eye numbers the first border piece picked up, and no more at level 1', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem('interlock.taught', 'true'));
+  await page.addInitScript(() => { localStorage.setItem('interlock.taught', 'true'); if (!localStorage.getItem('interlock.settings')) localStorage.setItem('interlock.settings', '{"lessons":false}'); });
   await page.goto('/?curios=edge-eye');
   await page.waitForFunction(() => '__game' in window);
   await page.evaluate(() => {
