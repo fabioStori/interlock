@@ -15,6 +15,7 @@ import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
 import { notesOf, type Choice, type Frame } from './store';
+import { NO_FEATS, STARTS, type Feats, type Start } from './core/starts';
 import { FRAME_ORDER, FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -79,7 +80,7 @@ export function rulesText(r: Rules): string {
   return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%. Look-alikes ${r.alike ? 'are painted in' : 'are not painted in'}.`;
 }
 /** Difficulty and collection, before anything is packed. The rules of a campaign are told on the same card. */
-export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>, base: string, pack: boolean, newcomer: boolean): string {
+export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>, base: string, pack: boolean, newcomer: boolean, feats: Feats = NO_FEATS): string {
   const rules = rulesOf(pick.difficulty, pick.own), kinds = [...new Set(COLLECTIONS.map((x) => x.kind))];
   const chip = (x: Collection) => {
     const list = paintingsIn(x.id, c.art).map((i) => c.art[i]!), n = list.filter((a) => hung[a.id]).length, face = list.find((a) => hung[a.id]) ?? list[0]!;
@@ -93,9 +94,18 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
   return `<h2>New campaign</h2>
     <details class="how" ${newcomer ? 'open' : ''}><summary>How a campaign works</summary>${howHtml(c)}</details>
     <h3>Difficulty</h3><div class="stocks four">${DIFFICULTIES.map(level).join('')}</div>${own}
+    <h3>How you begin <small>${pack ? 'its tools come first, and your paintbox fills the slots left' : 'tools and a rule of your own for the whole campaign'}</small></h3>
+    <div class="stocks starts">${startHtml(null, pick, feats)}${STARTS.map((s) => startHtml(s, pick, feats)).join('')}</div>
     <h3>Paintings <small>each boss beaten in a themed campaign tells you a little more about its subject</small></h3>
     ${kinds.map((k) => `<div class="themes" role="group" aria-label="${k}">${k === 'All' ? '' : `<h4>By ${k.toLowerCase()}</h4>`}<div class="stocks">${COLLECTIONS.filter((x) => x.kind === k).map(chip).join('')}</div></div>`).join('')}
     <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pack ? 'Pack your paintbox' : 'Start'}</button></div>`;
+}
+/** A way to begin: its tools, supplies and rule, or what opens it. */
+function startHtml(s: Start | null, pick: Choice, feats: Feats): string {
+  if (!s) return `<button class="stock start" data-start="none" aria-pressed="${pick.start === null}"><span><b>Bare canvas</b><small>No tools to begin with: buy them all in the shop</small></span></button>`;
+  const open = s.open(feats), list = (names: string[]) => names.join(' and ');
+  const what = [`${list(s.tools.map((id) => curio(id).name))}${s.polish ? ', polished' : ''}`, s.supplies ? `${list(s.supplies.map((id) => booster(id).name))} in the supplies` : '', s.rule ?? ''].filter(Boolean).join('. ');
+  return `<button class="stock start" data-start="${s.id}" aria-pressed="${pick.start === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : `Locked. ${esc(s.opens)} to open it`}</small><small class="count">${esc(s.suits)}</small></span></button>`;
 }
 function howHtml(c: Campaign): string {
   const bosses = STANDARD.flatMap((p, i) => (p.boss ? [i + 1] : []));

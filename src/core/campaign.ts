@@ -12,6 +12,7 @@ import type { Level, Resume, Round, Special } from './round.ts';
 import type { Pack } from './paintbox.ts';
 import { COINS_PER_POINT } from './paintbox.ts';
 import { Run, type Offer } from './run.ts';
+import { isStart, startOf, type StartId } from './starts.ts';
 import { fittedSections, levelSizes, outsideIn } from './sections.ts';
 
 export interface PaintingPlan { rows: number; cols: number; secs: readonly [number, number, number]; goal: number; boss: boolean }
@@ -69,6 +70,8 @@ export interface Save {
   duo?: boolean;
   /** Its challenge in each act, for two; for one, the bosses again. Saves from before the acts have none. */
   acts?: string[];
+  /** How it began. */
+  start?: string;
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; total: number }
 export interface Outcome { met: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number;
@@ -122,6 +125,8 @@ export class Campaign {
   lifted = false;
   /** Seconds the museum adds to every level. */
   guard = 0;
+  /** The start the campaign began with, if one was chosen. */
+  start: StartId | null = null;
   private used: number[] = [];
   private rerolls = 0;
   private bosses: Boss[];
@@ -162,7 +167,7 @@ export class Campaign {
   }
 
   plan(i = this.index): PaintingPlan {
-    const at = Math.min(i, STANDARD.length - 1), grow = this.boss(i)?.rules.grow ?? 0, p = grow ? grown(STANDARD[at]!, grow) : STANDARD[at]!, { clock } = this.rules;
+    const at = Math.min(i, STANDARD.length - 1), grow = this.boss(i)?.rules.grow ?? 0, p = grow ? grown(STANDARD[at]!, grow) : STANDARD[at]!, clock = this.rules.clock * (startOf(this.start)?.clock ?? 1);
     const goal = this.rules.goal * (this.duo ? this.duoGoal(i) : 1);
     return { ...p, goal: Math.round((p.goal * goal) / 10000) * 100, secs: p.secs.map((s) => Math.round((s * clock) / 500) * 5) as unknown as [number, number, number] };
   }
@@ -350,9 +355,21 @@ export class Campaign {
     this.phase = 'choice';
   }
 
+  /** Begins the campaign as a start: its tools come first, the paintbox fills the slots left, and its supplies go on top. */
+  useStart(id: StartId): void {
+    const s = startOf(id);
+    if (!s || this.start) return;
+    this.start = id;
+    const run = this.run;
+    run.toolSlots = Math.max(1, run.toolSlots + (s.slots ?? 0));
+    run.curios = [...new Set([...s.tools, ...run.curios])].slice(0, run.toolSlots);
+    run.polish = Object.fromEntries(Object.entries({ ...run.polish, ...Object.fromEntries(Object.entries(s.polish ?? {}).map(([t, l]) => [t, Math.max(l, run.polish[t] ?? 1)])) }).filter(([t]) => run.curios.includes(t)).map(([t, l]) => [t, Math.min(run.topLevel, l)]));
+    run.boosters = [...(s.supplies ?? []), ...run.boosters].slice(0, run.supplyRoom);
+  }
+
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -382,6 +399,7 @@ export class Campaign {
       const shelves = (copy.shelves ?? []).filter((x) => SHELVES[x]), shelf = copy.shelf && SHELVES[copy.shelf] ? copy.shelf : null;
       // Bosses at paintings 4 and 7 grew a size with the acts: a level left there starts its painting again on the new canvas.
       if (!s.duo && !s.acts && s.phase === 'level' && s.canvas?.shape === 'rect' && STANDARD[s.index]!.boss && s.index < STANDARD.length - 1) copy.resume = null;
+      if (isStart(copy.start)) { c.start = copy.start; c.run.toolSlots += startOf(c.start)!.slots ?? 0; }
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0, lifted: copy.lifted ?? false });
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));
       Object.assign(c.run, { polish, extra: copy.extra ?? 0, coins: copy.coins, curios: copy.curios, boosters: copy.boosters, memo: copy.memo, offers: copy.offers, shelves, shelf, rerollCost: copy.rerollCost });

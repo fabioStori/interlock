@@ -82,6 +82,8 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   by?: Boss['by'];
   /** Tool levels above 1. */
   polish?: Record<string, number>;
+  /** The rule of the start the campaign began with, added to what the tools do. */
+  start?: Partial<Mods>;
   /** A painting built section by section. Without it the round is a timed run of whole boards. */
   levels?: Level[];
   /** Longest chain that counts on the last level. */
@@ -289,6 +291,8 @@ export class Round {
   constructor(spec: RoundSpec) {
     this.spec = spec;
     this.mods = modsFor(spec.curios, spec.polish);
+    for (const [k, v] of Object.entries(spec.start ?? {})) this.mods[k as keyof Mods] += v;
+    this.mods.strokeEvery = Math.max(1, this.mods.strokeEvery);
     this.rules = spec.rules ?? bossOf(spec.boss)?.rules ?? {};
     this.mods.mistakeTime = Math.max(this.rules.mistakeTime ?? 0, this.mods.mistakeTime);
     this.mods.heat *= this.rules.heat ?? 1;

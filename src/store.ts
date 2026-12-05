@@ -6,6 +6,7 @@ import { isDifficulty, type DifficultyId } from './core/difficulty';
 import { curio } from './core/items';
 import { readMuseum, type Museum } from './core/museum';
 import type { Progress } from './core/paintbox';
+import { isStart, STARTS, type Feats, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
@@ -33,11 +34,12 @@ export const keep = (ids: readonly string[]): void => { store(PAINTBOX, [...new 
 export const lastPack = (): unknown => stored<unknown>(PACK, null);
 export const keepPack = (p: object): void => store(PACK, p);
 
-/** How the last campaign was set up: its difficulty, its collection, and the player's own rules. */
-export interface Choice { difficulty: DifficultyId; own: unknown; collection: string }
+/** How the last campaign was set up: its difficulty, its collection, the player's own rules, and how it began. */
+export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: StartId | null }
 export function lastChoice(): Choice {
-  const c = stored<Partial<Choice>>(CHOICE, {});
-  return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: collection(c.collection).id };
+  const c = stored<Partial<Choice>>(CHOICE, {}), f = feats();
+  const start = isStart(c.start) && STARTS.find((s) => s.id === c.start)!.open(f) ? c.start : null;
+  return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: collection(c.collection).id, start };
 }
 /** True until a campaign was set up once. */
 export const newcomer = (): boolean => stored<unknown>(CHOICE, null) === null;
@@ -104,6 +106,20 @@ export function progress(): Progress {
   const g = Object.values(gallery());
   return { bosses: wardrobe().bosses, hung: g.length, gold: g.filter((f) => f === 'gold').length };
 }
+
+const FEATS = 'interlock.feats';
+/** What opens the starts: bosses and gold frames as counted elsewhere, and the furthest boss and a clean painting kept here. */
+export function feats(): Feats {
+  const f = stored<Partial<Feats>>(FEATS, {}), p = progress();
+  return { bosses: p.bosses, gold: p.gold, furthest: Number.isFinite(f.furthest) ? Math.max(0, Math.min(3, Math.floor(f.furthest!))) : 0, clean: f.clean === true };
+}
+/** Keeps what a painting did. */
+export function noteFeats(furthest: number, clean: boolean): void {
+  const f = feats();
+  store(FEATS, { furthest: Math.max(f.furthest, furthest), clean: f.clean || clean });
+}
+/** Starts open now that were not open before. */
+export const opened = (before: Feats, now = feats()): Start[] => STARTS.filter((s) => !s.open(before) && s.open(now));
 
 export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<object[]>(PAINTINGS, []).slice(-199), entry]);
 

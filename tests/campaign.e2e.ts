@@ -444,3 +444,43 @@ test('new ideas: only the museum and briefs are on trial; commissions come on pl
   await shot(page, 'c15-forger');
   expect(errors).toEqual([]);
 });
+
+test('starts: two open, the rest locked with their goal; the Mosaicist begins with Glue and Block and its rule', async ({ page }) => {
+  const errors = await open(page, '?seed=7', false);
+  await page.click('#campaign');
+  await page.waitForSelector('#skip', { state: 'visible' });
+  await page.click('#skip');
+  await page.click('#go'); // the rules
+  await page.waitForSelector('[data-start]');
+  expect(await page.locator('[data-start]').count()).toBe(9);
+  expect(await page.locator('[data-start="none"]').getAttribute('aria-pressed')).toBe('true');
+  expect(await page.locator('[data-start]:disabled').count()).toBe(6);
+  expect(await page.locator('[data-start="copyist"]').textContent()).toContain('Win a campaign to open it');
+  await page.click('[data-start="mosaicist"]');
+  expect(await page.locator('[data-start="mosaicist"]').getAttribute('aria-pressed')).toBe('true');
+  await page.locator('[data-start]').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await shot(page, 'c16-starts');
+  await page.click('#go');
+  await page.waitForSelector('[data-door]');
+  expect((await state(page)).curios).toEqual(['glue', 'block']);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.campaign')!).start)).toBe('mosaicist');
+  await page.click('[data-door="0"]');
+  await started(page);
+  const mods = await page.evaluate(() => { const m = (window as any).__game.round.mods; return [m.joinPaint, m.capacity]; });
+  expect(mods).toEqual([10, 7]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!).start)).toBe('mosaicist');
+  expect(errors).toEqual([]);
+});
+
+test('the last boss hangs the campaign on one wall, the pictures large', async ({ page }) => {
+  const errors = await open(page, '?seed=3&painting=10&target=3000&auto=campaign');
+  await page.waitForSelector('[data-door]');
+  await page.evaluate(() => { const c = (window as any).__game.camp.c; c.gallery = c.art.slice(0, 9).map((a: { id: string }, i: number) => ({ id: a.id, score: 1, gold: i % 3 === 0, met: i !== 4 })); });
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => (window as any).__game.camp.wall?.title)).toBe('Mise en abyme');
+  await page.waitForTimeout(600);
+  await shot(page, 'c17-mural');
+  expect(errors).toEqual([]);
+});

@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.28', date: '5 December 2026', title: 'How you begin',
+    notes: [
+      'A new campaign now asks how you begin. Each start gives you two tools, or one tool and supplies, and many add a rule of their own for the whole campaign. Bare canvas begins with no tools, as before.',
+      'The Apprentice (North Light, Hourglass and Turpentine) and The Mosaicist (Strong Glue and Block Print; each join puts +10 more paint on the palette, but you hold one piece fewer) are open from the start.',
+      'Six more open as you play: The Miniaturist after a first boss, The Watercolourist after a second, The Restorer after a painting with no mistakes, The Framer after 5 paintings in gold, The Copyist after a campaign won, and The Action Painter after 10 bosses.',
+      'A start’s tools come first, and your paintbox fills the tool slots left.',
+      'Mise en abyme: the paintings on the last wall hang closer together and fill the wall, so you see much more of them.',
+    ],
+  },
+  {
     version: 'v0.27', date: '5 December 2026', title: 'Ideas that stay',
     notes: [
       'Commissions are now part of every campaign, from painting 3: a patron may ask for a part of another painting on one of the two canvases, with coins if it is placed with no mistakes. There is always a canvas without one, and bosses are never commissioned, so a whole campaign can be played on the paintings as they are.',

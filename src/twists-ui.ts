@@ -106,11 +106,12 @@ export async function wallOf(list: readonly Framed[], base: string, rows: number
   // As many across as makes each place close to a landscape frame.
   let across = 1;
   for (let k = 1; k <= n; k++) if (Math.abs(Math.log(W / k / (H / Math.ceil(n / k)) / 1.25)) < Math.abs(Math.log(W / across / (H / Math.ceil(n / across)) / 1.25))) across = k;
-  const down = Math.ceil(n / across), cw = W / across, ch = H / down, gold: [number, number, number, number][] = [];
+  const down = Math.ceil(n / across), ch = H / down, gold: [number, number, number, number][] = [];
   const images = await Promise.all(list.map((f) => loadImage(base + f.art.file)));
   list.forEach((f, i) => {
-    const row = Math.floor(i / across), inRow = Math.min(across, n - row * across), x0 = (W - inRow * cw) / 2 + (i % across) * cw, y0 = row * ch;
-    const m = Math.min(cw, ch) * 0.1, x = x0 + m, y = y0 + m, w = cw - m * 2, h = ch - m * 2, edge = Math.max(6, Math.min(w, h) * 0.07);
+    // Frames hang close together, and a shorter last row spreads across the whole wall.
+    const row = Math.floor(i / across), inRow = Math.min(across, n - row * across), rw = W / inRow, x0 = (i % across) * rw, y0 = row * ch;
+    const m = Math.min(rw, ch) * 0.035, x = x0 + m, y = y0 + m, w = rw - m * 2, h = ch - m * 2, edge = Math.max(4, Math.min(w, h) * 0.045);
     g.fillStyle = 'rgba(0,0,0,0.35)';
     g.fillRect(x + edge * 0.4, y + edge * 0.6, w, h);
     g.fillStyle = f.gold ? '#d8a83a' : '#6d4c33';
