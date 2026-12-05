@@ -92,6 +92,56 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
   expect(errors).toEqual([]);
 });
 
+test('supplies that grow: the same one bought again goes a level higher, in another colour, and is used as strong as that', async ({ page }) => {
+  const errors = await open(page, '?seed=7');
+  await page.click('#campaign');
+  await page.click('#go');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await page.evaluate(() => { (window as any).__game.round.spec.target = 1; });
+  await painting(page);
+  await page.click('#go');
+  await page.waitForSelector('[data-shelf]');
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    Object.assign(g.run, { coins: 40, boosters: ['knife', 'hourglass'], strength: {}, shelves: [], shelf: 'boosters', offers: ['hourglass', 'knife', 'knife'].map((id) => ({ kind: 'booster', id, price: 3, sold: false })) });
+    g.camp.shop();
+  });
+  await expect(page.locator('[data-buy="0"] .raise')).toHaveText('yours to level 2');
+  await expect(page.locator('[data-buy="0"]')).toContainText('+20 seconds');
+  await page.click('[data-buy="0"]');
+  await page.click('[data-buy="1"]');
+  await expect(page.locator('[data-buy="2"] .raise')).toHaveText('yours to level 3');
+  await expect(page.locator('[data-buy="2"] .tile.lv3')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await shot(page, 'c27-supply-levels');
+  await page.click('[data-buy="2"]');
+  expect(await page.evaluate(() => { const { run } = (window as any).__game; return [run.boosters, run.strength, run.coins]; })).toEqual([['knife', 'hourglass'], { knife: 3, hourglass: 2 }, 31]);
+  await expect(page.locator('.slot.supply .tile.lv3')).toHaveCount(1);
+  await expect(page.locator('.slot.supply .tile.lv2')).toHaveCount(1);
+  await expect(page.locator('.slot.supply', { hasText: 'Palette Knife' })).toContainText('Sell $4');
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#card .offer, #card .slot')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1; }).length)).toBe(0);
+  await page.locator('.slot.supply').first().scrollIntoViewIfNeeded();
+  await shot(page, 'c28-supply-levels-phone');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.click('#go');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await expect(page.locator('#boosters .tile.lv3')).toHaveCount(1);
+  await slam(page);
+  const left = () => page.evaluate(() => { const r = (window as any).__game.round; return r.box.length + r.loose().reduce((a: number, c: { members: number[] }) => a + c.members.length, 0); });
+  const before = await left();
+  await page.keyboard.press('1');
+  await page.waitForTimeout(300);
+  expect(before - (await left())).toBe(4); // the Palette Knife at level 3
+  expect(await page.evaluate(() => [(window as any).__game.run.boosters, (window as any).__game.run.strength])).toEqual([['hourglass'], { hourglass: 2 }]);
+  await expect(page.locator('#boosters .tile.lv2')).toHaveCount(1);
+  await shot(page, 'c29-supply-level-hud');
+  expect(errors).toEqual([]);
+});
+
 test('save and quit comes back at the start of the level', async ({ page }) => {
   const errors = await open(page, '?seed=5&target=90000');
   await page.click('#campaign');

@@ -237,10 +237,9 @@ async function main(): Promise<void> {
       else if (e.type === 'level') { if (mode === 'duo') duo.onLevel(e); else (mode === 'custom' ? own : camp).onLevel(e); }
       else if (e.type === 'end') { if (mode === 'custom') own.onEnd(); else if (mode === 'campaign') camp.onEnd(); else if (mode === 'duo') duo.onEnd(); else endRound(e.won); }
       else if (e.type === 'gift') {
-        if (run.boosters.length >= run.supplyRoom) continue;
-        run.boosters.push(e.id);
+        if (!run.gain(e.id)) continue;
         drawCards();
-        replay(document.querySelector(`#boosters [data-slot="${run.boosters.length - 1}"]`), 'pop');
+        replay(document.querySelector(`#boosters [data-slot="${run.boosters.indexOf(e.id)}"]`), 'pop');
         tip('gift', 'A <b>free supply</b> turned up. Use it before it is lost with the painting.');
       } else if (e.type === 'brief') {
         if (e.state === 'done') { sounds.special(); banner('Brief met!', `+${num(e.points)} points, +${e.seconds} seconds`, 1.6, true); }
@@ -407,8 +406,8 @@ async function main(): Promise<void> {
       return c.eye ? `<button class="chip eye" data-id="${c.id}" data-eye="${c.eye}" aria-pressed="${!eyesOff.has(c.eye)}" style="--eye:#${EYE_COLORS[c.eye].toString(16)}">${body}</button>` : `<div class="chip" tabindex="0" data-id="${c.id}">${body}</div>`;
     }).join('');
     $('boosters').innerHTML = run.boosters.map((id, i) => {
-      const b = booster(id);
-      return `<button class="chip" data-slot="${i}"><span class="icon">${tile(b.id)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)}</b>${textOf(b, mode !== 'arcade')}</span></button>`;
+      const b = booster(id), level = run.grade(id);
+      return `<button class="chip" data-slot="${i}"><span class="icon">${tile(b.id, level)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)} ${level > 1 ? pips(level) : ''}</b>${textOf(b, mode !== 'arcade', level)}</span></button>`;
     }).join('');
     if (mode === 'duo') duo.session?.decorate();
     squeeze();
@@ -442,9 +441,9 @@ async function main(): Promise<void> {
       tip('duet', `Supplies take <b>both of you</b>: ${esc(s.names[1 - s.me]!)} presses the same one within about a second.`);
       return;
     }
-    run.boosters.splice(i, 1); // before the effect, since it may end the round
-    if (view.apply(() => round!.use(id))) sounds.boost();
-    else { run.boosters.splice(i, 0, id); sounds.deny(); }
+    const got = run.takeSupply(i)!; // before the effect, since it may end the round
+    if (view.apply(() => round!.use(id, got.level))) sounds.boost();
+    else { run.putBack(i, got); sounds.deny(); }
     drawCards();
   }
   $('boosters').onclick = (e) => {
@@ -539,7 +538,7 @@ async function main(): Promise<void> {
     run = new Run(randomSeed(), art.length);
     run.index = (ask.whole('round', 1, 99) ?? 1) - 1;
     run.curios = ask.curiosAsked(CURIO_SLOTS) ?? run.curios;
-    run.boosters = ask.boostersAsked(BOOSTER_SLOTS) ?? run.boosters;
+    run.stockSupplies(ask.boostersAsked(BOOSTER_SLOTS) ?? run.boosters, BOOSTER_SLOTS);
     runScore = 0;
     next = null;
     startRound();

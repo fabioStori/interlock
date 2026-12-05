@@ -269,9 +269,9 @@ export class Session {
         const id = op[1], run = this.hooks.run(), i = run ? run.boosters.indexOf(id) : -1;
         this.presses = [];
         if (run && i >= 0) {
-          run.boosters.splice(i, 1);
-          const done = v.apply(() => { const e = r.use(id); if (e) this.saw(e); return e; });
-          if (done) sounds.boost(); else { run.boosters.splice(i, 0, id); sounds.deny(); }
+          const s = run.takeSupply(i)!;
+          const done = v.apply(() => { const e = r.use(id, s.level); if (e) this.saw(e); return e; });
+          if (done) sounds.boost(); else { run.putBack(i, s); sounds.deny(); }
         }
         this.hooks.drawCards();
         return true;

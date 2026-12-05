@@ -96,12 +96,13 @@ test.describe('on a phone', () => {
     for (const id of ['ice', 'magnet', 'turps', 'knife']) await page.click(`[data-pack=${id}]`);
     await page.click('[data-pack=hourglass]'); // full: the first packed makes way
     expect(await page.locator('[data-pack][aria-pressed=true]').evaluateAll((bs) => bs.map((b) => (b as HTMLElement).dataset.pack))).toEqual(['knife', 'hourglass', 'magnet', 'turps']); // in the order shown
+    expect(await page.locator('[data-pack][aria-pressed=true] .tile.lv2').count()).toBe(2); // packed, the two every campaign starts with go to level 2
     await page.waitForFunction(() => !document.getElementById('card')!.getAnimations({ subtree: true }).length);
     const wide = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#card .budget, #card .dots, #card .stock, #card h3')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1; }).map((e) => e.className || e.tagName));
     expect(wide).toEqual([]);
     await page.screenshot({ path: 'test-results/paintbox-phone.png' });
     await page.click('#go');
-    expect(await page.evaluate(() => (window as any).__game.run.boosters)).toEqual(['magnet', 'turps', 'knife', 'hourglass']); // no room left for the two that come along
+    expect(await page.evaluate(() => { const { run } = (window as any).__game; return [run.boosters, run.strength]; })).toEqual([['knife', 'hourglass', 'magnet', 'turps'], { knife: 2, hourglass: 2 }]);
     expect(errors).toEqual([]);
   });
 });

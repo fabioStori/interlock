@@ -35,6 +35,8 @@ export class Run {
   memo: Record<string, number> = {};
   /** Tool levels above 1. */
   polish: Record<string, number> = {};
+  /** Supply levels above 1: one of each is held, and another of the same raises it. */
+  strength: Record<string, number> = {};
   /** Seconds bought for each level of the next painting. */
   extra = 0;
   /** Two shelves to choose between; none once one is open. */
@@ -91,21 +93,60 @@ export class Run {
     this.stock();
     return true;
   }
+  /** A supply's level, 1 to 3. */
+  grade(id: string): number { return this.strength[id] ?? 1; }
+  /** Whether a supply could be had: room for it, or one held that can go a level higher. */
+  canGain(id: string, room = this.supplyRoom): boolean { return this.boosters.includes(id) ? this.grade(id) < LEVELS : this.boosters.length < room; }
+  /** A supply gained: one already held goes up a level, a new one takes a place. */
+  gain(id: string, room = this.supplyRoom): boolean {
+    if (!this.canGain(id, room)) return false;
+    if (this.boosters.includes(id)) this.strength[id] = this.grade(id) + 1;
+    else this.boosters.push(id);
+    return true;
+  }
+  /** The supplies held made again from a list: the same one twice is one a level higher. */
+  stockSupplies(ids: readonly string[], room = this.supplyRoom): void {
+    this.boosters = [];
+    this.strength = {};
+    for (const id of ids) this.gain(id, room);
+  }
+  /** Each supply held as often as its level: what stockSupplies makes again. */
+  get supplyList(): string[] { return this.boosters.flatMap((id) => Array<string>(this.grade(id)).fill(id)); }
+  /** Takes a supply out to be used, with its level. */
+  takeSupply(i: number): { id: string; level: number } | null {
+    const id = this.boosters[i];
+    if (!id) return null;
+    const level = this.grade(id);
+    this.boosters.splice(i, 1);
+    delete this.strength[id];
+    return { id, level };
+  }
+  /** Gives back a supply that did nothing. */
+  putBack(i: number, s: { id: string; level: number }): void {
+    this.boosters.splice(i, 0, s.id);
+    if (s.level > 1) this.strength[s.id] = s.level;
+  }
   buy(o: Offer): boolean {
-    const list = o.kind === 'curio' ? this.curios : this.boosters;
-    if (o.sold || this.coins < o.price || list.length >= (o.kind === 'curio' ? this.toolSlots : this.supplyRoom)) return false;
-    if (o.kind === 'curio' && list.includes(o.id)) return false; // one of each tool: a second would count twice
+    if (o.sold || this.coins < o.price) return false;
+    if (o.kind === 'booster') {
+      if (!this.gain(o.id)) return false;
+    } else {
+      if (this.curios.length >= this.toolSlots || this.curios.includes(o.id)) return false; // one of each tool: a second would count twice
+      this.curios.push(o.id);
+    }
     this.coins -= o.price;
     o.sold = true;
-    list.push(o.id);
     return true;
   }
   sell(kind: 'curio' | 'booster', i: number): void {
-    const list = kind === 'curio' ? this.curios : this.boosters, id = list.splice(i, 1)[0];
+    const list = kind === 'curio' ? this.curios : this.boosters, id = list[i];
     if (!id) return;
-    this.coins += kind === 'curio' ? worth(curio(id), this.level(id)) : worth(booster(id));
-    if (kind === 'curio') delete this.polish[id];
+    this.coins += kind === 'curio' ? worth(curio(id), this.level(id)) : this.supplyWorth(id);
+    list.splice(i, 1);
+    if (kind === 'curio') delete this.polish[id]; else delete this.strength[id];
   }
+  /** What a supply sells for: half of what each of its levels cost. */
+  supplyWorth(id: string): number { return Math.floor((booster(id).price * this.grade(id)) / 2); }
   /** The next polish of a tool, or null if it cannot go higher. */
   polishCost(id: string): number | null { return this.level(id) >= this.topLevel ? null : polishCost(this.level(id), curio(id)); }
   level(id: string): number { return this.polish[id] ?? 1; }

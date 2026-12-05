@@ -109,7 +109,8 @@ export function tile(id: string, level = 1, badge = true): string {
   const isSupply = BOOSTERS.some((x) => x.id === id) || TRIAL_SUPPLIES.some((x) => x.id === id), x = isSupply ? booster(id) : curio(id);
   if (!x) return `<span class="tile kind-counter">${art(id)}</span>`;
   const text = badge ? fill(x.badge, x, level) : '';
-  return `<span class="tile kind-${shelfOf(id)}">${art(id)}${text ? `<i class="badge">${text}</i>` : ''}</span>`;
+  const grade = isSupply && level > 1 ? ` lv${Math.min(3, level)}` : ''; // a supply raised: ultramarine, then gilded
+  return `<span class="tile kind-${shelfOf(id)}${grade}">${art(id)}${text ? `<i class="badge">${text}</i>` : ''}</span>`;
 }
 export const kindName = (id: string): string => SHELVES[shelfOf(id)].name;
 /** Three dots, filled up to the level. */

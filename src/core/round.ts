@@ -7,7 +7,7 @@ import { makeLayout, type Layout } from './layout.ts';
 import { SUBJECTS, type Subject } from './marks.ts';
 import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, type Kind } from './living.ts';
 import { BORROWED_PAINT, GOLD_LEAF } from './mix.ts';
-import { bossOf, curio, LIT_NUMBERS, modsFor, valueOf, type Boss, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
+import { booster, bossOf, curio, LIT_NUMBERS, modsFor, powerOf, valueOf, type Boss, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
 
 export type Special = 'row' | 'col' | 'bomb' | 'prism';
 export type Grade = 'masterstroke' | 'brilliant' | 'quick' | '';
@@ -853,9 +853,10 @@ export class Round {
     return over.length ? [{ type: 'back', piece: held[0]! }] : []; // a part of the canvas that is not in play yet
   }
 
-  use(id: string): GameEvent[] | null {
+  /** Uses a supply, as strong as its level. */
+  use(id: string, level = 1): GameEvent[] | null {
     if (this.over || this.between) return null;
-    const loose = this.loose().filter((c) => !this.fake(c));
+    const loose = this.loose().filter((c) => !this.fake(c)), n = booster(id) ? powerOf(booster(id), level) : 0;
     switch (id) {
       case 'loupe': {
         const fresh = [...this.forged].filter((p) => !this.spotted.has(p));
@@ -863,20 +864,20 @@ export class Round {
         for (const p of fresh) this.spotted.add(p);
         return [{ type: 'spotted', pieces: fresh }];
       }
-      case 'hourglass': this.clock += 12; return [];
-      case 'ice': this.frozen = 8; return [];
+      case 'hourglass': this.clock += n; return [];
+      case 'ice': this.frozen = n; return [];
       case 'knife': {
-        const pick = loose.sort((a, b) => a.members.length - b.members.length).slice(0, 2);
+        const pick = loose.sort((a, b) => a.members.length - b.members.length).slice(0, n);
         return pick.length ? this.slam(pick, false) : null;
       }
       case 'numbers': {
-        const all = loose.flatMap((c) => c.members).filter((p) => !this.numbers.has(p));
+        const all = [...loose.flatMap((c) => c.members), ...this.box.filter((p) => !this.forged.has(p)).slice(0, n)].filter((p) => !this.numbers.has(p));
         if (!all.length) return null;
         for (const p of all) this.number(p);
         return [];
       }
       case 'gesso': {
-        const pieces = this.box.filter((p) => !this.forged.has(p)).slice(0, 3);
+        const pieces = this.box.filter((p) => !this.forged.has(p)).slice(0, n);
         if (!pieces.length) return null;
         this.box = this.box.filter((p) => !pieces.includes(p));
         const chips = (GESSO + this.mods.fillPaint) * pieces.length, out: GameEvent[] = [{ type: 'gesso', pieces, chips }];
@@ -888,15 +889,15 @@ export class Round {
         this.freshen(out);
         return out;
       }
-      case 'roller': if (this.combo >= 12) return null; this.combo = 12; this.bestCombo = Math.max(this.bestCombo, 12); this.heat = 1; this.coolTimer = 0; return [];
-      case 'turps': this.pardons += 3; return [];
+      case 'roller': { const to = Math.min(this.cap, n); if (this.combo >= to) return null; this.combo = to; this.bestCombo = Math.max(this.bestCombo, to); this.heat = 1; this.coolTimer = 0; return []; }
+      case 'turps': this.pardons += n; return [];
       case 'clamp': {
-        const pick = loose.filter((c) => c.members.some((p) => this.layout.isBorder(p))).sort((a, b) => a.members.length - b.members.length).slice(0, 2);
+        const pick = loose.filter((c) => c.members.some((p) => this.layout.isBorder(p))).sort((a, b) => a.members.length - b.members.length).slice(0, n);
         return pick.length ? this.slam(pick, false) : null;
       }
       case 'wand': {
         const out: GameEvent[] = [];
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < n; i++) {
           const kinds: Special[] = ['bomb', 'prism', 'row'];
           this.shuffle(kinds);
           for (const k of kinds) if (this.pushSpecial(out, k)) break;
@@ -919,6 +920,9 @@ export class Round {
             if (r.cluster !== c) break;
           }
         }
+        // Raised, it then places pieces, as the Palette Knife does
+        const rest = n && !this.over && !this.between ? this.loose().filter((c) => !this.fake(c)).sort((a, b) => a.members.length - b.members.length).slice(0, n) : [];
+        if (rest.length) events.push(...this.slam(rest, false));
         return events.length ? events : null;
       }
     }

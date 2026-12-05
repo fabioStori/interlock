@@ -1,5 +1,5 @@
 // What the cards say. Pure text: main.ts, campaign-ui.ts and custom-ui.ts wire the buttons.
-import { ACT_ENDS, STANDARD, type Art, type Campaign, type Canvas, type Outcome, type Reward } from './core/campaign';
+import { ACT_ENDS, STANDARD, START_BOOSTERS, type Art, type Campaign, type Canvas, type Outcome, type Reward } from './core/campaign';
 import { COLLECTIONS, collection, paintingsIn, type Collection } from './core/collections';
 import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custom';
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
@@ -128,8 +128,8 @@ export function packHtml(p: Pack, owned: readonly string[], progress: Progress, 
   const all = budget(progress), left = all - cost(p);
   const swap = p.boosters.length >= room ? booster(p.boosters[0]!).price : 0; // when full, the first packed makes way
   const card = (id: string, on: boolean, attr: string) => {
-    const x = item(id), l = on && owned.includes(id) ? levelOf(p, id) : 1;
-    return `<button class="stock kind-${shelfOf(id)}" ${attr} aria-pressed="${on}" ${!on && x.price > left + (owned.includes(id) ? 0 : swap) ? 'disabled' : ''}>${tile(id, l)}<span><b>${esc(x.name)}</b><small>${textOf(x, true, l)}</small></span><i class="points">${x.price + polishPoints(l, id)}</i></button>`;
+    const x = item(id), l = on && owned.includes(id) ? levelOf(p, id) : 1, shown = on && START_BOOSTERS.includes(id) ? 2 : l; // packed, a supply you start with goes a level higher
+    return `<button class="stock kind-${shelfOf(id)}" ${attr} aria-pressed="${on}" ${!on && x.price > left + (owned.includes(id) ? 0 : swap) ? 'disabled' : ''}>${tile(id, shown)}<span><b>${esc(x.name)}</b><small>${textOf(x, true, shown)}</small></span><i class="points">${x.price + polishPoints(l, id)}</i></button>`;
   };
   const polish = (id: string) => {
     const x = curio(id), l = levelOf(p, id), up = polishCost(l, x) ?? undefined;
@@ -143,7 +143,7 @@ export function packHtml(p: Pack, owned: readonly string[], progress: Progress, 
     <h3>Tools <small>yours for good</small></h3>
     ${owned.length ? `<div class="stocks">${owned.map((id) => card(id, p.curios.includes(id), `data-pack="${id}"`)).join('')}</div>` : '<p>Empty so far. Finish a campaign, won or lost, to keep tools here.</p>'}
     ${p.curios.length && top > 1 ? `<h3>Polish <small>up to level ${top}</small></h3><div class="stocks">${p.curios.map(polish).join('')}</div>` : ''}
-    <h3>Supplies <small>${room === 1 ? 'one at most' : `up to ${room}`}; the Palette Knife and Hourglass you start with fill any room left</small></h3>
+    <h3>Supplies <small>${room === 1 ? 'one at most' : `up to ${room}`}; the Palette Knife and Hourglass you start with fill any room left, and packed go to level 2</small></h3>
     <div class="stocks">${BOOSTERS.map((b) => card(b.id, p.boosters.includes(b.id), `data-pack="${b.id}"`)).join('')}</div>
     <h3>Start with</h3>
     <div class="stocks">${step('coins', 'coin', `$${4 + p.coins * COINS_PER_POINT}`, `1 point for $${COINS_PER_POINT} more`, p.coins > 0, p.coins < MOST_COINS && left > 0)}</div>
@@ -251,8 +251,8 @@ export interface ShopView { title: string; rows: string; next: string; button: s
 const price = (cost: number, coins: number): string => `<span class="price ${cost > coins ? 'dear' : ''}">$${cost}</span>`;
 export function shopHtml(run: Run, v: ShopView): string {
   const room = run.curios.length < run.toolSlots, shown = Math.max(run.toolSlots, run.curios.length), bench = Math.max(run.supplyRoom, run.boosters.length);
-  const offer = (id: string, attr: string, off: boolean, tag: string) =>
-    `<button class="offer kind-${shelfOf(id)}" ${attr} ${off ? 'disabled' : ''}>${tile(id)}<b>${esc(item(id).name)}</b><span class="text">${textOf(item(id), v.campaign)}</span>${tag}</button>`;
+  const offer = (id: string, attr: string, off: boolean, tag: string, level = 1, note = '') =>
+    `<button class="offer kind-${shelfOf(id)}" ${attr} ${off ? 'disabled' : ''}>${tile(id, level)}<b>${esc(item(id).name)}${note ? ` <small class="raise">${note}</small>` : ''}</b><span class="text">${textOf(item(id), v.campaign, level)}</span>${tag}</button>`;
   const gift = v.gift.length ? `<section class="zone giftbox"><h3>Your prize <small>take one tool, free</small></h3><div class="row">${v.gift.map((id) => { const mine = run.curios.includes(id); return offer(id, `data-take="${id}"`, !room || mine, `<span class="price">${mine ? 'Already yours' : room ? 'Free' : 'Sell one first'}</span>`); }).join('')}</div></section>` : '';
   const shelf = (id: ShelfId) => {
     const s = SHELVES[id], prices = s.ids.map((x) => item(x).price), low = Math.min(...prices), high = Math.max(...prices);
@@ -260,8 +260,12 @@ export function shopHtml(run: Run, v: ShopView): string {
   };
   const offers = run.offers.map((o: Offer, i) => {
     if (o.sold) return `<div class="offer sold" role="img" aria-label="${esc(item(o.id).name)}, bought"><span class="hook">${tile(o.id, 1, false)}</span><b>Bought</b></div>`;
-    const full = o.kind === 'curio' ? !room : run.boosters.length >= run.supplyRoom, mine = o.kind === 'curio' && run.curios.includes(o.id);
+    const full = o.kind === 'curio' ? !room : !run.canGain(o.id), mine = o.kind === 'curio' && run.curios.includes(o.id);
     if (mine) return offer(o.id, `data-buy="${i}"`, true, '<span class="price">Already yours</span>');
+    if (o.kind === 'booster' && run.boosters.includes(o.id)) { // a second of the same raises the one held
+      const l = run.grade(o.id);
+      return l >= 3 ? offer(o.id, `data-buy="${i}"`, true, '<span class="price">Yours is at level 3</span>', 3) : offer(o.id, `data-buy="${i}"`, o.price > run.coins, price(o.price, run.coins), l + 1, `yours to level ${l + 1}`);
+    }
     return offer(o.id, `data-buy="${i}"`, o.price > run.coins || full, full ? '<span class="price dear">No room</span>' : price(o.price, run.coins));
   }).join('');
   const head = run.shelves.length > 1 ? 'open one of two shelves, the other goes away' : run.shelves.length ? 'open the shelf' : run.shelf ? `${SHELVES[run.shelf].name}, ${run.shelf === 'boosters' ? 'one use each' : 'always on'}` : '';
@@ -274,7 +278,8 @@ export function shopHtml(run: Run, v: ShopView): string {
   }).join('');
   const supplies = Array.from({ length: bench }, (_, i) => {
     const id = run.boosters[i];
-    return id ? `<li class="slot supply kind-boosters">${tile(id)}<span><b>${esc(booster(id).name)}</b><small>${textOf(booster(id), v.campaign)}</small></span><button data-sell="booster,${i}">Sell $${worth(booster(id))}</button></li>` : '<li class="slot supply empty"><small>Room for a supply</small></li>';
+    const l = id ? run.grade(id) : 1;
+    return id ? `<li class="slot supply kind-boosters">${tile(id, l)}<span><b>${esc(booster(id).name)} ${l > 1 ? pips(l) : ''}</b><small>${textOf(booster(id), v.campaign, l)}</small></span><button data-sell="booster,${i}">Sell $${run.supplyWorth(id)}</button></li>` : '<li class="slot supply empty"><small>Room for a supply</small></li>';
   }).join('');
   const counter = v.counter.map((s) => `<button class="stock service" data-counter="${s.id}" ${s.done !== null || s.price > run.coins ? 'disabled' : ''}>${tile(s.id)}<span><b>${s.name}</b><small>${s.text}</small></span>${s.done === null ? price(s.price, run.coins) : `<span class="price done">${s.done}</span>`}</button>`).join('');
   return `<div class="shop"><header><h2>${v.title}</h2><span class="purse" title="Your coins">${tile('coin')}<b>$${run.coins}</b></span></header>${v.rows}${gift}
@@ -282,7 +287,7 @@ export function shopHtml(run: Run, v: ShopView): string {
       <section class="zone sale"><h3>For sale <small>${head}</small></h3><div class="row">${run.shelves.length ? run.shelves.map(shelf).join('') : offers}</div></section>
       <section class="zone counter"><h3>Counter <small>always here</small></h3>${counter}</section>
       <section class="zone mine"><h3>Your tools <small>always on, worked from 1 to ${shown}${run.curios.length > 1 ? `. Drag ${say('one', 'a picture')} to change the order` : ''}</small></h3><ol class="slots" id="slots">${tools}</ol></section>
-      <section class="zone"><h3>Your supplies <small>one use each</small></h3><ul class="supplies">${supplies}</ul></section>
+      <section class="zone"><h3>Your supplies <small>one use each; buy the same again for a level higher</small></h3><ul class="supplies">${supplies}</ul></section>
     </div>
     <div class="next">${v.next}</div>
     <div class="row foot-row"><button class="quiet" data-guide>Guide</button>${v.campaign ? '<button class="quiet" id="quit">Save and quit</button>' : ''}<button class="quiet" id="reroll" title="Draws two new shelves" ${run.coins < v.rerollCost ? 'disabled' : ''}>New shelves ${v.rerollCost ? `$${v.rerollCost}` : 'free'}</button><button class="big-btn" id="go">${v.button}</button></div></div>`;

@@ -265,7 +265,8 @@ describe('a campaign', () => {
     for (let seed = 1; seed < 60; seed++) {
       const c = new Campaign(seed, art), pick = c.choices().findIndex((x) => x.reward.kind === 'booster');
       if (pick < 0) continue;
-      c.run.boosters = Array(c.run.supplyRoom).fill('knife');
+      const id = (c.choices()[pick]!.reward as { id: string }).id;
+      c.run.boosters = ['knife', 'hourglass', 'ice', 'magnet', 'turps', 'clamp'].filter((x) => x !== id).slice(0, c.run.supplyRoom);
       const o = play(c, true, pick);
       expect([o.noRoom, c.run.boosters.length]).toEqual([true, c.run.supplyRoom]);
       return;
@@ -479,6 +480,17 @@ describe('the paintbox', () => {
     expect(allowed(four, owned, 10, 5, 3, 4)).toBe(false); // 11 points
     expect(new Campaign(3, art, four, PRESETS.sunday).run.boosters).toEqual(four.boosters);
     expect(new Campaign(3, art, { ...EMPTY, boosters: ['ice'] }, PRESETS.studio).run.boosters).toEqual(['knife', 'hourglass', 'ice']);
-    expect(new Campaign(3, art, { ...EMPTY, boosters: ['ice', 'magnet'] }, PRESETS.studio).run.boosters).toEqual(['hourglass', 'ice', 'magnet']);
+    expect(new Campaign(3, art, { ...EMPTY, boosters: ['ice', 'magnet'] }, PRESETS.studio).run.boosters).toEqual(['knife', 'ice', 'magnet']);
+  });
+  it('packs the Palette Knife a level higher than the one every campaign starts with, and keeps supply levels in a save', () => {
+    const c = new Campaign(3, art, { ...EMPTY, boosters: ['knife', 'ice'] }, PRESETS.studio);
+    expect([c.run.boosters, c.run.grade('knife'), c.run.grade('ice'), c.run.grade('hourglass')]).toEqual([['knife', 'hourglass', 'ice'], 2, 1, 1]);
+    c.run.gain('ice');
+    c.run.gain('ice');
+    const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;
+    expect([back.run.boosters, back.run.strength]).toEqual([['knife', 'hourglass', 'ice'], { knife: 2, ice: 3 }]);
+    // an older save with the same supply twice holds it once, a level higher
+    const old = Campaign.fromJSON({ ...JSON.parse(JSON.stringify(c.toJSON())), boosters: ['turps', 'turps', 'clamp'], strength: undefined }, art)!;
+    expect([old.run.boosters, old.run.strength]).toEqual([['turps', 'clamp'], { turps: 2 }]);
   });
 });

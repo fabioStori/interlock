@@ -162,18 +162,19 @@ export const PAIRS: Curio[] = [
   { id: 'tableau', name: 'Tableau Vivant', price: 6, v: [2.5, 3, 4], badge: '×{}', text: 'Placing 2 or more that all show a face, trees or plants: ×{} multiplier', pair: ['subjects', 'mosaic'], subject: 'face', slam: (c, t, v) => { if (c.placed.length >= 2 && c.shown === c.placed.length) t.mult *= v; } },
 ];
 
-export interface Booster { id: string; name: string; price: number; text: string; badge: string }
+/** A supply. `power` is its strength at levels 1, 2 and 3: a second of the same raises it a level. */
+export interface Booster { id: string; name: string; price: number; text: string; badge: string; power?: readonly [number, number, number] }
 export const BOOSTERS: Booster[] = [
-  { id: 'knife', name: 'Palette Knife', price: 3, badge: '2', text: 'Places 2 loose pieces for you' },
-  { id: 'hourglass', name: 'Hourglass', price: 3, badge: '+12s', text: '+12 seconds' },
-  { id: 'ice', name: 'Varnish', price: 3, badge: '8s', text: 'Clock and flow stop for 8s' },
-  { id: 'magnet', name: 'Magnet', price: 3, badge: 'all', text: 'Joins every matching loose piece' },
-  { id: 'wand', name: 'Spark Brush', price: 4, badge: '2', text: 'Turns 2 loose pieces into bonus pieces' },
-  { id: 'numbers', name: 'Paint by Numbers', price: 4, badge: '1 2 3', text: 'Numbers every loose piece, and its place on the canvas' },
-  { id: 'gesso', name: 'Gesso', price: 4, badge: '3', text: 'Paints in 3 pieces that are still in the box; 50 paint each' },
-  { id: 'roller', name: 'Paint Roller', price: 3, badge: '12', text: 'Raises the flow to 12' },
-  { id: 'turps', name: 'Turpentine', price: 2, badge: '3', text: 'The next 3 mistakes on this level are free' },
-  { id: 'clamp', name: 'Frame Clamp', price: 3, badge: '2', text: 'Places 2 border pieces for you' },
+  { id: 'knife', name: 'Palette Knife', price: 3, badge: '{}', text: 'Places {} loose pieces for you', power: [2, 3, 4] },
+  { id: 'hourglass', name: 'Hourglass', price: 3, badge: '+{}s', text: '+{} seconds', power: [12, 20, 30] },
+  { id: 'ice', name: 'Varnish', price: 3, badge: '{}s', text: 'Clock and flow stop for {}s', power: [8, 12, 16] },
+  { id: 'magnet', name: 'Magnet', price: 3, badge: 'all{|+1|+2}', text: 'Joins every matching loose piece{|, then places 1 for you|, then places 2 for you}', power: [0, 1, 2] },
+  { id: 'wand', name: 'Spark Brush', price: 4, badge: '{}', text: 'Turns {} loose pieces into bonus pieces', power: [2, 3, 4] },
+  { id: 'numbers', name: 'Paint by Numbers', price: 4, badge: '1 2 3', text: 'Numbers every loose piece, and its place on the canvas{|, and the next 4 in the box|, and the next 8 in the box}', power: [0, 4, 8] },
+  { id: 'gesso', name: 'Gesso', price: 4, badge: '{}', text: 'Paints in {} pieces that are still in the box; 50 paint each', power: [3, 5, 7] },
+  { id: 'roller', name: 'Paint Roller', price: 3, badge: '{}', text: 'Raises the flow to {}', power: [12, 16, 20] },
+  { id: 'turps', name: 'Turpentine', price: 2, badge: '{}', text: 'The next {} mistakes on this level are free', power: [3, 5, 7] },
+  { id: 'clamp', name: 'Frame Clamp', price: 3, badge: '{}', text: 'Places {} border pieces for you', power: [2, 3, 4] },
 ];
 
 /** Supplies that come only with an idea on trial, never from the shop. */
@@ -188,9 +189,11 @@ export const polishCost = (level: number, c?: { polish?: readonly number[] }): n
 /** A tool with its polish: what it is worth when sold. */
 export const worth = (c: { price: number; polish?: readonly number[] }, level = 1): number => Math.floor((c.price + (c.polish ?? POLISH).slice(0, level - 1).reduce((a, b) => a + b, 0)) / 2);
 export const valueOf = (c: { v: Curio['v'] }, level = 1): number => c.v[Math.min(LEVELS, Math.max(1, level)) - 1]!;
+/** A supply's strength at a level: seconds, pieces, mistakes. */
+export const powerOf = (b: Booster, level = 1): number => b.power?.[Math.min(LEVELS, Math.max(1, level)) - 1] ?? 0;
 /** Fills a card's text or badge in for a level. */
 export const fill = (s: string, c: Curio | Booster, level = 1): string =>
-  'v' in c ? s.replace(/\{([^}]*)\}/g, (_, x: string) => (x ? x.split('|')[Math.min(LEVELS, Math.max(1, level)) - 1] ?? '' : String(valueOf(c, level)))) : s;
+  s.replace(/\{([^}]*)\}/g, (_, x: string) => (x ? x.split('|')[Math.min(LEVELS, Math.max(1, level)) - 1] ?? '' : String('v' in c ? valueOf(c, level) : powerOf(c, level))));
 
 /** What the shop sorts its goods into: eight kinds of tool, and the supplies. A tool that bridges two kinds sits on both shelves. */
 export type ShelfId = 'mosaic' | 'singles' | 'flow' | 'makers' | 'fills' | 'frame' | 'subjects' | 'studio' | 'boosters';

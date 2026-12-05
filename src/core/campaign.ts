@@ -64,7 +64,7 @@ export interface Save {
   version: 1; seed: number; index: number; phase: Phase; score: number; canvas: Canvas | null; resume: Resume | null;
   coins: number; curios: string[]; boosters: string[]; memo: Record<string, number>; offers: Offer[]; shelves?: ShelfId[]; shelf?: ShelfId | null; rerollCost: number; rerolls: number; freeRerolls: number;
   gallery: Hung[]; used: number[]; won: boolean; gift: string[];
-  polish?: Record<string, number>; extra?: number; guard?: number; lifted?: boolean;
+  polish?: Record<string, number>; strength?: Record<string, number>; extra?: number; guard?: number; lifted?: boolean;
   rules?: Rules; collection?: string;
   /** The bosses it meets, so a change to the list of bosses leaves a campaign under way alone. */
   bosses?: string[];
@@ -155,14 +155,15 @@ export class Campaign {
     if (!this.deck.length) this.deck = art.map((_, i) => i);
     this.run = new Run(seed, art.length);
     Object.assign(this.run, { toolSlots: rules.tools, supplySlots: rules.supplies, topLevel: rules.level });
-    this.run.boosters = [...START_BOOSTERS];
     if (pack) {
       this.run.curios = pack.curios.slice(0, rules.tools);
       this.run.polish = Object.fromEntries(Object.entries(pack.polish ?? {}).filter(([id, l]) => this.run.curios.includes(id) && l > 1).map(([id, l]) => [id, Math.min(rules.level, l)]));
-      this.run.boosters.push(...pack.boosters);
       this.run.coins += pack.coins * COINS_PER_POINT;
     }
-    this.run.boosters = this.run.boosters.slice(-this.run.supplyRoom || this.run.boosters.length).slice(0, this.run.supplyRoom);
+    // Supplies packed come first; the two every campaign starts with fill the room left, or raise the same one packed a level
+    const packed = pack?.boosters ?? [], order = [...START_BOOSTERS, ...packed];
+    this.run.stockSupplies([...packed, ...START_BOOSTERS]);
+    this.run.boosters.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const rng = makeRng(mix(seed, 1));
     const ids = new Set(this.deck.map((i) => art[i]!.id));
     this.bosses = bossesFor((id) => ids.has(id), rng);
@@ -313,8 +314,8 @@ export class Campaign {
     this.run.coins += pay.total;
     this.gift = [];
     if (reward?.kind === 'coins') this.run.coins += reward.coins;
-    const noRoom = reward?.kind === 'booster' && this.run.boosters.length >= this.run.supplyRoom;
-    if (reward?.kind === 'booster' && !noRoom) this.run.boosters.push(reward.id);
+    const noRoom = reward?.kind === 'booster' && !this.run.canGain(reward.id);
+    if (reward?.kind === 'booster' && !noRoom) this.run.gain(reward.id);
     if (reward?.kind === 'reroll') this.freeRerolls++;
     if (reward?.kind === 'curios') this.gift = [...reward.ids];
     this.phase = 'shop';
@@ -380,12 +381,12 @@ export class Campaign {
     run.toolSlots = Math.max(1, run.toolSlots + (s.slots ?? 0));
     run.curios = [...new Set([...s.tools, ...run.curios])].slice(0, run.toolSlots);
     run.polish = Object.fromEntries(Object.entries({ ...run.polish, ...Object.fromEntries(Object.entries(s.polish ?? {}).map(([t, l]) => [t, Math.max(l, run.polish[t] ?? 1)])) }).filter(([t]) => run.curios.includes(t)).map(([t, l]) => [t, Math.min(run.topLevel, l)]));
-    run.boosters = [...(s.supplies ?? []), ...run.boosters].slice(0, run.supplyRoom);
+    run.stockSupplies([...(s.supplies ?? []), ...run.supplyList]);
   }
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -420,6 +421,7 @@ export class Campaign {
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0, lifted: copy.lifted ?? false });
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));
       Object.assign(c.run, { polish, extra: copy.extra ?? 0, coins: copy.coins, curios: copy.curios, boosters: copy.boosters, memo: copy.memo, offers: copy.offers, shelves, shelf, rerollCost: copy.rerollCost });
+      c.run.stockSupplies(copy.boosters.flatMap((id) => Array<string>(copy.strength?.[id] ?? 1).fill(id)), Infinity);
       return c;
     } catch { return null; }
   }

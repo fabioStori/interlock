@@ -6,6 +6,11 @@
 .tile .art, #guide .tile svg.art { display: block; width: 84%; height: 84%; filter: drop-shadow(0 1.5px 0 #0004); overflow: visible; }
 .tile .badge { position: absolute; left: 50%; bottom: -7px; translate: -50% 0; font: 800 12px/1 var(--font); font-style: normal; text-transform: none; letter-spacing: 0; white-space: nowrap; padding: 2px 4px; border-radius: 6px; background: #fff; color: #17131f; box-shadow: 0 0 0 2px #17131f; }
 .tile.pop { animation: polished .5s; }
+/* A supply's level in its colour: teal, ultramarine, then gilded. */
+.tile.lv2 { --kind: #3a4cc9; box-shadow: inset 0 0 0 2px #c9d2ff, 0 2px 0 #0005; }
+.tile.lv2 .badge { background: #dfe4ff; }
+.tile.lv3 { --kind: #b8860b; box-shadow: inset 0 0 0 2px #fff0a8, 0 0 0 2px #e8b830, 0 2px 0 #0005; }
+.tile.lv3 .badge { background: #ffe58a; }
 @keyframes polished { 30% { scale: 1.3; filter: brightness(1.7); } }
 .pips { display: inline-flex; gap: 4px; vertical-align: middle; }
 .pips i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; opacity: .5; }
@@ -27,6 +32,7 @@
 .offer .tile { --size: 68px; margin-bottom: 4px; }
 .offer b { font-size: 16px; line-height: 1.1; }
 .offer span.text { text-wrap: balance; }
+.offer b .raise { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 700; opacity: .85; }
 .price { background: var(--ink); color: var(--paper); border-radius: 8px; padding: 2px 12px; font-weight: 700; white-space: nowrap; }
 .price.dear { background: #b3261e; color: #fff; }
 .price.done { background: none; color: inherit; opacity: .8; padding: 2px 4px; }

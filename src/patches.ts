@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.35', date: '5 December 2026', title: 'Supplies that grow',
+    notes: [
+      'Buy a supply you already hold, or win one as a prize, and it goes a level higher instead of taking more room, up to level 3.',
+      'Each level is stronger: the Hourglass gives 12, 20 or 30 seconds, the Palette Knife places 2, 3 or 4 pieces, Turpentine forgives 3, 5 or 7 mistakes, and so on. The guide lists every supply at level 3.',
+      'A supply’s tile shows its level in colour: teal, then ultramarine at level 2, then gold at level 3.',
+      'In the shop, a supply you hold says which level it would go to. Sold, it pays half of what all its levels cost.',
+      'In the paintbox, packing the Palette Knife or Hourglass you start with sends it to level 2.',
+    ],
+  },
+  {
     version: 'v0.34', date: '5 December 2026', title: 'A fuller paintbox',
     notes: [
       'The paintbox now packs as many supplies as the difficulty lets you hold: 4 on the Sunday Painter’s rules, 3 on the Studio’s, 2 on the Old Master’s. Each still costs its points, and one of each.',

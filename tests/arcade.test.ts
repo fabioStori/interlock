@@ -25,7 +25,7 @@ const unpack = (r: Round) => { r.box.forEach((p, i) => r.table.move(r.table.clus
 const leave = (r: Round, keep: number[]) => { unpack(r); for (const c of [...r.loose()]) if (!keep.includes(c.members[0]!)) { r.table.move(c, 0, 0); r.table.release(c); } };
 
 describe('a round', () => {
-  it('scores chips × mult, and faster fits score more', () => {
+  it('scores chips Ã— mult, and faster fits score more', () => {
     const quick = make(), slow = make();
     const a = kind(home(quick, looseOf(quick)[0]!), 'slam')!;
     slow.tick(5);
@@ -88,7 +88,7 @@ describe('a round', () => {
     expect(r.combo).toBeLessThan(2);
   });
 
-  it('a 2×2 slam earns a bomb, and bombs set off the pieces around them, chaining', () => {
+  it('a 2Ã—2 slam earns a bomb, and bombs set off the pieces around them, chaining', () => {
     const r = make({}, 4, 5);
     unpack(r);
     for (const p of [1, 5, 6]) join(r, 0, p);
@@ -244,6 +244,50 @@ describe('boosters', () => {
     expect(kind(r.use('knife')!, 'slam')!.pieces.length).toBe(2);
     expect(r.use('wand')!.length).toBe(2);
   });
+  it('are stronger a level higher', () => {
+    const r = make({}, 4, 5);
+    r.use('hourglass', 3);
+    expect(r.clock).toBe(90);
+    r.use('turps', 2);
+    r.use('ice', 2);
+    r.tick(11);
+    expect(r.clock).toBe(90);
+    expect(kind(r.use('knife', 3)!, 'slam')!.pieces.length).toBe(4);
+    expect(r.use('wand', 3)!.length).toBe(4);
+    expect(r.use('roller', 3)).toEqual([]);
+    expect(r.combo).toBe(20);
+    const m = make({}, 4, 5);
+    expect(kind(m.use('magnet', 3)!, 'slam')!.pieces.length).toBe(2);
+  });
+});
+
+describe('supply levels', () => {
+  it('a second of the same raises the one held instead of taking room, up to level 3', () => {
+    const run = new Run(1);
+    run.boosters = [];
+    run.supplySlots = 2;
+    const offer = (id: string) => ({ kind: 'booster' as const, id, price: 3, sold: false });
+    run.coins = 100;
+    expect(run.buy(offer('knife'))).toBe(true);
+    expect(run.buy(offer('knife'))).toBe(true);
+    expect(run.buy(offer('ice'))).toBe(true);
+    expect([run.boosters, run.grade('knife'), run.coins]).toEqual([['knife', 'ice'], 2, 91]);
+    expect(run.buy(offer('turps'))).toBe(false); // no room for a third kind
+    expect(run.buy(offer('knife'))).toBe(true);
+    expect(run.buy(offer('knife'))).toBe(false); // level 3 is the top
+    expect([run.grade('knife'), run.supplyWorth('knife'), run.supplyList]).toEqual([3, 4, ['knife', 'knife', 'knife', 'ice']]);
+    const got = run.takeSupply(0)!;
+    expect([got, run.boosters, run.grade('knife')]).toEqual([{ id: 'knife', level: 3 }, ['ice'], 1]);
+    run.putBack(0, got);
+    expect([run.boosters, run.grade('knife')]).toEqual([['knife', 'ice'], 3]);
+    run.sell('booster', 0);
+    expect([run.boosters, run.strength, run.coins]).toEqual([['ice'], {}, 88 + 4]);
+  });
+  it('their badges and texts read their level', () => {
+    const knife = BOOSTERS.find((b) => b.id === 'knife')!, glass = BOOSTERS.find((b) => b.id === 'hourglass')!;
+    expect([fill(knife.badge, knife), fill(knife.badge, knife, 3), fill(glass.text, glass, 2)]).toEqual(['2', '4', '+20 seconds']);
+    for (const b of BOOSTERS) for (const l of [1, 2, 3]) expect(fill(b.text, b, l), b.id).not.toMatch(/[{}|]/);
+  });
 });
 
 describe('random play', () => {
@@ -371,7 +415,7 @@ describe('look-alikes', () => {
     home(r, 4);
     expect(r.twins(0)).toEqual([0, 8, 12, 16, 20]);
   });
-  it('forgive a drop on a look-alike’s place, unless the rules give no help', () => {
+  it('forgive a drop on a look-alikeâ€™s place, unless the rules give no help', () => {
     const r = make({ board }, 4, 6);
     expect(place(r, 0, 4, 0)).toEqual([{ type: 'twin', piece: 0, place: 4 }]);
     expect(r.mistakes).toBe(0);
