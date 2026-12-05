@@ -276,13 +276,13 @@ test('a themed campaign by your own rules: its paintings only, the label beside 
   await page.click('[data-level=master]');
   await page.click('[data-level=own]'); // starts from Old Master
   await page.click('[data-rule="supplies,1"]');
-  await page.click('[data-rule="alike"]');
+  await page.click('[data-rule="alike,1"]');
   await page.waitForTimeout(400);
   await shot(page, 'c12-setup');
   await page.click('#go');
   const c = () => page.evaluate(() => { const x = (window as any).__game.camp.c; return { rules: x.rules, theme: x.collection, tags: x.choices().map((v: any) => x.art[v.art].tags) }; });
   let now = await c();
-  expect(now.rules).toMatchObject({ tools: 4, supplies: 3, alike: true });
+  expect(now.rules).toMatchObject({ tools: 4, supplies: 3, alike: 1 });
   expect(now.theme).toBe('japan');
   for (const t of now.tags) expect(t).toContain('japan');
   await page.click('[data-door="0"]');
@@ -538,23 +538,62 @@ test('picture lessons: before each painting its rules, the Sunday helper once, t
   await page.click('#go');
   await page.waitForSelector('#lesson-ok');
   expect(await page.locator('#card .lesson[data-lesson=sunday]').count()).toBe(1);
+  expect(await page.locator('#card .lesson[data-lesson=twins]').count()).toBe(1);
   const rules = await page.locator('#card .lesson').count();
   expect(rules).toBeGreaterThan(1); // the rule practised for the first boss, too
   await page.waitForTimeout(300);
   await shot(page, 'c23-lessons');
   await page.click('#lesson-ok');
   await page.waitForSelector('[data-door]');
-  expect(await page.locator('#card details.lessons .lesson').count()).toBe(rules - 1);
+  expect(await page.locator('#card details.lessons .lesson').count()).toBe(rules - 2); // the Sunday helper and look-alikes are shown once
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.lessons')))!)).toContain('sunday');
   await page.click('[data-door="0"]');
   await started(page);
   await page.click('#plate');
-  await expect(page.locator('#card details.lessons[open] .lesson')).toHaveCount(rules - 1);
+  await expect(page.locator('#card details.lessons[open] .lesson')).toHaveCount(rules - 2);
   await page.waitForTimeout(300);
   await shot(page, 'c24-plate');
   await page.click('#go');
   await page.click('#settings');
   await page.uncheck('#settings-panel [data-set=lessons]');
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.settings')))!).lessons).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('look-alikes on Sunday: their places outlined while one is held, and a drop on the wrong one goes back at no cost', async ({ page }) => {
+  const errors = await open(page, '?seed=11');
+  await page.click('#campaign');
+  await page.click('[data-level=sunday]');
+  await page.click('#go');
+  await page.click('[data-door="0"]');
+  await started(page);
+  const pick = () => page.evaluate(() => {
+    const { round: r, view: v } = (window as any).__game;
+    for (const c of r.loose()) {
+      if (c.members.length !== 1) continue;
+      const p = c.members[0], list = r.twins(p), q = list.find((x: number) => x !== p);
+      if (q !== undefined) return { p, q, n: list.length, from: v.screen(p, false), to: v.screen(q, true) };
+    }
+    return null;
+  });
+  let found = await pick();
+  for (let i = 0; !found && i < 2; i++) { const s = await state(page); await level(page); await page.waitForFunction((l) => (window as any).__game.round.level > l, s.level); await started(page); found = await pick(); }
+  expect(found).not.toBeNull();
+  const { p, q, n, from, to } = found!;
+  const before = await state(page);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2);
+  await page.mouse.move(to.x, to.y);
+  expect(await page.evaluate(() => (window as any).__game.view.held?.cluster.members.length)).toBe(1);
+  await page.waitForTimeout(200);
+  await shot(page, 'c25-twins');
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  await shot(page, 'c26-twin-back');
+  const after = await state(page);
+  expect(after.mistakes).toBe(before.mistakes);
+  expect(await page.evaluate(([a, b]) => { const r = (window as any).__game.round; return r.table.clusterOf(a).locked || r.table.clusterOf(b).locked; }, [p, q])).toBe(false);
+  expect(n).toBeGreaterThan(1);
   expect(errors).toEqual([]);
 });

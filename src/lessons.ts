@@ -9,10 +9,10 @@ import { arrow, bird, canvas, GREY, INK, LEAF, no, painting, piece, SAND, side, 
 import { store, stored } from './store';
 
 /** What a lesson is about: a bonus piece, a kind rule, an idea, or a rule of a boss. */
-export type Topic = 'sunday' | 'splash' | 'swatch' | 'commission' | Exclude<keyof BossRules, 'strength'>;
+export type Topic = 'sunday' | 'twins' | 'splash' | 'swatch' | 'commission' | Exclude<keyof BossRules, 'strength'>;
 interface Lesson { title: string; steps: [string, string][] }
 /** What a lesson needs to know about the painting it comes before. */
-export interface At { rules: BossRules; by?: Boss['by']; helper: number; gift: number }
+export interface At { rules: BossRules; by?: Boss['by']; helper: number; gift: number; /** Help with look-alikes, as in `Rules.alike`. */ alike: number }
 
 const SEEN = 'interlock.lessons', HAND = '#e0568a', GOLD = '#e0a91f', OFF = '#b4cde4';
 const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog', 'planes', 'facedown', 'mirror', 'dusk', 'sweep', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
@@ -23,13 +23,14 @@ const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog',
 export const topicsOf = (rules: BossRules): Topic[] => RULES.filter((k) => { const v = rules[k as keyof BossRules]; return v !== undefined && v !== false; });
 export function atOf(c: Campaign, i = c.index): At {
   const b = c.boss(i), ahead = c.ahead(i);
-  return { rules: b ? b.rules : (c.rulesAt(i) ?? {}), by: (b ?? ahead)?.by, helper: c.rules.helper, gift: c.rules.gift };
+  return { rules: b ? b.rules : (c.rulesAt(i) ?? {}), by: (b ?? ahead)?.by, helper: c.rules.helper, gift: c.rules.gift, alike: c.rules.alike };
 }
 /** Everything a painting asks the player to know. */
 export function topicsAt(c: Campaign, on: ReadonlySet<TwistId>, i = c.index): Topic[] {
   const at = atOf(c, i), kinds = c.kinds(i);
   return [
     ...(at.helper || at.gift ? ['sunday' as const] : []),
+    ...(at.alike ? ['twins' as const] : []),
     ...(kinds.includes('bomb') ? ['splash' as const] : []),
     ...(kinds.includes('prism') ? ['swatch' as const] : []),
     ...(on.has('commission') && i >= IDEA_FROM.commission && !c.boss(i) ? ['commission' as const] : []),
@@ -44,7 +45,7 @@ export function beforeAt(c: Campaign, on: ReadonlySet<TwistId>, i = c.index): To
 }
 export function markSeen(topics: readonly Topic[]): void { store(SEEN, [...new Set([...seen(), ...topics])]); }
 /** The rules a painting brings, for the door card. Bonus pieces and the helper are told once. */
-export const rulesAt = (c: Campaign, on: ReadonlySet<TwistId>, i = c.index): Topic[] => topicsAt(c, on, i).filter((t) => t !== 'sunday' && t !== 'splash' && t !== 'swatch');
+export const rulesAt = (c: Campaign, on: ReadonlySet<TwistId>, i = c.index): Topic[] => topicsAt(c, on, i).filter((t) => t !== 'sunday' && t !== 'twins' && t !== 'splash' && t !== 'swatch');
 
 // ---- the pictures
 
@@ -62,6 +63,8 @@ const tick = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="9" fill="
 const row = (x: number, y: number, n: number, fill = SKY) => Array.from({ length: n }, (_, k) => piece(x + 16 * k, y, fill)).join('');
 const bar = (x: number, y: number, w: number, full: number, colour = GOLD) => `<rect x="${x}" y="${y}" width="${w}" height="10" rx="5" fill="#0002"/><rect x="${x}" y="${y}" width="${w * full}" height="10" rx="5" fill="${colour}"/>`;
 const varnish = (x: number, top: number, bottom: number) => `<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" stroke="${GOLD}" stroke-width="5"/>`;
+const outline = (x: number, y: number) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="none" stroke="${HAND}" stroke-width="2.5" stroke-dasharray="4 2"/>`;
+const lower = (x: number) => row(x, 42, 6, SAND) + row(x, 58, 6, SAND) + row(x, 74, 6, SAND);
 const AGENTS: Record<NonNullable<Boss['by']>, string> = { crow: 'a crow', wind: 'the wind', hand: 'a hand', wave: 'a wave', dance: 'a dancer' };
 
 function lesson(t: Topic, at: At): Lesson {
@@ -79,6 +82,17 @@ function lesson(t: Topic, at: At): Lesson {
         ...(at.gift ? [
           [svg(piece(30, 42) + piece(72, 42) + star(80, 50) + piece(114, 42) + word(80, 26, `${at.gift} s`, INK, 13)),
             `Every ${at.gift} seconds a loose piece is given a bonus mark. The next waits until that one is used, so place it soon.`],
+        ] as [string, string][] : []),
+      ],
+    };
+    case 'twins': return {
+      title: 'Look-alikes',
+      steps: [
+        [svg(canvas(56, 10, 96, 80) + lower(56) + glow(72, 10) + piece(14, 40) + hand(22, 48) + arrow(32, 44, 118, 22) + arrow(116, 32, 34, 62, GOLD)),
+          'Some pieces look just like others. Drop one on the place of a look-alike and it comes back at no cost, while its own place glows.'],
+        ...(at.alike > 1 ? [
+          [svg(canvas(56, 10, 96, 80) + lower(56) + outline(72, 10) + outline(104, 26) + outline(136, 10) + piece(14, 40) + hand(22, 48)),
+            'While you hold one, the places of all its look-alikes are outlined. Its own is one of them.'],
         ] as [string, string][] : []),
       ],
     };
@@ -235,4 +249,4 @@ export function lessonHtml(t: Topic, at: At): string {
   return `<div class="lesson" data-lesson="${t}"><b class="kicker">${esc(l.title)}</b><ol>${l.steps.map(([pic, text]) => `<li>${pic}<p>${text}</p></li>`).join('')}</ol></div>`;
 }
 /** A boss's rules in pictures, for any mode. Empty when none has pictures. */
-export const rulesHtml = (rules: BossRules, by?: Boss['by']): string => topicsOf(rules).map((t) => lessonHtml(t, { rules, by, helper: 0, gift: 0 })).join('');
+export const rulesHtml = (rules: BossRules, by?: Boss['by']): string => topicsOf(rules).map((t) => lessonHtml(t, { rules, by, helper: 0, gift: 0, alike: 0 })).join('');

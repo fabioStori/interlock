@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.32', date: '5 December 2026', title: 'Look-alikes',
+    notes: [
+      'Pieces that look alike are no longer painted in for you when a level starts. You place them all yourself.',
+      'In return, a piece dropped on the place of one that looks just like it now goes back at no cost, and its own place glows for a moment.',
+      'On the Sunday Painter’s rules, while you hold such a piece, the places of all its look-alikes are outlined. The Old Master gives no help: a wrong place is a mistake, as before.',
+      'Help with look-alikes is a step in your own rules and in custom games: none, forgiven, or forgiven and outlined.',
+      'Glaze and Fresco now paint in a piece when each round or level starts, so there is always one to place beside. Their multipliers are a little lower to match.',
+      'A picture lesson shows look-alikes the first time they come up, and the guide has a part about them.',
+    ],
+  },
+  {
     version: 'v0.31', date: '5 December 2026', title: 'Picture lessons',
     notes: [
       'Before a painting with rules of its own, a card now shows them in pictures, step by step: the varnish line, mist, the dark, stirred and taken-back pieces, fakes and every other boss rule, and the gentler rules of the paintings before a boss.',

@@ -4,6 +4,7 @@
 import { Round } from '../src/core/round.ts'; import { Campaign, SPECIAL_GOAL, STANDARD } from '../src/core/campaign.ts';
 import { CURIOS, BOOSTERS, bossOf } from '../src/core/items.ts'; import { makeRng } from '../src/core/cut.ts'; import { PRESETS } from '../src/core/difficulty.ts'; import { startOf } from '../src/core/starts.ts';
 import { daily } from '../src/core/daily.ts'; import { boardLayout, customLevels } from '../src/core/custom.ts'; import { MASKS } from '../src/core/layout.ts';
+import { ALIKE, difference } from '../src/core/alike.ts';
 const MODE = ['whole', 'daily'].includes(process.argv[2]) ? process.argv[2] : 'each', N = +(process.argv[MODE === 'each' ? 2 : 3] ?? 100);
 export const SKILL = { novice: { pace: 3.4, see: .35, err: .12 }, average: { pace: 2.4, see: .5, err: .07 }, expert: { pace: 1.5, see: .75, err: .03 } };
 export const ART = Array.from({ length: 73 }, (_, i) => ({ id: 'a' + i, title: '', artist: '', date: '', file: '', subject: '', w: 1536, h: 1024, marks: {} }));
@@ -29,7 +30,12 @@ export function bot(round, s, rng, boosters) {
     if (c.members.length === 1 && round.forged.has(p) && (known.has(p) || rng() < s.see)) { // a fake, seen for what it is, goes in the bin
       round.bin ??= { x: -20, y: -20, w: 3, h: 3 };
       round.table.move(c, round.bin.x + 1 - (p % cols), round.bin.y + 1 - Math.floor(p / cols)); round.drop(c);
-    } else { for (const q of fakeIn(c)) known.add(q); round.table.move(c, 0, 0); round.drop(c); }
+    } else {
+      // A single piece with look-alikes still to place: a player who does not look closely may try one of their places first.
+      const twins = c.members.length === 1 ? [...round.active].filter((q) => q !== p && !round.table.clusterOf(q).locked && difference(round.board.looks?.[p], round.board.looks?.[q]) < ALIKE) : [];
+      if (twins.length && rng() < (1 - s.see) * twins.length / (twins.length + 1)) { const q = twins[Math.floor(rng() * twins.length)], x = c.x, y = c.y; round.table.move(c, q % cols - p % cols, Math.floor(q / cols) - Math.floor(p / cols)); round.drop(c); if (!c.locked && round.table.clusters.has(c.id)) round.table.move(c, x, y); continue; }
+      for (const q of fakeIn(c)) known.add(q); round.table.move(c, 0, 0); round.drop(c);
+    }
   }
 }
 /** Colours as a painting might have them: part of it is sky, the rest is all different. */

@@ -108,6 +108,10 @@ export class TableView {
   lit: Eye[] = [];
   private guesses: Graphics | null = null; // Colour Eye: places that look like the held piece
   private guessing = -1;
+  private twinMarks: Graphics | null = null; // help with look-alikes: their places while one is held
+  private twinKey = '';
+  /** The place that glows after a piece was dropped on a look-alike's place. */
+  private twinGlow: { p: number; until: number } | null = null;
   /** 0 at rest, 1 while a piece is held. */
   private dim = 0;
   private side = 2.5;
@@ -234,7 +238,7 @@ export class TableView {
     this.syncMarks();
     this.syncEyes();
     this.syncTwists();
-    this.showPrimed(round.primed, round.alike);
+    this.showPrimed(round.primed);
     this.pourIn(this.pieces.map((_, p) => p).filter((p) => round.isLoose(p)));
   }
 
@@ -372,7 +376,7 @@ export class TableView {
   /** Fades the seams so the painting shows whole. */
   reveal(): void {
     this.revealing = true;
-    for (const g of [this.places, this.numbers, this.guesses]) if (g) g.visible = false;
+    for (const g of [this.places, this.numbers, this.guesses, this.twinMarks]) if (g) g.visible = false;
     if (this.patches) this.world.addChild(this.patches, this.fx.layer); // the holes stay grey
     this.fx.confetti(0, 0, this.cut.cols * CELL, this.cut.rows * CELL, this.picture.colors);
   }
@@ -382,7 +386,7 @@ export class TableView {
     const { cols, rows } = this.cut;
     this.ending = true;
     this.flourish = flourish ?? null;
-    for (const g of [this.places, this.numbers, this.guesses]) if (g) g.visible = false;
+    for (const g of [this.places, this.numbers, this.guesses, this.twinMarks]) if (g) g.visible = false;
     sounds.varnish();
     this.unveiled = then;
     if (this.fx.reduced || this.app.renderer.type !== RendererType.WEBGL || !this.finished) {
@@ -503,7 +507,8 @@ export class TableView {
         const at = this.screen(e.piece);
         this.pieces[e.piece]!.glow = 1;
         this.after(0.25, () => { sounds.special(); fx.word(SPECIAL_NAMES[e.kind], at.x, at.y - 34, 'special'); });
-      } else if (e.type === 'primed') this.showPrimed(e.pieces, e.alike);
+      } else if (e.type === 'primed') this.showPrimed(e.pieces);
+      else if (e.type === 'twin') this.showTwin(e.piece, e.place);
       else if (e.type === 'gesso') this.flashFills(e.pieces, Math.round(e.chips / e.pieces.length), 0.05);
       else if (e.type === 'helped') this.flashFills([e.piece], e.chips, 0.05);
       else if (e.type === 'turn') this.pieces[e.piece]!.glow = 1;
@@ -531,14 +536,14 @@ export class TableView {
     }
   }
 
-  /** Pieces that were painted in before a start flash, with what they paid. The look-alikes among them are counted out loud. */
-  private showPrimed(list: number[], alike: number): void {
-    this.flashFills(list, this.round.primedPay, 0.5);
-    if (!alike) return;
-    this.after(0.5 + list.length * 0.12, () => {
-      const { x, y, w } = this.canvasRect;
-      this.fx.word(alike === 1 ? '1 look-alike painted in' : `${alike} look-alikes painted in`, x + w / 2, y + 24, 'notice');
-    });
+  /** Pieces that were painted in before a start flash, with what they paid. */
+  private showPrimed(list: number[]): void { this.flashFills(list, this.round.primedPay, 0.5); }
+  /** A look-alike's place: the piece goes back, and its own place glows for a moment. */
+  private showTwin(p: number, wrong: number): void {
+    const [x, y] = this.home(p), at = this.screen(wrong, true);
+    this.fx.word('A look-alike: not this one', at.x, at.y - 30, 'notice');
+    this.fx.splash(x, y, 0xfff3c4, 12, 0.9);
+    this.twinGlow = { p, until: this.time + 1.6 };
   }
   private flashFills(list: number[], pay: number, start: number): void {
     list.forEach((p, i) => this.after(start + i * 0.12, () => {
@@ -663,8 +668,8 @@ export class TableView {
       for (let t = 0; t < CELL; t += 5) weave.moveTo(x0 + t, y0).lineTo(x0 + t, y0 + CELL).moveTo(x0, y0 + t).lineTo(x0 + CELL, y0 + t);
     }
     this.boardLayer.addChild(weave.stroke({ width: 1, color: 0x6b5a38, alpha: 0.13 }));
-    this.boardLayer.addChild((this.cover = new Graphics()), (this.places = new Graphics()), (this.guesses = new Graphics()), (this.numbers = new Container()));
-    for (const g of [this.places, this.guesses, this.numbers]) g.visible = !this.hideHomes;
+    this.boardLayer.addChild((this.cover = new Graphics()), (this.places = new Graphics()), (this.guesses = new Graphics()), (this.twinMarks = new Graphics()), (this.numbers = new Container()));
+    for (const g of [this.places, this.guesses, this.twinMarks, this.numbers]) g.visible = !this.hideHomes;
     this.finished = add(this.picture.canvas, 0, this.world);
     this.ghost = new Graphics();
     this.world.addChild(this.ghost);
@@ -882,6 +887,21 @@ export class TableView {
     for (const q of this.round.matches(at, valueOf(c, this.round.spec.polish?.[c.id]))) g.roundRect((q % cols) * CELL + 8, Math.floor(q / cols) * CELL + 8, CELL - 16, CELL - 16, 14);
     g.fill({ color: EYE_COLORS.colour, alpha: 0.34 }).stroke({ width: 6, color: EYE_COLORS.colour });
   }
+  /** Help with look-alikes: their places outlined while one is held, and the right place glowing after a mix-up. */
+  private syncTwins(): void {
+    const g = this.twinMarks, r = this.round, h = this.held;
+    if (!g) return;
+    const glow = this.twinGlow && this.time < this.twinGlow.until ? this.twinGlow.p : -1;
+    const p = r.help > 1 && h && h.cluster.members.length === 1 && !r.over ? h.cluster.members[0]! : -1;
+    const key = `${p},${glow},${glow >= 0 ? Math.floor(this.time * 10) : 0}`;
+    if (key === this.twinKey) return;
+    this.twinKey = key;
+    g.clear();
+    const { cols } = this.cut, box = (q: number) => g.roundRect((q % cols) * CELL + 6, Math.floor(q / cols) * CELL + 6, CELL - 12, CELL - 12, 12);
+    const list = p >= 0 ? r.twins(p) : [];
+    if (list.length) { for (const q of list) box(q); g.stroke({ width: 5, color: 0xffffff, alpha: 0.75 }); }
+    if (glow >= 0) { box(glow); g.fill({ color: 0xfff3c4, alpha: 0.3 + 0.2 * Math.sin(this.time * 10) }).stroke({ width: 7, color: 0xfff3c4, alpha: 0.95 }); }
+  }
   /** The piece of a held cluster that lies under the pointer. */
   /** The piece Colour Eye looks at: the one in this pointer's hand; else at one screen the keyboard hand's, and for the Eyes the Hands'. */
   private guessFrom(h: Held | null): number {
@@ -994,8 +1014,8 @@ export class TableView {
     const { cluster, fromX, fromY } = held;
     this.apply(() => {
       const events = this.round.drop(cluster);
-      if (events.some((x) => x.type === 'mistake' || x.type === 'back')) this.round.table.move(cluster, fromX, fromY); // bounces back
-      if (!events.length || events[0]!.type === 'back') sounds.drop();
+      if (events.some((x) => x.type === 'mistake' || x.type === 'back' || x.type === 'twin')) this.round.table.move(cluster, fromX, fromY); // bounces back
+      if (!events.length || events[0]!.type === 'back' || events[0]!.type === 'twin') sounds.drop();
       return events;
     });
   }
@@ -1135,6 +1155,7 @@ export class TableView {
     this.drawGhost();
     this.syncAhead();
     this.syncGuesses();
+    this.syncTwins();
     this.clearView(ease);
     this.drawOverlay();
     if (this.round.settled && this.cover) this.cover.alpha = this.fx.reduced ? 0 : Math.max(0, this.cover.alpha - dt * 1.6); // the parts still to come open up
@@ -1258,8 +1279,9 @@ export class TableView {
     this.views.clear();
     this.pieces = [];
     this.patches?.destroy();
-    this.patches = this.cover = this.places = this.numbers = this.guesses = null;
-    this.numbersKey = '';
+    this.patches = this.cover = this.places = this.numbers = this.guesses = this.twinMarks = null;
+    this.numbersKey = this.twinKey = '';
+    this.twinGlow = null;
     this.guessing = -1;
     this.dim = 0;
     this.level = this.patchCount = -1;

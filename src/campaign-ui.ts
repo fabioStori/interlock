@@ -136,8 +136,7 @@ export class CampaignUi {
       each('level', (id) => { choice = { ...choice, difficulty: id as DifficultyId, own: id === 'own' && !choice.own ? rules() : choice.own }; });
       each('rule', (v) => {
         const [k, by] = v.split(',') as [keyof Rules, string], now = rules();
-        if (k === 'alike') choice = { ...choice, own: { ...now, alike: !now.alike } };
-        else choice = { ...choice, own: { ...now, [k]: Math.min(STEPS[k][1], Math.max(STEPS[k][0], now[k] + Number(by))) } };
+        choice = { ...choice, own: { ...now, [k]: Math.min(STEPS[k][1], Math.max(STEPS[k][0], now[k] + Number(by))) } };
       });
     };
     draw();

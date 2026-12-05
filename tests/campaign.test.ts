@@ -380,7 +380,7 @@ describe('custom games', () => {
     }
   });
   it('come back from their own address', () => {
-    const full: Custom = { art: art[2]!.id, board: 'frame-large', split: 'outside', secs: 0, goal: 9000, boss: 'miser', cut: 'key', alike: false, curios: ['glue', 'face-eye'], boosters: ['ice', 'ice', 'wand'], seed: 12 };
+    const full: Custom = { art: art[2]!.id, board: 'frame-large', split: 'outside', secs: 0, goal: 9000, boss: 'miser', cut: 'key', alike: 0, curios: ['glue', 'face-eye'], boosters: ['ice', 'ice', 'wand'], seed: 12 };
     for (const c of [PLAIN, full, ...ALL_BOSSES.map((b) => ({ ...PLAIN, boss: b.id }))]) expect(read(toQuery(c))).toEqual(c);
   });
   it('ignore what cannot be read', () => {

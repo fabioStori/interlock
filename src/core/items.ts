@@ -128,7 +128,7 @@ export const CURIOS: Curio[] = [
   { id: 'dealer', name: 'Art Dealer', price: 5, v: [1, 2, 3], badge: '-${}', text: 'Everything on the shelves costs ${} less', mods: (v) => ({ discount: v }) },
   { id: 'undercoat', name: 'Undercoat', price: 5, v: [15, 25, 40], badge: '+{}', text: 'Each piece painted in for you: +{} paint', mods: (v) => ({ fillPaint: v }) },
   { id: 'pentimento', name: 'Pentimento', price: 6, v: [0.5, 0.8, 1.2], badge: '+{}', text: 'Each piece painted in for you: +{} multiplier until the round ends', slam: (c, t, v) => { t.mult += v * c.filled; } },
-  { id: 'glaze', name: 'Glaze', price: 7, v: [1.5, 1.8, 2.2], badge: '×{}', text: 'Placing beside a piece that was painted in for you: ×{} multiplier', slam: (c, t, v) => { if (c.beside) t.mult *= v; } },
+  { id: 'glaze', name: 'Glaze', price: 7, v: [1.3, 1.6, 2], badge: '×{}', text: 'Paints in a piece when each round or level starts. Placing beside a piece painted in for you: ×{} multiplier', mods: () => ({ assist: 1 }), slam: (c, t, v) => { if (c.beside) t.mult *= v; } },
   { id: 'assistant', name: 'Studio Assistant', price: 6, v: [1, 2, 3], badge: '+{}', text: 'Paints in {a piece|2 pieces|3 pieces} when a round or level starts', mods: (v) => ({ assist: v }) },
   { id: 'ground', name: 'Tinted Ground', price: 5, v: [1, 2, 3], badge: '+{}', text: 'Each piece painted in when a round or level starts: +{} flow, up to 10', mods: (v) => ({ fillFlow: v }) },
   { id: 'drybrush', name: 'Dry Brush', price: 6, v: [0.4, 0.7, 1], badge: '+{}s', text: 'Each piece a bonus piece paints in: +{}s on the clock', mods: (v) => ({ fillTime: v }) },
@@ -155,7 +155,7 @@ export const EYES: Curio[] = [
 
 /** Pairings: each joins two kinds of tool, and is offered only to a player who owns both kinds. */
 export const PAIRS: Curio[] = [
-  { id: 'fresco', name: 'Fresco', price: 6, v: [2, 2.5, 3.2], badge: '×{}', text: 'Placing 2 or more beside a piece painted in for you: ×{} multiplier', pair: ['fills', 'mosaic'], slam: (c, t, v) => { if (c.beside && c.size >= 2) t.mult *= v; } },
+  { id: 'fresco', name: 'Fresco', price: 6, v: [1.7, 2.1, 2.6], badge: '×{}', text: 'Paints in a piece when each round or level starts. Placing 2 or more beside a piece painted in for you: ×{} multiplier', mods: () => ({ assist: 1 }), pair: ['fills', 'mosaic'], slam: (c, t, v) => { if (c.beside && c.size >= 2) t.mult *= v; } },
   { id: 'sfumato', name: 'Sfumato', price: 6, v: [3, 5, 8], badge: '+{}', text: 'Each bonus piece set off with a flow of 8 or more: +{} multiplier', pair: ['flow', 'makers'], slam: (c, t, v) => { if (c.combo >= 8) t.mult += v * c.detonations; } },
   { id: 'divisionism', name: 'Divisionism', price: 6, v: [2, 2.5, 3.2], badge: '×{}', text: 'A single piece placed at Masterstroke speed: ×{} multiplier', pair: ['singles', 'flow'], slam: (c, t, v) => { if (c.size === 1 && c.grade === 'masterstroke') t.mult *= v; } },
   { id: 'silhouette', name: 'Silhouette', price: 5, v: [8, 12, 18], badge: '+{}', text: 'Placing a single border piece: +{} multiplier', pair: ['frame', 'singles'], slam: (c, t, v) => { if (c.size === 1 && c.borders === 1) t.mult += v; } },

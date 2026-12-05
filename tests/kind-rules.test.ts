@@ -8,7 +8,7 @@ import { Round, type GameEvent } from '../src/core/round';
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
 const round = (extra: { helper?: number; gift?: number }) => {
   const layout = makeLayout(3, 4);
-  const r = new Round({ board: { rows: 3, cols: 4, seed: 5, layout }, time: 0, target: 1e9, curios: [], boss: null, memo: {}, alike: false,
+  const r = new Round({ board: { rows: 3, cols: 4, seed: 5, layout }, time: 0, target: 1e9, curios: [], boss: null, memo: {}, alike: 0,
     levels: [{ cells: layout.cells, time: 600 }], ...extra });
   r.running = true;
   return r;

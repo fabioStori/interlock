@@ -162,7 +162,7 @@ async function main(): Promise<void> {
     view.blocked = false;
     playing = true;
     music.play(b.info.music ?? b.info.id);
-    if (round.primed.length && round.alike) view.after(1.2, () => tip('alike', 'Pieces that look alike were <b>painted in</b> for you, and fill the palette.'));
+    if (round.help > 1 && round.active.size > 0) view.after(1.2, () => tip('twins', 'Some pieces <b>look alike</b>. Hold one and their places are outlined; a drop on the wrong one of them costs nothing.'));
     const r0 = round;
     if (r0.forgeries) view.after(1.6, () => tip('forgeries', 'Some pieces are <b>fakes</b>, a little off in colour. They never join. Drop one in the <b>bin for fakes</b> for paint and time; placing one is a mistake.'));
     else if (r0.sleeping.length) view.after(1.6, () => tip('living', 'While you hold a piece, parts of the painting show a coloured outline. Finish one and it <b>comes alive</b>, helping you for the rest of the level.'));

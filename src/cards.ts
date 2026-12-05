@@ -4,7 +4,7 @@ import { COLLECTIONS, collection, paintingsIn, type Collection } from './core/co
 import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custom';
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
 import type { DailyLog } from './core/daily';
-import { DIFFICULTIES, difficultyOf, HELP_SPARES, RULE_NAMES, rulesOf, STEPS, type Rules } from './core/difficulty';
+import { ALIKE_HELP, DIFFICULTIES, difficultyOf, HELP_SPARES, RULE_NAMES, rulesOf, STEPS, type Rules } from './core/difficulty';
 import { BOOSTERS, booster, curio, fill, polishCost, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
 import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
@@ -78,7 +78,11 @@ export function routeHtml(c: Campaign): string {
 export function rulesText(r: Rules): string {
   const parts = [plural(r.tools, 'tool'), r.supplies ? plural(r.supplies, 'supply', 'supplies') : 'no supplies'];
   const kind = [r.coins !== 100 ? `Pay ${r.coins}%.` : '', r.helper ? `A piece is painted in every ${r.helper}s, never the last ${HELP_SPARES} of a level.` : '', r.gift ? `A loose piece is given a bonus mark every ${r.gift}s, once the last one is used.` : ''].filter(Boolean).join(' ');
-  return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%.${kind ? ` ${kind}` : ''} Look-alikes ${r.alike ? 'are painted in' : 'are not painted in'}.`;
+  return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%.${kind ? ` ${kind}` : ''} ${alikeText(r.alike)}`;
+}
+/** What the help with look-alikes does, in a sentence or two. */
+export function alikeText(help: number): string {
+  return help ? `A piece dropped on the place of a look-alike goes back at no cost.${help > 1 ? ' While you hold one, the places of its look-alikes are outlined.' : ''}` : 'No help with look-alikes: a wrong place is a mistake.';
 }
 /** Difficulty and collection, before anything is packed. The rules of a campaign are told on the same card. */
 export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>, base: string, pack: boolean, newcomer: boolean, feats: Feats = NO_FEATS): string {
@@ -90,8 +94,8 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
   const level = (d: (typeof DIFFICULTIES)[number]) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === pick.difficulty}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`;
   const own = pick.difficulty !== 'own' ? `<p class="rules">${rulesText(rules)}</p>` : `<div class="rules own">${(Object.keys(STEPS) as (keyof typeof STEPS)[]).map((k) => {
     const [least, most, by] = STEPS[k], v = rules[k], unit = k === 'goal' || k === 'clock' || k === 'coins' ? '%' : k === 'helper' || k === 'gift' ? 's' : '';
-    return `<div class="stock step"><span><b>${v || !unit.startsWith('s') ? `${v}${unit}` : 'Off'}</b><small>${RULE_NAMES[k]}</small></span><button data-rule="${k},${-by}" ${v > least ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: less">−</button><button data-rule="${k},${by}" ${v < most ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: more">+</button></div>`;
-  }).join('')}<button class="stock step" data-rule="alike" aria-pressed="${rules.alike}"><span><b>${rules.alike ? 'On' : 'Off'}</b><small>${RULE_NAMES.alike}</small></span></button></div>`;
+    return `<div class="stock step"><span><b>${k === 'alike' ? ALIKE_HELP[v] : v || !unit.startsWith('s') ? `${v}${unit}` : 'Off'}</b><small>${RULE_NAMES[k]}</small></span><button data-rule="${k},${-by}" ${v > least ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: less">−</button><button data-rule="${k},${by}" ${v < most ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: more">+</button></div>`;
+  }).join('')}</div>`;
   return `<h2>New campaign</h2>
     <details class="how" ${newcomer ? 'open' : ''}><summary>How a campaign works</summary>${howHtml(c)}</details>
     <h3>Difficulty</h3><div class="stocks four">${DIFFICULTIES.map(level).join('')}</div>${own}
@@ -299,7 +303,7 @@ export function customHtml(c: Custom, art: readonly Art[]): string {
       ${pick('board', 'Board', boards.map((b) => opt(b, boardName(b), b === c.board)).join(''))}
       ${pick('levels', 'Levels', SPLITS.map(([id, name]) => opt(id, name, id === c.split)).join(''))}
       ${pick('cut', 'Cut', CUTS.map((x: CutStyle) => opt(x, CUT_NAMES[x], x === c.cut)).join(''))}
-      ${pick('alike', 'Look-alikes', opt('1', 'Painted in', c.alike) + opt('0', 'Left to you', !c.alike))}
+      ${pick('alike', 'Look-alikes', opt('2', 'Forgiven and outlined', c.alike === 2) + opt('1', 'Forgiven', c.alike === 1) + opt('0', 'No help', c.alike === 0))}
       ${write('secs', 'Seconds a level <small>0: no clock</small>', c.secs, '60')}
       ${write('goal', 'Goal <small>empty: none</small>', c.goal || null, 'None')}
       ${pick('boss', 'Boss', opt('', 'None', !c.boss) + ALL_BOSSES.map((b) => opt(b.id, `${b.name}: ${b.text}`, b.id === c.boss)).join(''))}

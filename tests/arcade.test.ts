@@ -3,7 +3,6 @@ import { Round, type GameEvent, type RoundSpec } from '../src/core/round';
 import { ROUNDS, Run } from '../src/core/run';
 import { BOOSTERS, CURIOS, CURIO_SHELVES, SHELVES } from '../src/core/items';
 import { FIZZLE } from '../src/core/round';
-import { KEEP, PAINTED, spareLooks } from '../src/core/alike';
 import { EYES, LEVELS, PAIRS, curio, fill } from '../src/core/items';
 
 /** Every piece has one of a few looks, so many of them are alike. */
@@ -359,29 +358,30 @@ describe('tools', () => {
 });
 
 describe('look-alikes', () => {
-  it('leave a few of each look, and never too much of a level painted in', () => {
-    for (let seed = 1; seed < 30; seed++) {
-      const cells = Array.from({ length: 40 }, (_, p) => p), out = spareLooks(looks(40, seed), cells, seed);
-      expect(out.length).toBe(Math.floor(40 * PAINTED));
-      expect(new Set(out).size).toBe(out.length);
-      expect(spareLooks(looks(40, seed), cells, seed)).toEqual(out);
-      expect(spareLooks(looks(12, seed), cells.slice(0, 4 * KEEP), seed)).toEqual([]);
-    }
+  const board = { rows: 4, cols: 6, seed: 3, looks: looks(24, 1) }; // pieces p and p + 4k look the same
+  it('are no longer painted in, though an assistant still paints in its pieces', () => {
+    expect([make({ board }, 4, 6).primed, make({ board }, 4, 6).pot]).toEqual([[], 0]);
+    const r = make({ board, curios: ['assistant'] }, 4, 6);
+    expect(r.primed.length).toBe(1);
+    expect(r.pot).toBe(r.primedPay);
   });
-  it('are in place from the start, and pay into the palette', () => {
-    const r = make({ board: { rows: 4, cols: 6, seed: 3, looks: looks(24, 1) } }, 4, 6);
-    expect(r.primed.length).toBe(Math.floor(24 * PAINTED));
-    for (const p of r.primed) expect(r.table.clusterOf(p).locked).toBe(true);
-    expect(r.pot).toBe(r.primed.length * r.primedPay);
-    expect(r.primedPay).toBeGreaterThan(0);
+  it('know which empty places look just like a piece, its own among them', () => {
+    const r = make({ board }, 4, 6);
+    expect(r.twins(0)).toEqual([0, 4, 8, 12, 16, 20]);
+    home(r, 4);
+    expect(r.twins(0)).toEqual([0, 8, 12, 16, 20]);
   });
-  it('can be switched off', () => {
-    const r = make({ alike: false, board: { rows: 4, cols: 6, seed: 3, looks: looks(24, 1) } }, 4, 6);
-    expect([r.primed, r.pot]).toEqual([[], 0]);
+  it('forgive a drop on a look-alike’s place, unless the rules give no help', () => {
+    const r = make({ board }, 4, 6);
+    expect(place(r, 0, 4, 0)).toEqual([{ type: 'twin', piece: 0, place: 4 }]);
+    expect(r.mistakes).toBe(0);
+    expect(kind(place(r, 0, 1, 0), 'mistake')).toBeTruthy(); // a place that does not look like it
+    const strict = make({ board, alike: 0 }, 4, 6);
+    expect(kind(place(strict, 0, 4, 0), 'mistake')).toBeTruthy();
+    expect(make({ board }, 4, 6).help).toBe(1);
   });
   it('make the painted-in tools pay, and so do bonus pieces', () => {
-    const board = { rows: 4, cols: 6, seed: 3, looks: looks(24, 1) };
-    const plain = make({ board }, 4, 6), under = make({ board, curios: ['undercoat'] }, 4, 6), ground = make({ board, curios: ['ground'] }, 4, 6);
+    const plain = make({ board, curios: ['assistant'] }, 4, 6), under = make({ board, curios: ['assistant', 'undercoat'] }, 4, 6), ground = make({ board, curios: ['assistant', 'ground'] }, 4, 6);
     expect(under.pot).toBeGreaterThan(plain.pot);
     expect(ground.combo).toBe(Math.min(10, ground.primed.length));
     for (const curios of [['undercoat'], ['drybrush']]) {

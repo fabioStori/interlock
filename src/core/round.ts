@@ -1,6 +1,6 @@
 // One timed round. Pure rules: no DOM, no Pixi, time only advances through tick().
 import { HELP_SPARES } from './difficulty.ts';
-import { closest, mostAlike, spareLooks } from './alike.ts';
+import { ALIKE, closest, difference, mostAlike } from './alike.ts';
 import { ClusterTable, type Cluster } from './clusters.ts';
 import { makeRng, type CutStyle } from './cut.ts';
 import { makeLayout, type Layout } from './layout.ts';
@@ -31,10 +31,12 @@ export type GameEvent =
   | { type: 'target' }
   | { type: 'painting'; bonus: number; flawless: boolean }
   | { type: 'back'; piece: number }
+  /** Dropped on the place of a piece that looks just like it: it goes back at no cost. */
+  | { type: 'twin'; piece: number; place: number }
   | LevelEnd
   | { type: 'patch'; pieces: number[]; /** Dried by the varnish line before the level ended. */ swept?: boolean }
-  /** Painted in before the start, the first of them because they look like others here. */
-  | { type: 'primed'; pieces: number[]; alike: number; chips: number }
+  /** Painted in before the start, by an assistant. */
+  | { type: 'primed'; pieces: number[]; chips: number }
   /** Painted in by a supply. */
   | { type: 'gesso'; pieces: number[]; chips: number }
   /** Painted in by the helper of the easiest rules. */
@@ -96,8 +98,8 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   resume?: Resume;
   /** Reaching the goal ends a painting in levels: what is left places itself. */
   settle?: boolean;
-  /** Off: no look-alikes are painted in. */
-  alike?: boolean;
+  /** Help with look-alikes: 0 none, 1 (the usual) a drop on a look-alike's place goes back at no cost, 2 as well their places are outlined while one is held. */
+  alike?: number;
   /** Seconds between pieces a helper paints in, never the last few of a level. */
   helper?: number;
   /** Seconds between bonus marks given to a loose piece, counted once the last one is used. */
@@ -212,8 +214,6 @@ export class Round {
   patched: number[] = [];
   /** Painted in at the start of this section. */
   primed: number[] = [];
-  /** How many of those look like others. They come first. */
-  alike = 0;
   /** Painted in for the player on this section, at the start or since. */
   filled = new Set<number>();
   /** Loose pieces that show a number, as does their place. */
@@ -493,12 +493,10 @@ export class Round {
   }
   private fake(c: Cluster): boolean { return c.members.some((p) => this.forged.has(p)); }
 
-  /** Paints in the extras among pieces that look alike, and more with an assistant. */
+  /** An assistant paints in pieces when a level starts, never the last 3. */
   private primeSpares(): void {
-    const all = [...this.active].sort((a, b) => a - b), seed = this.board.seed ^ (this.level * 7919), rng = makeRng(seed ^ 0x51f3);
-    this.primed = this.spec.alike === false ? [] : spareLooks(this.board.looks, all, seed);
-    this.alike = this.primed.length;
-    const rest = all.filter((p) => !this.primed.includes(p)), want = Math.min(Math.max(this.alike, all.length - 3), this.alike + this.mods.assist);
+    const rest = [...this.active].sort((a, b) => a - b), rng = makeRng(this.board.seed ^ (this.level * 7919) ^ 0x51f3), want = Math.min(Math.max(0, rest.length - 3), this.mods.assist);
+    this.primed = [];
     while (this.primed.length < want) this.primed.push(...rest.splice(Math.floor(rng() * rest.length), 1));
     for (const p of this.primed) this.lockHome(p);
     this.filled = new Set(this.primed);
@@ -533,7 +531,7 @@ export class Round {
     this.between = false;
     this.level++;
     this.begin();
-    return this.primed.length ? [{ type: 'primed', pieces: [...this.primed], alike: this.alike, chips: this.primedPay * this.primed.length }] : [];
+    return this.primed.length ? [{ type: 'primed', pieces: [...this.primed], chips: this.primedPay * this.primed.length }] : [];
   }
 
   /** Where this painting can be picked up again: the start of the section in play. */
@@ -847,7 +845,11 @@ export class Round {
     const result = this.table.release(cluster);
     if (result.joined) return this.joined(result.cluster, result.joined);
     const over = held.map((p) => this.layout.inside(cluster.x + (p % cols) + 0.5, cluster.y + Math.floor(p / cols) + 0.5)).filter((q) => q >= 0);
-    if (over.some((q) => !this.waiting.has(q)) || held.some((p) => this.misfit(p))) return [this.mistake(held[0]!)];
+    if (over.some((q) => !this.waiting.has(q)) || held.some((p) => this.misfit(p))) {
+      const p = held[0]!, q = over[0];
+      if (held.length === 1 && over.length === 1 && q !== undefined && q !== p && this.help >= 1 && !this.misfit(p) && this.twins(p).includes(q)) return [{ type: 'twin', piece: p, place: q }];
+      return [this.mistake(p)];
+    }
     return over.length ? [{ type: 'back', piece: held[0]! }] : []; // a part of the canvas that is not in play yet
   }
 
@@ -1193,6 +1195,15 @@ export class Round {
   }
 
   /** The empty places that look most like a piece. Its own is always among them. */
+  /** How look-alikes are helped: see `RoundSpec.alike`. */
+  get help(): number { return this.spec.alike ?? 1; }
+  /** The places still empty whose pieces look just like this one, its own among them. Empty when it has no look-alike, or is a fake. */
+  twins(p: number): number[] {
+    const looks = this.board.looks;
+    if (!looks?.[p] || this.forged.has(p)) return [];
+    const out = [...this.active].filter((q) => !this.table.clusterOf(q).locked && difference(looks[p], looks[q]) < ALIKE);
+    return out.length > 1 ? out : [];
+  }
   matches(p: number, n: number): number[] {
     return closest(this.board.looks, p, [...this.active].filter((q) => !this.table.clusterOf(q).locked), n);
   }

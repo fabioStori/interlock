@@ -67,12 +67,14 @@ describe('difficulty', () => {
   it('knows its own rules by name', () => {
     for (const id of ['sunday', 'studio', 'master'] as const) expect(difficultyOf(rulesOf(id, null)).id).toBe(id);
     expect(difficultyOf({ ...USUAL, tools: 2 }).id).toBe('own');
-    expect(rulesOf('own', { tools: 99, clock: 'x', alike: false })).toEqual({ ...USUAL, tools: 6, alike: false });
+    expect(rulesOf('own', { tools: 99, clock: 'x', alike: false })).toEqual({ ...USUAL, tools: 6, alike: 0 });
+    expect(rulesOf('own', { tools: 5, supplies: 4, level: 3, goal: 60, clock: 120, alike: true }).alike).toBe(2); // a Sunday kept before v0.32
+    expect(rulesOf('own', { alike: 7 }).alike).toBe(2);
     expect(readRules('nonsense')).toEqual(USUAL);
   });
   it('limits what can be held', () => {
     const c = new Campaign(4, art, undefined, PRESETS.master);
-    expect([c.rules.alike, c.run.toolSlots, c.run.supplyRoom]).toEqual([false, 4, 2]);
+    expect([c.rules.alike, c.run.toolSlots, c.run.supplyRoom]).toEqual([0, 4, 2]);
     expect(c.plan(0).goal).toBeGreaterThan(new Campaign(4, art).plan(0).goal);
     expect(c.plan(0).secs[0]).toBeLessThan(new Campaign(4, art).plan(0).secs[0]);
     const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;
