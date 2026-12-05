@@ -50,6 +50,7 @@ const PACKED = process.env.PACK ? (() => { const e = process.env.PACK.split(',')
 /** A whole campaign, with the shopping done in between. */
 export function whole(seed, sk, rules) {
   const camp = new Campaign(seed, ART, PACKED, rules), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
+  if (process.env.LEVELS) camp.levelCount = +process.env.LEVELS; // to try fewer levels: LEVELS=1
   if (process.env.START) camp.useStart(process.env.START); // to try a start: START=mosaicist
   if (process.env.BOSS2) camp.bosses[1] = bossOf(process.env.BOSS2); // to try a second boss: BOSS2=forger
   const want = (o) => (o.kind === 'curio' ? (LIKED.includes(o.id) ? 2 : 1) : 0);

@@ -35,11 +35,11 @@ export const lastPack = (): unknown => stored<unknown>(PACK, null);
 export const keepPack = (p: object): void => store(PACK, p);
 
 /** How the last campaign was set up: its difficulty, its collection, the player's own rules, and how it began. */
-export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: StartId | null }
+export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: StartId | null; levels: number }
 export function lastChoice(): Choice {
   const c = stored<Partial<Choice>>(CHOICE, {}), f = feats();
   const start = isStart(c.start) && STARTS.find((s) => s.id === c.start)!.open(f) ? c.start : null;
-  return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: collection(c.collection).id, start };
+  return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: collection(c.collection).id, start, levels: c.levels === 1 || c.levels === 2 ? c.levels : 3 };
 }
 /** True until a campaign was set up once. */
 export const newcomer = (): boolean => stored<unknown>(CHOICE, null) === null;

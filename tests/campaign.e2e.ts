@@ -484,3 +484,28 @@ test('the last boss hangs the campaign on one wall, the pictures large', async (
   await shot(page, 'c17-mural');
   expect(errors).toEqual([]);
 });
+
+test('levels a painting: one level puts the whole painting on one clock, with a lower goal', async ({ page }) => {
+  const errors = await open(page, '?seed=7', false);
+  await page.click('#campaign');
+  await page.waitForSelector('#skip', { state: 'visible' });
+  await page.click('#skip');
+  await page.click('#go'); // the rules
+  await page.waitForSelector('[data-levels]');
+  expect(await page.locator('[data-levels="3"]').getAttribute('aria-pressed')).toBe('true');
+  await page.click('[data-levels="1"]');
+  expect(await page.locator('#card .how').textContent()).toContain('One level');
+  await page.locator('[data-levels]').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await shot(page, 'c18-levels');
+  await page.click('#go');
+  await page.waitForSelector('[data-door]');
+  expect(await page.locator('[data-door="0"] small').first().textContent()).toMatch(/^\d+ in \d+s$/);
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.locator('#round-note').textContent()).toContain('Level 1 of 1');
+  expect(await page.evaluate(() => (window as any).__game.round.spec.levels.length)).toBe(1);
+  await shot(page, 'c19-one-level');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!).levels)).toBe(1);
+  expect(errors).toEqual([]);
+});

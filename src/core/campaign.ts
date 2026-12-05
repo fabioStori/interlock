@@ -15,6 +15,8 @@ import { Run, type Offer } from './run.ts';
 import { isStart, startOf, type StartId } from './starts.ts';
 import { fittedSections, levelSizes, outsideIn } from './sections.ts';
 
+/** Goals with 1, 2 or 3 levels a painting. Fewer levels pay fewer level-end bonuses, so the goals come down to keep the same chance (simulator: average player). */
+export const LEVEL_GOAL = [0.65, 0.9, 1] as const;
 export interface PaintingPlan { rows: number; cols: number; secs: readonly [number, number, number]; goal: number; boss: boolean }
 const plan = (rows: number, cols: number, a: number, b: number, c: number, goal: number, boss = false): PaintingPlan => ({ rows, cols, secs: [a, b, c], goal, boss });
 /** Goals come from tools/campaign-check.mjs. */
@@ -72,6 +74,8 @@ export interface Save {
   acts?: string[];
   /** How it began. */
   start?: string;
+  /** Levels a painting, if not 3. */
+  levels?: number;
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; total: number }
 export interface Outcome { met: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number;
@@ -127,6 +131,8 @@ export class Campaign {
   guard = 0;
   /** The start the campaign began with, if one was chosen. */
   start: StartId | null = null;
+  /** Levels a painting: 3 as usual, or its parts joined into 2 or 1. */
+  levelCount = 3;
   private used: number[] = [];
   private rerolls = 0;
   private bosses: Boss[];
@@ -168,7 +174,7 @@ export class Campaign {
 
   plan(i = this.index): PaintingPlan {
     const at = Math.min(i, STANDARD.length - 1), grow = this.boss(i)?.rules.grow ?? 0, p = grow ? grown(STANDARD[at]!, grow) : STANDARD[at]!, clock = this.rules.clock * (startOf(this.start)?.clock ?? 1);
-    const goal = this.rules.goal * (this.duo ? this.duoGoal(i) : 1);
+    const goal = this.rules.goal * (this.duo ? this.duoGoal(i) : 1) * LEVEL_GOAL[this.levelCount - 1]!;
     return { ...p, goal: Math.round((p.goal * goal) / 10000) * 100, secs: p.secs.map((s) => Math.round((s * clock) / 500) * 5) as unknown as [number, number, number] };
   }
   boss(i = this.index): Boss | null {
@@ -260,11 +266,19 @@ export class Campaign {
   parts(c: Canvas, i = this.index): Parts { return partsOf(this.art[c.art]!, this.layout(c, i)); }
   levels(c: Canvas, colors: readonly number[]): Level[] {
     const layout = this.layout(c), parts = c.split === 'outside' ? outsideIn(layout) : fittedSections(layout, colors, this.boardSeed);
-    return parts.map((cells, i) => ({ cells, time: c.secs[i]! + this.run.extra + this.guard, ...(i < 2 ? { pace: Math.round((c.goal * PACE[i]!) / 100) * 100 } : {}) }));
+    const each: Level[] = parts.map((cells, i) => ({ cells, time: c.secs[i]! + this.run.extra + this.guard, ...(i < 2 ? { pace: Math.round((c.goal * PACE[i]!) / 100) * 100 } : {}) }));
+    return this.joined(each, (a, b) => ({ cells: [...a.cells, ...b.cells], time: a.time + b.time, ...(b.pace !== undefined ? { pace: b.pace } : {}) }));
   }
   levelSizes(c: Canvas): number[] {
     const l = this.layout(c);
-    return c.split === 'outside' ? outsideIn(l).map((x) => x.length) : levelSizes(l);
+    return this.joined(c.split === 'outside' ? outsideIn(l).map((x) => x.length) : levelSizes(l), (a, b) => a + b);
+  }
+  /** Seconds on each level's clock. */
+  levelSecs(c: Canvas): number[] { return this.joined([...c.secs], (a, b) => a + b); }
+  /** A painting's three parts, joined into as many levels as the campaign plays: the first two, or all three. */
+  private joined<T>(parts: T[], add: (a: T, b: T) => T): T[] {
+    if (this.levelCount >= parts.length || parts.length < 3) return parts;
+    return this.levelCount === 1 ? [parts.reduce(add)] : [add(parts[0]!, parts[1]!), ...parts.slice(2)];
   }
   /** The bonus pieces taught by this painting. Those a tool makes come anyway. */
   kinds(i = this.index): Special[] { return ['row', 'col', ...(i >= TAUGHT.splash ? ['bomb' as const] : []), ...(i >= TAUGHT.swatch ? ['prism' as const] : [])]; }
@@ -287,7 +301,7 @@ export class Campaign {
     const c = this.canvas!, met = r.targetHit, boss = this.plan().boss, gold = r.patched.length === 0, lost = !met;
     this.score += r.score;
     this.gallery.push({ id: this.art[c.art]!.id, score: r.score, gold, met });
-    const pay: Pay = { base: (boss && met ? 6 : 4) + this.doorPay, pace: r.paces, time: Math.min(4, Math.floor(r.secondsLeft / 12)), whole: gold ? r.mods.clearCoins + 1 : 0, clean: met && r.mistakes === 0 ? 2 : 0, total: 0 };
+    const pay: Pay = { base: (boss && met ? 6 : 4) + this.doorPay, pace: r.paces + (met ? 3 - this.levelCount : 0), time: Math.min(4, Math.floor(r.secondsLeft / 12)), whole: gold ? r.mods.clearCoins + 1 : 0, clean: met && r.mistakes === 0 ? 2 : 0, total: 0 };
     pay.total = pay.base + pay.pace + pay.time + pay.whole + pay.clean;
     this.won = met && this.last;
     const reward = met ? c.reward : null;
@@ -369,7 +383,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -399,6 +413,7 @@ export class Campaign {
       const shelves = (copy.shelves ?? []).filter((x) => SHELVES[x]), shelf = copy.shelf && SHELVES[copy.shelf] ? copy.shelf : null;
       // Bosses at paintings 4 and 7 grew a size with the acts: a level left there starts its painting again on the new canvas.
       if (!s.duo && !s.acts && s.phase === 'level' && s.canvas?.shape === 'rect' && STANDARD[s.index]!.boss && s.index < STANDARD.length - 1) copy.resume = null;
+      if (copy.levels === 1 || copy.levels === 2) c.levelCount = copy.levels;
       if (isStart(copy.start)) { c.start = copy.start; c.run.toolSlots += startOf(c.start)!.slots ?? 0; }
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0, lifted: copy.lifted ?? false });
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));

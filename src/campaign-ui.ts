@@ -93,6 +93,7 @@ export class CampaignUi {
     const start = (pack: Pack) => {
       const c = intro ? new Campaign(seed, this.host.art, pack, rules(), choice.collection) : new Campaign(seed, this.host.art, pack);
       if (intro && choice.start) c.useStart(choice.start);
+      if (intro) c.levelCount = choice.levels;
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
       c.run.curios = asked ?? c.run.curios;
       c.run.boosters = ask.boostersAsked(BOOSTER_SLOTS) ?? c.run.boosters;
@@ -113,6 +114,7 @@ export class CampaignUi {
     // The paintbox fills the tool slots a start leaves.
     const packRules = (): Rules => { const r = rules(), s = startOf(choice.start); return s ? { ...r, tools: Math.max(1, r.tools + (s.slots ?? 0) - s.tools.length) } : r; };
     const draw = (focus = '') => {
+      sample.levelCount = choice.levels;
       const html = setupHtml(sample, choice, hung, this.host.base, packs, open, done);
       if (first) this.host.card(html); else $('card').innerHTML = html;
       first = false;
@@ -124,6 +126,7 @@ export class CampaignUi {
         for (const b of $('card').querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { const v = b.dataset[name]!; act(v); sounds.pick(); draw(`[data-${name}="${v}"]`); };
       };
       each('theme', (id) => { choice = { ...choice, collection: id }; });
+      each('levels', (n) => { choice = { ...choice, levels: Number(n) }; });
       each('start', (id) => { choice = { ...choice, start: isStart(id) ? id : null }; });
       // Your own rules start from the ones they replace.
       each('level', (id) => { choice = { ...choice, difficulty: id as DifficultyId, own: id === 'own' && !choice.own ? rules() : choice.own }; });
@@ -241,7 +244,7 @@ export class CampaignUi {
     if (round.targetHit) { // it was left while it completed itself
       this.host.view.blocked = true;
       this.host.view.after(0.6, () => this.host.view.apply(() => round.settleUp()));
-    } else this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : [`Reach ${num(round.spec.target)} over ${levels.length} levels`, ...c.news(on), ...(practice ? [practice] : []), 'The clock starts with your first piece'].join('\n'), c.news(on).length || practice ? 3.6 : 2.6, true);
+    } else this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : [`Reach ${num(round.spec.target)} ${levels.length === 1 ? 'in one level' : `over ${levels.length} levels`}`, ...c.news(on), ...(practice ? [practice] : []), 'The clock starts with your first piece'].join('\n'), c.news(on).length || practice ? 3.6 : 2.6, true);
   }
 
   /** How the goal stands as a level begins. */

@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.29', date: '5 December 2026', title: 'Levels a painting',
+    notes: [
+      'A trial setting on the new campaign card: play each painting in 3 levels as usual, in 2 (the first two parts together, then the last), or in 1, the whole painting on one clock.',
+      'The clocks of the parts are added together. Goals are 10% lower with 2 levels and 35% lower with 1, because fewer levels pay fewer level-end bonuses; in the simulator all three are about as hard.',
+      'The coins for being on pace that a missing level would have paid come with a goal reached, so the shop is the same in every mode.',
+    ],
+  },
+  {
     version: 'v0.28', date: '5 December 2026', title: 'How you begin',
     notes: [
       'A new campaign now asks how you begin. Each start gives you two tools, or one tool and supplies, and many add a rule of their own for the whole campaign. Bare canvas begins with no tools, as before.',

@@ -94,12 +94,14 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
   return `<h2>New campaign</h2>
     <details class="how" ${newcomer ? 'open' : ''}><summary>How a campaign works</summary>${howHtml(c)}</details>
     <h3>Difficulty</h3><div class="stocks four">${DIFFICULTIES.map(level).join('')}</div>${own}
+    <h3>Levels a painting <small>a trial: fewer levels join a painting's parts, and their clocks</small></h3><div class="stocks four">${LEVEL_CHOICES.map(([n, name, text]) => `<button class="stock level" data-levels="${n}" aria-pressed="${n === pick.levels}"><span><b>${name}</b><small>${text}</small></span></button>`).join('')}</div>
     <h3>How you begin <small>${pack ? 'its tools come first, and your paintbox fills the slots left' : 'tools and a rule of your own for the whole campaign'}</small></h3>
     <div class="stocks starts">${startHtml(null, pick, feats)}${STARTS.map((s) => startHtml(s, pick, feats)).join('')}</div>
     <h3>Paintings <small>each boss beaten in a themed campaign tells you a little more about its subject</small></h3>
     ${kinds.map((k) => `<div class="themes" role="group" aria-label="${k}">${k === 'All' ? '' : `<h4>By ${k.toLowerCase()}</h4>`}<div class="stocks">${COLLECTIONS.filter((x) => x.kind === k).map(chip).join('')}</div></div>`).join('')}
     <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pack ? 'Pack your paintbox' : 'Start'}</button></div>`;
 }
+const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock; goals 35% lower']];
 /** A way to begin: its tools, supplies and rule, or what opens it. */
 function startHtml(s: Start | null, pick: Choice, feats: Feats): string {
   if (!s) return `<button class="stock start" data-start="none" aria-pressed="${pick.start === null}"><span><b>Bare canvas</b><small>No tools to begin with: buy them all in the shop</small></span></button>`;
@@ -111,7 +113,7 @@ function howHtml(c: Campaign): string {
   const bosses = STANDARD.flatMap((p, i) => (p.boss ? [i + 1] : []));
   return `${routeHtml(c)}
     <dl class="plain"><dt>Aim</dt><dd>Finish <b>${STANDARD.length} paintings</b>. Numbers ${bosses.slice(0, -1).join(', ')} and ${bosses[bosses.length - 1]} are bosses.</dd>
-    <dt>Each painting</dt><dd><b>3 levels</b>, each with its own clock, and <b>one goal</b> for all three together. Out of time? The holes are filled in grey and you play on.</dd>
+    <dt>Each painting</dt><dd>${c.levelCount === 1 ? '<b>One level</b>, the whole painting on one clock, and <b>one goal</b>.' : `<b>${c.levelCount} levels</b>, each with its own clock, and <b>one goal</b> for all ${c.levelCount === 2 ? 'both' : 'three'} together.`} Out of time? The holes are filled in grey and you play on.</dd>
     <dt>Goals</dt><dd>Reach the goal to go on to the next painting. <b>Miss it and the campaign ends.</b></dd>
     <dt>If it ends</dt><dd>You keep looks, the gallery, and <b>a tool for your paintbox</b>, one more for each boss beaten. What is in the paintbox is yours for good, and can be packed for any campaign.</dd></dl>`;
 }
@@ -154,12 +156,12 @@ export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, b
     const eyes = needs.map((s) => { const n = marks[s]?.length ?? 0; return `<span class="${n ? 'has' : 'none'}">${tile(s)} ${n ? `${SUBJECT_NAMES[s]} on ${plural(n, 'piece')}` : `no ${SUBJECT_NAMES[s]} here`}</span>`; }).join('');
     const kind = x.split === 'outside' ? 'Outside in' : SHAPE_NAMES[x.shape], cut = x.cut && x.cut !== 'classic' ? `, cut in ${CUT_NAMES[x.cut].toLowerCase()}` : '';
     return `<button class="door ${x.special ? 'special' : ''}" data-door="${i}">${c.lifted ? `<img class="covered" src="${base}${c.art[x.art]!.file}" alt="">` : covered(l)}<b>${esc(c.lifted ? c.art[x.art]!.title : c.art[x.art]!.subject)}</b>${x.special ? '<em class="odd">Special canvas: a harder goal, a tool for a prize</em>' : ''}<span>${kind}, ${l.cells.length} pieces${cut}</span>
-      <small>${sizes.map((n, k) => `${n} in ${x.secs[k]}s`).join(' · ')}</small><span class="goal">Goal ${num(x.goal)}</span>${eyes}<span class="prize"><small>Prize if you reach the goal</small><span>${prizeText(x.reward)}</span></span></button>`;
+      <small>${sizes.map((n, k) => `${n} in ${c.levelSecs(x)[k]}s`).join(' · ')}</small><span class="goal">Goal ${num(x.goal)}</span>${eyes}<span class="prize"><small>Prize if you reach the goal</small><span>${prizeText(x.reward)}</span></span></button>`;
   };
   return `<h2>Painting ${c.index + 1} of ${STANDARD.length}</h2><p class="which">${whichText(c)}</p>${routeHtml(c)}
     ${aheadHtml(c, boss)}
     ${boss ? `<p class="villain"><b>Boss: ${esc(boss.name)}</b> ${esc(boss.text)}.${c.chainCap === undefined ? '' : ' The flow stops at ×3 on the last level.'}</p>` : ''}
-    <p>Choose a canvas. Reach its goal over its three levels together. <b>Miss it and the campaign ends.</b></p>
+    <p>Choose a canvas. Reach its goal${c.levelCount === 1 ? '' : ` over its ${c.levelCount === 2 ? 'two' : 'three'} levels together`}. <b>Miss it and the campaign ends.</b></p>
     <div class="row doors ${pair.length > 2 ? 'three' : ''}">${pair.map(option).join('')}</div>
     <p>Coins <b>$${c.run.coins}</b></p>
     <div class="row"><button class="quiet" data-guide>Guide</button><button class="quiet" id="quit">Save and quit</button></div>`;
