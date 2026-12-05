@@ -1,11 +1,16 @@
 // Before a rule is met for the first time in a campaign for two: three small pictures, in the players' colours, of how it goes.
-import { challengesAt, firstAt, leadAt, PLAYER_CSS, type Challenge } from './core/duo';
+import { CHALLENGES, firstAt, leadAt, magpieWait, PLAYER_CSS, type Challenge, type DuoAt } from './core/duo';
+import { bossOf } from './core/items';
 import { esc } from './cards';
 
-/** Rules at this painting that no painting before it asked for. */
-export function newRules(i: number, oneScreen: boolean): Challenge[] {
-  const before = new Set(Array.from({ length: i }, (_, j) => challengesAt(j, oneScreen)).flat());
-  return challengesAt(i, oneScreen).filter((c) => !before.has(c));
+/** A lesson: a rule, or the boss's twist on it. */
+export type Fresh = Challenge | 'boss';
+/** Every lesson for a painting: its rules, and its boss's twist. */
+export const lessonsAt = (at: DuoAt): Fresh[] => [...at.challenges, ...(at.boss ? ['boss' as const] : [])];
+/** Lessons at this painting that no painting before it needed: rules met for the first time, and any boss, since each is new. */
+export function newRules(atOf: (j: number) => DuoAt, i: number): Fresh[] {
+  const before = new Set(Array.from({ length: i }, (_, j) => atOf(j).challenges).flat());
+  return lessonsAt(atOf(i)).filter((c) => c === 'boss' || !before.has(c));
 }
 
 // ---- the pictures: a canvas, pieces, hands (the rings the players move), arrows
@@ -37,8 +42,8 @@ const painting = (x: number, y: number, w: number, h: number) => `<rect x="${x}"
 type Who = (p: number) => string;
 interface Lesson { title: string; steps: [string, string][] }
 
-function lesson(c: Challenge, i: number, who: Who, swap: boolean): Lesson {
-  const lead = leadAt(i, swap), A = PLAYER_CSS[lead]!, B = PLAYER_CSS[1 - lead]!, f = firstAt(swap), P0 = PLAYER_CSS[f]!, P1 = PLAYER_CSS[1 - f]!, a = who(lead), b = who(1 - lead);
+function lesson(c: Challenge, at: DuoAt, who: Who): Lesson {
+  const { i, swap = false } = at, lead = leadAt(i, swap), A = PLAYER_CSS[lead]!, B = PLAYER_CSS[1 - lead]!, f = firstAt(swap), P0 = PLAYER_CSS[f]!, P1 = PLAYER_CSS[1 - f]!, a = who(lead), b = who(1 - lead);
   const [blue, orange] = f ? ['orange', 'blue'] : ['blue', 'orange'];
   switch (c) {
     case 'halves': return {
@@ -79,17 +84,17 @@ function lesson(c: Challenge, i: number, who: Who, swap: boolean): Lesson {
       steps: [
         [svg(`<rect x="8" y="16" width="66" height="54" rx="4" fill="#fff" stroke="${A}" stroke-width="4"/>` + painting(13, 21, 56, 44) + `<rect x="86" y="16" width="66" height="54" rx="4" fill="#fff" stroke="${B}" stroke-width="4"/>` + canvas(91, 21, 56, 44) + word(41, 90, 'Eyes', A, 13) + word(119, 90, 'Hands', B, 13)),
           `${a} is the Eyes: only ${a}’s screen shows the finished painting. ${b} is the Hands and sees only the canvas.`],
-        [svg(`<rect width="160" height="100" rx="8" fill="#15102b"/><circle cx="62" cy="50" r="30" fill="${A}" opacity=".22"/><circle cx="62" cy="50" r="16" fill="${A}" opacity=".3"/>` + piece(54, 42) + `<rect x="110" y="30" width="16" height="16" rx="3" fill="#333"/><rect x="18" y="68" width="16" height="16" rx="3" fill="#333"/>` + hand(62, 50, A)),
-          `The room is dark. ${a} carries the lamp: pieces light up where it shines. Click or tap to mark a spot. ${a} moves nothing.`],
-        [svg(`<rect width="160" height="100" rx="8" fill="#15102b"/>` + canvas(84, 14, 64, 72) + `<circle cx="112" cy="40" r="18" fill="${A}" opacity=".3"/>` + hand(112, 40, A) + piece(20, 50) + hand(28, 58, B) + arrow(40, 56, 100, 44, B)),
-          `${b} moves the pieces, and sees them only where the lamp shines. Talk it through: which piece, and where it goes.`],
+        [svg(canvas(84, 14, 64, 72) + `<circle cx="112" cy="40" r="18" fill="${A}" opacity=".3"/><circle cx="112" cy="40" r="9" fill="${A}" opacity=".35"/>` + hand(112, 40, A) + piece(14, 30) + piece(30, 60, SAND)),
+          `${a} carries a lamp. Click or tap to make it glow on a spot, and show ${b} where a piece goes. ${a} moves nothing.`],
+        [svg(canvas(84, 14, 64, 72) + `<circle cx="112" cy="40" r="18" fill="${A}" opacity=".3"/>` + hand(112, 40, A) + piece(20, 50) + hand(28, 58, B) + arrow(40, 56, 100, 44, B)),
+          `${b} moves the pieces. Talk it through: which piece, and where it goes.`],
       ],
     };
     case 'warden': return {
       title: 'Builder and Warden',
       steps: [
         [svg(piece(30, 50) + piece(60, 62, SAND) + piece(100, 40, LEAF) + bird(108, 22) + arrow(110, 36, 140, 12) + `<rect x="128" y="70" width="26" height="20" rx="3" fill="#b98b52" stroke="${INK}" stroke-width="2"/>`),
-          'Every 5 seconds a magpie carries a loose piece back to the box.'],
+          `Every ${at.boss ? 5 : magpieWait(at.strength)} seconds a magpie carries a loose piece back to the box.`],
         [svg(piece(40, 44) + piece(56, 44, SAND) + pin(56, 38, A) + hand(72, 60, A) + bird(120, 30) + no(120, 50)),
           `${a} is the Warden: click or tap a group to pin it, and no magpie can take it. Up to 3 pins at once; a fourth frees the oldest. ${a} places nothing on the canvas.`],
         [svg(canvas(84, 14, 64, 72, B) + piece(16, 44) + piece(32, 44, SAND) + pin(32, 38, A) + hand(24, 70, B) + arrow(36, 66, 100, 50, B)),
@@ -126,8 +131,27 @@ export const nameTag = (names: readonly string[], p: number): string => `<b clas
 /** "Ana’s" reads as one word: the possessive goes inside the colour. */
 export const tagged = (html: string): string => html.replace(/<\/b>’s\b/g, '’s</b>');
 
-/** The pictures of one rule, as three steps. */
-export function lessonHtml(c: Challenge, i: number, names: readonly string[], swap = false): string {
-  const l = lesson(c, i, (p) => nameTag(names, p), swap);
+/** The boss's twist on the act's rule, in one picture. */
+function twist(at: DuoAt, who: Who, oneScreen: boolean): Lesson {
+  const b = bossOf(CHALLENGES[at.act].boss)!, { name, text } = oneScreen && b.one ? b.one : b;
+  const { i, swap = false } = at, lead = leadAt(i, swap), A = PLAYER_CSS[lead]!, B = PLAYER_CSS[1 - lead]!, f = firstAt(swap), P0 = PLAYER_CSS[f]!, P1 = PLAYER_CSS[1 - f]!;
+  const line = (x: number) => `<line x1="${x}" y1="4" x2="${x}" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>`;
+  const varnish = (x: number) => `<line x1="${x}" y1="8" x2="${x}" y2="92" stroke="#e0a91f" stroke-width="5"/>`;
+  const dark = `<rect width="160" height="100" rx="8" fill="#15102b"/><circle cx="62" cy="50" r="30" fill="${A}" opacity=".22"/><circle cx="62" cy="50" r="16" fill="${A}" opacity=".3"/>` + piece(54, 42) + `<rect x="110" y="30" width="16" height="16" rx="3" fill="#333"/><rect x="18" y="68" width="16" height="16" rx="3" fill="#333"/>` + hand(62, 50, A);
+  const pics: Record<Challenge, string> = {
+    halves: svg(canvas(10, 20, 56, 56) + side(10, 20, 28, 28, P0) + side(38, 48, 28, 28, P0) + side(38, 20, 28, 28, P1) + side(10, 48, 28, 28, P1) + arrow(72, 48, 88, 48) + canvas(94, 20, 56, 56) + side(94, 20, 28, 28, P1) + side(122, 48, 28, 28, P1) + side(122, 20, 28, 28, P0) + side(94, 48, 28, 28, P0)),
+    reach: svg(canvas(20, 10, 120, 80) + side(20, 10, 40, 80, P0) + side(60, 10, 80, 80, P1) + line(60) + arrow(64, 50, 76, 50) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="2" stroke-dasharray="2 4" opacity=".7"/>' + arrow(84, 50, 96, 50) + '<line x1="100" y1="4" x2="100" y2="96" stroke="#fff" stroke-width="2" stroke-dasharray="2 4" opacity=".7"/>'),
+    briefs: svg(`<rect x="10" y="24" width="64" height="40" rx="6" fill="#fff" stroke="${GREY}" stroke-width="2.5" stroke-dasharray="6 4"/>` + word(42, 49, 'Missed', GREY, 12) + `<rect x="86" y="24" width="64" height="40" rx="6" fill="#fff" stroke="${INK}" stroke-width="2.5"/>` + word(118, 49, 'Next', INK, 12) + word(42, 88, '−5 seconds', '#d64545', 13)),
+    relay: svg(canvas(56, 26, 48, 48, B) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#0003" stroke-width="2" stroke-dasharray="4 4"/>' + `<rect x="62" y="32" width="12" height="12" fill="${SKY}" opacity=".6"/>` + lit(16, 30, B) + arrow(34, 38, 60, 38, B) + piece(126, 60) + no(134, 50) + hand(24, 70, A)),
+    eyes: svg(dark),
+    warden: svg(piece(30, 50) + piece(60, 62, SAND) + piece(100, 40, LEAF) + bird(108, 22) + bird(60, 30) + arrow(110, 36, 140, 12) + word(40, 20, '5 s', INK, 16)),
+    sweep: svg(canvas(20, 14, 120, 72) + varnish(48) + varnish(112) + arrow(52, 50, 70, 50, '#e0a91f') + arrow(108, 50, 90, 50, '#e0a91f')),
+  };
+  return { title: name, steps: [[pics[at.act], text + '.']] };
+}
+
+/** The pictures of one rule, as three steps, or of the boss's twist on it. */
+export function lessonHtml(c: Fresh, at: DuoAt, names: readonly string[], oneScreen = false): string {
+  const who: Who = (p) => nameTag(names, p), l = c === 'boss' ? twist(at, who, oneScreen) : lesson(c, at, who);
   return `<div class="lesson" data-lesson="${c}"><b class="kicker">${esc(l.title)}</b><ol>${l.steps.map(([pic, text]) => `<li>${pic}<p>${tagged(text)}</p></li>`).join('')}</ol></div>`;
 }

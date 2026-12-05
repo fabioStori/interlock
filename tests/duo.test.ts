@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awards, challengeLines, challengeNames, challengesAt, corners, creditLine, DUO_PLAN, duoRules, leadAt, roleLines, swappable } from '../src/core/duo';
+import { awards, CHALLENGES, challengeLines, challengeNames, corners, creditLine, duoRules, leadAt, roleLines, swappable, atScreen, type Challenge, type DuoAt } from '../src/core/duo';
 import { makeLayout } from '../src/core/layout';
 import { HANDOVERS, Round, type GameEvent, type RoundSpec } from '../src/core/round';
 
@@ -10,6 +10,9 @@ const make = (over: Partial<RoundSpec> = {}): Round => {
   r.box = [];
   return r;
 };
+/** A painting of an act, as its rules need it. */
+const at = (i: number, act: Challenge, o: { boss?: boolean; swap?: boolean; one?: boolean; strength?: number } = {}): DuoAt =>
+  ({ i, act, challenges: atScreen(act, !!o.one), boss: !!o.boss, strength: o.strength ?? (o.boss ? 1 : 0.6), ...(o.swap ? { swap: true } : {}) });
 const first = (r: Round) => r.loose()[0]!;
 /** A hand puts a group down at x, y: 0, 0 is its place on the canvas. */
 const put = (r: Round, p: number, x: number, y: number, by: number) => { const c = r.table.clusterOf(p); r.table.move(c, x, y); return r.drop(c, by); };
@@ -31,40 +34,53 @@ describe('the campaign for two', () => {
     expect(own.filter((x) => x === 0).length).toBe(12);
   });
 
-  it('asks more of a pair than of one player, and every painting has a line and a name for each challenge', () => {
+  it('asks more of a pair than of one player, and every challenge has a line and a name', () => {
     const names = ['Ana', 'Ben'];
-    DUO_PLAN.forEach((p, i) => {
-      expect(p.goal).toBeGreaterThan(1.1);
-      expect(p.goal).toBeLessThanOrEqual(1.8);
-      expect(challengeLines(i, names)).toHaveLength(p.challenges.length);
-      expect(roleLines(i, names)).toHaveLength(p.challenges.length);
-      expect(challengeNames(i).length).toBeGreaterThan(0);
-    });
+    for (const [c, info] of Object.entries(CHALLENGES) as [Challenge, (typeof CHALLENGES)[Challenge]][]) {
+      for (const g of [info.goal, info.bossGoal]) { expect(g).toBeGreaterThan(1); expect(g).toBeLessThanOrEqual(1.8); }
+      expect(info.bossGoal).toBeLessThanOrEqual(info.goal);
+      for (const boss of [false, true]) {
+        expect(challengeLines(at(4, c, { boss }), names)).toHaveLength(1);
+        expect(roleLines(at(4, c, { boss }), names)).toHaveLength(1);
+      }
+      expect(challengeNames(at(4, c))).toBe(info.name);
+    }
   });
 
   it('turns a painting\'s challenges into rules, the lead taking the first part', () => {
     const layout = makeLayout(4, 4);
-    expect(duoRules(0, layout).duo.owner).toHaveLength(16);
-    expect(duoRules(1, layout).duo.sorter).toBe(1);
-    expect(roleLines(1, ['Ana', 'Ben'])).toEqual(['Ben sorts · Ana fits']);
-    expect(duoRules(4, layout).briefs).toBe(true);
-    expect(duoRules(7, layout)).toMatchObject({ sweep: true });
-    expect(duoRules(6, layout).duo.warden).toBe(0);
-    // Past the plan, the last painting repeats.
-    expect(challengeNames(40)).toBe(challengeNames(DUO_PLAN.length - 1));
+    expect(duoRules(at(0, 'halves'), layout).duo.owner).toHaveLength(16);
+    expect(duoRules(at(1, 'relay'), layout).duo.sorter).toBe(1);
+    expect(roleLines(at(1, 'relay'), ['Ana', 'Ben'])).toEqual(['Ben sorts · Ana fits']);
+    expect(duoRules(at(4, 'briefs'), layout).briefs).toBe(true);
+    expect(duoRules(at(7, 'sweep'), layout)).toMatchObject({ sweep: true });
+    expect(duoRules(at(6, 'warden'), layout).duo.warden).toBe(0);
+  });
+
+  it('makes each boss its act\'s challenge with a twist', () => {
+    const layout = makeLayout(4, 4);
+    expect(duoRules(at(3, 'halves', { boss: true }), layout).duo.turn).toBe(true);
+    expect(duoRules(at(2, 'halves'), layout).duo.turn).toBeUndefined();
+    expect(duoRules(at(3, 'reach', { boss: true }), layout).duo.shift).toBe(true);
+    expect(duoRules(at(6, 'relay', { boss: true }), layout).duo.sides).toBe(true);
+    expect(duoRules(at(3, 'briefs', { boss: true }), layout).briefs).toBe('back');
+    // Before The Magpies, magpies come slowly, then a little faster; the boss brings its own.
+    expect(duoRules(at(4, 'warden', { strength: 0.6 }), layout)).toMatchObject({ rules: { thief: 12 }, by: 'crow' });
+    expect(duoRules(at(5, 'warden', { strength: 0.8 }), layout).rules).toEqual({ thief: 9 });
+    expect(duoRules(at(6, 'warden', { boss: true }), layout).rules).toBeUndefined();
+    expect(challengeLines(at(6, 'warden', { boss: true }), ['Ana', 'Ben'])[0]).toContain('every 5 seconds');
   });
 
   it('swaps parts before a painting: who sorts, which corners and which side', () => {
     const layout = makeLayout(4, 4), names = ['Ana', 'Ben'];
-    expect(duoRules(1, layout, false, true).duo.sorter).toBe(0);
-    expect(roleLines(1, names, false, true)).toEqual(['Ana sorts · Ben fits']);
-    const own = duoRules(0, layout).duo.owner!, swapped = duoRules(0, layout, false, true).duo.owner!;
+    expect(duoRules(at(1, 'relay', { swap: true }), layout).duo.sorter).toBe(0);
+    expect(roleLines(at(1, 'relay', { swap: true }), names)).toEqual(['Ana sorts · Ben fits']);
+    const own = duoRules(at(0, 'halves'), layout).duo.owner!, swapped = duoRules(at(0, 'halves', { swap: true }), layout).duo.owner!;
     expect(swapped.every((p, q) => p === 1 - own[q]!)).toBe(true);
-    const reach = DUO_PLAN.findIndex((p) => p.challenges.includes('reach'));
-    expect(duoRules(reach, layout, false, true).duo.left).toBe(1);
-    expect(roleLines(reach, names, false, true)[0]).toBe('Ben: left side · Ana: right side');
-    expect(swappable(DUO_PLAN.findIndex((p) => p.challenges.join() === 'briefs'))).toBe(false);
-    expect(swappable(1)).toBe(true);
+    expect(duoRules(at(2, 'reach', { swap: true }), layout).duo.left).toBe(1);
+    expect(roleLines(at(2, 'reach', { swap: true }), names)[0]).toBe('Ben: left side · Ana: right side');
+    expect(swappable(at(2, 'briefs'))).toBe(false);
+    expect(swappable(at(1, 'relay'))).toBe(true);
     const r = make({ duo: { reach: true, left: 1 } }), c = first(r);
     expect(r.reachX(1, c, 100)).toBeLessThan(100); // Ben now stops at the middle going right
     expect(r.reachX(0, c, -100)).toBeGreaterThan(-100);
@@ -175,15 +191,39 @@ describe('the challenges at the table', () => {
   });
 
   it('on one computer, Eyes and Hands gives way to Reach with Varnishing, since nothing can be hidden', () => {
-    const i = DUO_PLAN.findIndex((p) => p.challenges.includes('eyes'));
-    expect(challengesAt(i, true)).toEqual(['reach', 'sweep']);
-    expect(challengesAt(i)).toEqual(['eyes']);
-    const rules = duoRules(i, makeLayout(4, 4), true);
+    const one = at(4, 'eyes', { one: true });
+    expect(one.challenges).toEqual(['reach', 'sweep']);
+    expect(at(4, 'eyes').challenges).toEqual(['eyes']);
+    const rules = duoRules(one, makeLayout(4, 4));
     expect(rules.duo.eyes).toBeUndefined();
     expect(rules).toMatchObject({ sweep: true, duo: { reach: true } });
-    expect(challengeNames(i, true)).toBe('Reach and Varnishing');
-    expect(roleLines(i, ['Ana', 'Ben'], true)).toHaveLength(2);
-    for (let j = 0; j < DUO_PLAN.length; j++) if (j !== i) expect(challengesAt(j, true)).toEqual(challengesAt(j));
+    expect(challengeNames(one)).toBe('Reach and Varnishing');
+    expect(roleLines(one, ['Ana', 'Ben'])).toHaveLength(2);
+    for (const c of Object.keys(CHALLENGES) as Challenge[]) if (c !== 'eyes') expect(atScreen(c, true)).toEqual([c]);
+  });
+
+  it('The Corners Turn and The Moving Line change at each level', () => {
+    const owner = Array.from({ length: 12 }, (_, p) => (p < 6 ? 0 : 1)), r = make({ duo: { owner, turn: true, reach: true, shift: true } });
+    expect(r.ownerAt(0)).toBe(0);
+    expect(r.reachMid).toBeCloseTo(4 / 3);
+    r.level = 1;
+    expect(r.ownerAt(0)).toBe(1);
+    expect(r.reachMid).toBe(2);
+    r.level = 2;
+    expect(r.ownerAt(0)).toBe(0);
+    expect(r.reachMid).toBeCloseTo(8 / 3);
+  });
+
+  it('Sorted by Side: a group handed over on the wrong side of the table stays unlit', () => {
+    const r = make({ duo: { sorter: 0, sides: true } }), p = 0; // piece 0 belongs top left
+    const c = r.table.clusterOf(p), was = { x: c.x, y: c.y };
+    r.table.move(c, 10, 0); // to the right of the canvas
+    expect(kind(r.drop(c, 0, was), 'kept')?.why).toBe('side');
+    expect(r.mayGrab(1, r.table.clusterOf(p))).toBe(false);
+    const d = r.table.clusterOf(p), from = { x: d.x, y: d.y };
+    r.table.move(d, -10, 0); // to the left, its side
+    expect(kind(r.drop(d, 0, from), 'passed')).toBeTruthy();
+    expect(r.mayGrab(1, r.table.clusterOf(p))).toBe(true);
   });
 });
 

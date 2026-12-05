@@ -3,6 +3,18 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.24', date: '5 December 2026', title: 'Acts',
+    notes: [
+      'A campaign now runs in three acts: paintings 1 to 4, 5 to 7 and 8 to 10. The paintings of each act practise the rule of the boss at its end, gently at first and a little more each time.',
+      'One player: before The Crows, a crow comes now and then; before Reflections, some loose pieces lie upside down; before a dark boss, the room is dim. The doors and the banner say which act you are in and what the boss ahead brings.',
+      'The bosses at paintings 4 and 7 have bigger canvases, 5 by 8 and 6 by 9, with clocks and goals to match.',
+      'Two players: each campaign draws three challenges, one for each act, the first from Halves, Reach and Briefs. Each act ends with its challenge made harder: The Corners Turn, The Moving Line, Back to Back, Sorted by Side, The Magpies, two varnish lines at The Summer Exhibition, or the dark room for Eyes and Hands.',
+      'Two players: each boss comes with a short lesson of its own. Eyes and Hands is played in a lit room until its boss, and before The Magpies a magpie comes every 12 seconds, then every 9.',
+      'At one computer, Eyes and Hands is no longer drawn.',
+      'A campaign for two saved before this version starts fresh.',
+    ],
+  },
+  {
     version: 'v0.23', date: '5 December 2026', title: 'Your part, your choice',
     notes: [
       'Two players: a Swap parts button before each painting, on the new-rule card and above the canvases. Either of you can press it to change who sorts, who pins, who is the Eyes, and whose corners or side are whose.',

@@ -1,11 +1,11 @@
 // What the cards say. Pure text: main.ts, campaign-ui.ts and custom-ui.ts wire the buttons.
-import { STANDARD, type Art, type Campaign, type Canvas, type Outcome, type Reward } from './core/campaign';
+import { ACT_ENDS, STANDARD, type Art, type Campaign, type Canvas, type Outcome, type Reward } from './core/campaign';
 import { COLLECTIONS, collection, paintingsIn, type Collection } from './core/collections';
 import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custom';
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
 import type { DailyLog } from './core/daily';
 import { DIFFICULTIES, difficultyOf, RULE_NAMES, rulesOf, STEPS, type Rules } from './core/difficulty';
-import { BOOSTERS, booster, curio, fill, shelfOf, SHELVES, worth, type Booster, type Curio, type ShelfId } from './core/items';
+import { BOOSTERS, booster, curio, fill, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
 import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
 import { budget, COINS_PER_POINT, cost, MOST_COINS, type Pack } from './core/paintbox';
@@ -141,11 +141,21 @@ export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, b
       <small>${sizes.map((n, k) => `${n} in ${x.secs[k]}s`).join(' · ')}</small><span class="goal">Goal ${num(x.goal)}</span>${eyes}<span class="prize"><small>Prize if you reach the goal</small><span>${prizeText(x.reward)}</span></span></button>`;
   };
   return `<h2>Painting ${c.index + 1} of ${STANDARD.length}</h2><p class="which">${whichText(c)}</p>${routeHtml(c)}
+    ${aheadHtml(c, boss)}
     ${boss ? `<p class="villain"><b>Boss: ${esc(boss.name)}</b> ${esc(boss.text)}.${c.chainCap === undefined ? '' : ' The flow stops at ×3 on the last level.'}</p>` : ''}
     <p>Choose a canvas. Reach its goal over its three levels together. <b>Miss it and the campaign ends.</b></p>
     <div class="row doors ${pair.length > 2 ? 'three' : ''}">${pair.map(option).join('')}</div>
     <p>Coins <b>$${c.run.coins}</b></p>
     <div class="row"><button class="quiet" data-guide>Guide</button><button class="quiet" id="quit">Save and quit</button></div>`;
+}
+
+/** Which act a painting is in, and what it practises for the boss at the act's end. */
+function aheadHtml(c: Campaign, boss: Boss | null): string {
+  const act = `Act ${c.act() + 1} of ${ACT_ENDS.length}`, ahead = c.ahead(), rules = c.rulesAt();
+  if (boss) return `<p class="act">${act}: its boss</p>`;
+  if (!ahead) return '';
+  const practice = rules && Object.keys(rules).length ? ` ${esc(practiceText(ahead, rules))}.` : '';
+  return `<p class="act"><b>${act}, ahead of ${esc(ahead.name)}.</b>${practice}</p>`;
 }
 
 /** The pause card's account of where things stand. */

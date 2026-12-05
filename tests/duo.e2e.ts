@@ -30,7 +30,7 @@ const score = (page: Page) => page.evaluate(() => (window as any).__game.round.s
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/${name}.png` });
 
 test('two players at one computer: the plan, the second hand, a painting, the plaque and the shared shop', async ({ page }) => {
-  const errors = await open(page, '?auto=duo&seed=7&target=2500');
+  const errors = await open(page, '?auto=duo&seed=7&target=2500&acts=halves,relay,sweep');
   // A rule met for the first time comes with pictures first.
   await page.waitForSelector('#lesson-ok');
   expect(await page.locator('.lesson .kicker').first().textContent()).toBe('Halves');
@@ -91,13 +91,11 @@ test('two players at one computer: the plan, the second hand, a painting, the pl
   expect(await coins()).toBe(purse);
   expect(await page.locator('[data-shelf]').count()).toBe(2);
   expect(await page.locator('#undo').count()).toBe(0);
-  await page.click('#go'); // the next painting
-  await page.waitForSelector('#lesson-ok');
-  expect(await page.locator('.lesson .kicker').first().textContent()).toBe('Sort and fit');
-  await shot(page, 'duo-lesson-relay');
-  await page.click('#lesson-ok');
+  await page.click('#go'); // the next painting: the same act, so no new rule
   await page.waitForSelector('.duo-plan');
-  expect(await page.locator('.duo-plan .kicker').textContent()).toBe('Sort and fit');
+  expect(await page.locator('#lesson-ok').count()).toBe(0);
+  expect(await page.locator('.duo-plan .kicker').textContent()).toBe('Halves');
+  expect(await page.locator('#card .act').textContent()).toBe('Act 1 of 3, ahead of The Corners Turn.');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!));
   expect(saved.camp.duo).toBe(true);
   expect(saved.camp.index).toBe(1);
@@ -204,7 +202,7 @@ test('two players choose a difficulty for a new campaign, and the pause names th
 });
 
 test('Sort and fit: a piece put back where it lay is not handed over, and the side panel counts single hand-overs', async ({ page }) => {
-  const errors = await open(page, '?auto=duo&seed=7&painting=2');
+  const errors = await open(page, '?auto=duo&seed=7&painting=5&acts=halves,relay,sweep');
   await page.waitForSelector('#lesson-ok');
   expect(await page.locator('.lesson .kicker').first().textContent()).toBe('Sort and fit');
   await page.click('#lesson-ok');
@@ -212,9 +210,9 @@ test('Sort and fit: a piece put back where it lay is not handed over, and the si
   await started(page);
   expect(await page.locator('#round-note').textContent()).toContain('●●●');
   const lift = (dy: number) => page.evaluate((dy) => {
-    const g = (window as any).__game, r = g.round, s = g.duo.session, c = r.loose().find((x: any) => x.members.length === 1 && !r.passed.has(x.members[0]));
-    s.act(['g', 1, c.id, 0.5, 0.5]);
-    s.act(['d', 1, c.x, c.y + dy]);
+    const g = (window as any).__game, r = g.round, s = g.duo.session, p = r.spec.duo.sorter, c = r.loose().find((x: any) => x.members.length === 1 && !r.passed.has(x.members[0]));
+    s.act(['g', p, c.id, 0.5, 0.5]);
+    s.act(['d', p, c.x, c.y + dy]);
     return r.passed.has(c.members[0]);
   }, dy);
   expect(await lift(0)).toBe(false);
@@ -225,23 +223,50 @@ test('Sort and fit: a piece put back where it lay is not handed over, and the si
 });
 
 test('at one computer, Swap parts before a painting changes who sorts, and is kept with the campaign', async ({ page }) => {
-  const errors = await open(page, '?auto=duo&seed=7&painting=2');
+  const errors = await open(page, '?auto=duo&seed=7&painting=5&acts=halves,relay,sweep');
   await page.waitForSelector('#lesson-ok');
-  expect(await page.locator('.lesson-roles').textContent()).toBe('Player 2 sorts · Player 1 fits');
+  expect(await page.locator('.lesson-roles').textContent()).toBe('Player 1 sorts · Player 2 fits');
   await page.click('#swap-parts');
-  await page.waitForFunction(() => document.querySelector('.lesson-roles')?.textContent === 'Player 1 sorts · Player 2 fits');
+  await page.waitForFunction(() => document.querySelector('.lesson-roles')?.textContent === 'Player 2 sorts · Player 1 fits');
   await shot(page, 'duo-swapped-lesson');
   await page.click('#lesson-ok');
   await page.waitForSelector('.duo-plan');
-  expect(await page.locator('.duo-plan li').first().textContent()).toMatch(/^Player 1 joins/);
+  expect(await page.locator('.duo-plan li').first().textContent()).toMatch(/^Player 2 joins/);
   await page.click('#swap-parts'); // and back again
-  await page.waitForFunction(() => /^Player 2 joins/.test(document.querySelector('.duo-plan li')?.textContent ?? ''));
+  await page.waitForFunction(() => /^Player 1 joins/.test(document.querySelector('.duo-plan li')?.textContent ?? ''));
   await page.click('#swap-parts');
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo')))!).swap).toBe(1);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo')))!).swap).toBe(4);
   await shot(page, 'duo-swapped-plan');
   await page.click('[data-door="0"]');
   await started(page);
-  expect(await page.evaluate(() => (window as any).__game.round.spec.duo.sorter)).toBe(0);
+  expect(await page.evaluate(() => (window as any).__game.round.spec.duo.sorter)).toBe(1);
   await expect(page.locator('#swap-parts')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('a boss for two: its twist comes as a lesson of its own, and plays at the table', async ({ page }) => {
+  const errors = await open(page, '?auto=duo&seed=7&painting=4&acts=halves,relay,sweep');
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('.lesson .kicker').allTextContents()).toEqual(['The Corners Turn']);
+  await shot(page, 'duo-boss-lesson');
+  await page.click('#lesson-ok');
+  await page.waitForSelector('.duo-plan');
+  expect(await page.locator('#card .act').textContent()).toBe('Act 1 of 3: its boss');
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => (window as any).__game.round.spec.duo.turn)).toBe(true);
+  await shot(page, 'duo-boss-play');
+  expect(errors).toEqual([]);
+});
+
+test('before The Magpies, magpies come slowly, and the room stays lit for Eyes and Hands until its boss', async ({ page }) => {
+  const errors = await open(page, '?auto=duo&seed=7&painting=5&acts=halves,warden,sweep');
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('.lesson').first().textContent()).toContain('Every 12 seconds');
+  await page.click('#lesson-ok');
+  await page.click('[data-door="0"]');
+  await started(page);
+  const spec = await page.evaluate(() => { const r = (window as any).__game.round; return { rules: r.spec.rules, by: r.carrier }; });
+  expect(spec).toEqual({ rules: { thief: 12 }, by: 'crow' });
   expect(errors).toEqual([]);
 });

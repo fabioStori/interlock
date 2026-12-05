@@ -3,8 +3,8 @@ import { collection, paintingsIn } from './collections.ts';
 import type { Borrow, Commission } from './mix.ts';
 import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { USUAL, readRules, type Rules } from './difficulty.ts';
-import { CHAIN_CAP, CURIOS, CURIO_SHELVES, DUO_BOSSES, EYES, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, type Boss, type Curio, type ShelfId } from './items.ts';
-import { DUO_PLAN } from './duo.ts';
+import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, type Boss, type BossRules, type Curio, type ShelfId } from './items.ts';
+import { atScreen, CHALLENGES, drawActs, isChallenge, type Challenge, type DuoAt } from './duo.ts';
 import { TWISTS, type TwistId } from './twists.ts';
 import { makeLayout, MASKS, shapeLayout, type Layout, type Shape } from './layout.ts';
 import { LEAST, markedPieces, partsOn, SUBJECTS, type Marks, type Parts, type Subject } from './marks.ts';
@@ -18,10 +18,12 @@ export interface PaintingPlan { rows: number; cols: number; secs: readonly [numb
 const plan = (rows: number, cols: number, a: number, b: number, c: number, goal: number, boss = false): PaintingPlan => ({ rows, cols, secs: [a, b, c], goal, boss });
 /** Goals come from tools/campaign-check.mjs. */
 export const STANDARD: PaintingPlan[] = [
-  plan(4, 6, 45, 45, 60, 4000), plan(5, 6, 45, 45, 60, 6000), plan(5, 7, 50, 50, 65, 9000), plan(5, 7, 55, 55, 70, 11500, true),
-  plan(6, 6, 55, 55, 70, 19000), plan(5, 8, 60, 60, 75, 24000), plan(6, 8, 75, 75, 90, 24500, true),
+  plan(4, 6, 45, 45, 60, 4000), plan(5, 6, 45, 45, 60, 6000), plan(5, 7, 50, 50, 65, 9000), plan(5, 8, 65, 65, 80, 13000, true),
+  plan(6, 6, 55, 55, 70, 19000), plan(5, 8, 60, 60, 75, 24000), plan(6, 9, 85, 85, 100, 27500, true),
   plan(6, 8, 70, 70, 90, 34000), plan(6, 9, 80, 80, 95, 39500), plan(7, 10, 105, 105, 125, 41500, true),
 ];
+/** The last painting of each act, its boss: paintings 1 to 4, 5 to 7 and 8 to 10. */
+export const ACT_ENDS = STANDARD.flatMap((p, i) => (p.boss ? [i] : []));
 /** Ideas on trial that make a painting easier ask for this much more, each. */
 export const HELPFUL: Partial<Record<TwistId, number>> = { living: 0.08, borrowed: 0.08, museum: 0.05, briefs: 0.05 };
 /** What lifting the cloths off the next canvases costs. */
@@ -65,6 +67,8 @@ export interface Save {
   bosses?: string[];
   /** The campaign for two. */
   duo?: boolean;
+  /** Its challenge in each act, for two; for one, the bosses again. Saves from before the acts have none. */
+  acts?: string[];
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; total: number }
 export interface Outcome { met: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number;
@@ -123,11 +127,16 @@ export class Campaign {
   private bosses: Boss[];
   /** The campaign for two. */
   readonly duo: boolean;
+  /** For two, the challenge of each act. */
+  acts: Challenge[] = [];
+  /** For two, played at one computer, where nothing can be hidden from either player. */
+  oneScreen = false;
   private readonly specials: Map<number, Exclude<Shape, 'rect'> | 'outside'>;
 
-  constructor(seed: number, art: readonly Art[], pack?: Pack, rules: Rules = USUAL, collection = 'all', duo = false) {
+  constructor(seed: number, art: readonly Art[], pack?: Pack, rules: Rules = USUAL, collection = 'all', duo = false, oneScreen = false) {
     this.seed = seed;
     this.duo = duo;
+    this.oneScreen = oneScreen;
     this.art = art;
     this.rules = rules;
     this.collection = collection;
@@ -145,7 +154,7 @@ export class Campaign {
     const rng = makeRng(mix(seed, 1));
     const ids = new Set(this.deck.map((i) => art[i]!.id));
     this.bosses = bossesFor((id) => ids.has(id), rng);
-    if (duo) this.bosses = [...DUO_BOSSES];
+    if (duo) this.useActs(drawActs(makeRng(mix(seed, 7)), oneScreen));
     const spots = shuffled(ODD_SPOTS, rng).slice(0, SPECIALS);
     const kinds = shuffled([...(Object.keys(MASKS) as Exclude<Shape, 'rect'>[]), 'outside' as const], rng);
     this.specials = new Map(spots.map((s, i) => [s, kinds[i]!]));
@@ -153,14 +162,49 @@ export class Campaign {
 
   plan(i = this.index): PaintingPlan {
     const at = Math.min(i, STANDARD.length - 1), grow = this.boss(i)?.rules.grow ?? 0, p = grow ? grown(STANDARD[at]!, grow) : STANDARD[at]!, { clock } = this.rules;
-    const goal = this.rules.goal * (this.duo ? DUO_PLAN[at]!.goal : 1);
+    const goal = this.rules.goal * (this.duo ? this.duoGoal(i) : 1);
     return { ...p, goal: Math.round((p.goal * goal) / 10000) * 100, secs: p.secs.map((s) => Math.round((s * clock) / 500) * 5) as unknown as [number, number, number] };
   }
   boss(i = this.index): Boss | null {
     const at = Math.min(i, STANDARD.length - 1), n = STANDARD.slice(0, at + 1).filter((p) => p.boss).length;
-    return STANDARD[at]!.boss ? this.bosses[n - 1]! : null;
+    return STANDARD[at]!.boss ? this.asSeen(this.bosses[n - 1]!) : null;
   }
+  /** At one computer, a boss for two that names a part no one can play there shows its other face. */
+  private asSeen(b: Boss): Boss { return this.duo && this.oneScreen && b.one ? { ...b, ...b.one } : b; }
   get last(): boolean { return this.index === STANDARD.length - 1; }
+  /** Which act a painting is in: 0, 1 or 2. */
+  act(i = this.index): number { const n = ACT_ENDS.findIndex((e) => i <= e); return n < 0 ? ACT_ENDS.length - 1 : n; }
+  /** How far into its act a painting is: its boss at 1, and the paintings before it from 0.4 or 0.6 up to 0.8. */
+  strength(i = this.index): number {
+    const at = Math.min(i, STANDARD.length - 1);
+    if (STANDARD[at]!.boss) return 1;
+    const end = ACT_ENDS[this.act(at)]!;
+    return Math.round((0.8 - 0.2 * (end - 1 - at)) * 10) / 10;
+  }
+  /** For one player, the paintings before a boss practise its main rule, gently at first. Bosses bring their own rules. */
+  rulesAt(i = this.index): BossRules | undefined {
+    if (this.duo || this.boss(i)) return undefined;
+    const b = this.bosses[this.act(i)];
+    return b ? gentle(b, this.strength(i)) : undefined;
+  }
+  /** The boss an ordinary painting practises for. */
+  ahead(i = this.index): Boss | null { const b = this.boss(i) ? undefined : this.bosses[this.act(i)]; return b ? this.asSeen(b) : null; }
+  /** For two, what a painting asks of the pair. */
+  duoAt(i = this.index, swap = false): DuoAt {
+    const act = this.acts[this.act(i)] ?? 'halves';
+    return { i, act, challenges: atScreen(act, this.oneScreen), boss: !!this.boss(i), strength: this.strength(i), ...(swap ? { swap } : {}) };
+  }
+  /** For two, the goal against one player's. At one computer, Reach with Varnishing asks a little less than Eyes and Hands. */
+  private duoGoal(i: number): number {
+    const act = this.acts[this.act(i)] ?? 'halves', c = CHALLENGES[act], boss = !!STANDARD[Math.min(i, STANDARD.length - 1)]!.boss;
+    const g = boss ? c.bossGoal : c.goal;
+    return this.oneScreen && act === 'eyes' ? g - 0.15 : g;
+  }
+  /** For two, sets the challenge of each act, with their bosses. */
+  useActs(acts: readonly Challenge[]): void {
+    this.acts = [...acts];
+    this.bosses = acts.map((c) => bossOf(CHALLENGES[c].boss)!);
+  }
 
   layout(c: Canvas, i = this.index): Layout {
     const p = this.plan(i);
@@ -306,7 +350,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true } : {}), rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -317,9 +361,14 @@ export class Campaign {
       const old = s as { retry?: boolean; tries?: number };
       if (old.retry || old.tries) return null;
       if (s.canvas && !art[s.canvas.art]) return null;
+      // A campaign for two from before the acts starts fresh.
+      if (s.duo && !(s.acts?.length === ACT_ENDS.length && s.acts.every(isChallenge))) return null;
       const c = new Campaign(s.seed, art, undefined, readRules(s.rules), collection(s.collection).id, !!s.duo), copy = structuredClone(s);
-      const bosses = (copy.bosses ?? []).map(bossOf);
-      if (bosses.length === c.bosses.length && bosses.every(Boolean)) c.bosses = bosses as Boss[];
+      if (s.duo) c.useActs(s.acts as Challenge[]);
+      else {
+        const bosses = (copy.bosses ?? []).map(bossOf);
+        if (bosses.length === c.bosses.length && bosses.every(Boolean)) c.bosses = bosses as Boss[];
+      }
       // Cards that no longer exist are dropped, so an older save still opens.
       copy.curios = [...new Set(copy.curios.filter((id) => curio(id)))]; // and a tool owned twice, once
       copy.boosters = copy.boosters.filter((id) => booster(id));
@@ -329,6 +378,8 @@ export class Campaign {
       if (r?.kind === 'booster' && !booster(r.id)) r.id = BOOSTERS[0]!.id;
       if (r?.kind === 'curios') r.ids = r.ids.filter((id) => curio(id));
       const shelves = (copy.shelves ?? []).filter((x) => SHELVES[x]), shelf = copy.shelf && SHELVES[copy.shelf] ? copy.shelf : null;
+      // Bosses at paintings 4 and 7 grew a size with the acts: a level left there starts its painting again on the new canvas.
+      if (!s.duo && !s.acts && s.phase === 'level' && s.canvas?.shape === 'rect' && STANDARD[s.index]!.boss && s.index < STANDARD.length - 1) copy.resume = null;
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0, lifted: copy.lifted ?? false });
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));
       Object.assign(c.run, { polish, extra: copy.extra ?? 0, coins: copy.coins, curios: copy.curios, boosters: copy.boosters, memo: copy.memo, offers: copy.offers, shelves, shelf, rerollCost: copy.rerollCost });

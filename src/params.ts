@@ -1,4 +1,5 @@
 // Test options in the address. Anything unreadable counts as not given.
+import { isChallenge, type Challenge } from './core/duo';
 import { booster, curio } from './core/items';
 
 export const params = new URLSearchParams(location.search);
@@ -18,3 +19,5 @@ const ids = (name: string, known: (id: string) => unknown, slots: number): strin
   !custom && params.has(name) ? params.get(name)!.split(',').filter(known).slice(0, slots) : null;
 export const curiosAsked = (slots: number): string[] | null => ids('curios', curio, slots);
 export const boostersAsked = (slots: number): string[] | null => ids('boosters', booster, slots);
+/** For two, the challenge of each act, as acts=halves,relay,sweep. */
+export const actsAsked = (): Challenge[] | null => { const a = ids('acts', isChallenge, 3) as Challenge[] | null; return a?.length === 3 ? a : null; };

@@ -101,8 +101,8 @@ async function main(): Promise<void> {
     const c = document.createElement('canvas'), w = 720, g = c.getContext('2d')!;
     c.width = w;
     c.height = Math.round((w * picture.canvas.height) / picture.canvas.width);
-    if (rules.planes) { // a boss breaks it into blocks of colour, about two to a piece's width
-      const small = document.createElement('canvas'), across = Math.max(6, (round?.board.cols ?? 6) * 2);
+    if (rules.planes) { // a boss breaks it into blocks of colour, about two to a piece's width; gently, smaller ones
+      const small = document.createElement('canvas'), across = Math.max(6, Math.round(((round?.board.cols ?? 6) * 2) / (rules.strength ?? 1)));
       small.width = across;
       small.height = Math.max(4, Math.round((across * c.height) / w));
       small.getContext('2d')!.drawImage(picture.canvas, 0, 0, small.width, small.height);
@@ -110,6 +110,7 @@ async function main(): Promise<void> {
       g.drawImage(small, 0, 0, w, c.height);
     } else g.drawImage(picture.canvas, 0, 0, w, c.height);
     $('lid').classList.toggle('fog', !!rules.fog);
+    $('lid').style.setProperty('--fog', String(rules.strength ?? 1));
     $<HTMLImageElement>('lid').src = c.toDataURL('image/jpeg', 0.9);
     $('lid-title').textContent = title ? `${title} (${i.artist})` : `${i.title}, ${i.artist}`;
     $<HTMLImageElement>('lid').alt = `The finished painting: ${i.title}`;
@@ -238,6 +239,7 @@ async function main(): Promise<void> {
         tip('gift', 'A <b>free supply</b> turned up. Use it before it is lost with the painting.');
       } else if (e.type === 'brief') {
         if (e.state === 'done') { sounds.special(); banner('Brief met!', `+${num(e.points)} points, +${e.seconds} seconds`, 1.6, true); }
+        else if (e.state === 'failed' && e.seconds < 0) banner('Brief missed', `−${-e.seconds} seconds`, 1.4, true);
         else if (e.state === 'new') tip('brief', 'A <b>brief</b>: a side goal against its own clock, shown under the score. Meet it for points and time.');
       } else if (e.type === 'patch' && e.swept) tip('sweep', 'The <b>varnish line</b> dries what it passes: places still empty behind it go grey.');
     }

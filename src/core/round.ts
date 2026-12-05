@@ -6,7 +6,7 @@ import { makeLayout, type Layout } from './layout.ts';
 import { SUBJECTS, type Subject } from './marks.ts';
 import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, type Kind } from './living.ts';
 import { BORROWED_PAINT, GOLD_LEAF } from './mix.ts';
-import { bossOf, curio, modsFor, valueOf, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
+import { bossOf, curio, modsFor, valueOf, type Boss, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
 
 export type Special = 'row' | 'col' | 'bomb' | 'prism';
 export type Grade = 'masterstroke' | 'brilliant' | 'quick' | '';
@@ -45,7 +45,7 @@ export type GameEvent =
   /** Two players: the sorter put pieces down for the fitter. */
   | { type: 'passed'; pieces: number[] }
   /** Two players: the sorter put a piece down but it was not handed over: it moved too little, or no hand-overs of one piece are left. */
-  | { type: 'kept'; piece: number; why: 'near' | 'spent' }
+  | { type: 'kept'; piece: number; why: 'near' | 'spent' | 'side' }
   /** A side goal began, was met or ran out. */
   | { type: 'brief'; brief: Brief; state: 'new' | 'done' | 'failed'; points: number; seconds: number }
   /** A supply given for placing, at a crowded show. */
@@ -76,6 +76,10 @@ export interface Level { cells: number[]; time: number; pace?: number }
 /** Where a painting is picked up again: at the start of a level. */
 export interface Resume { level: number; score: number; combo: number; patched: number[]; paces: number; secondsLeft: number; mistakes: number }
 export interface RoundSpec { board: BoardSpec; time: number; target: number; curios: string[]; boss: string | null; memo: Record<string, number>;
+  /** Rules of its own, in place of the boss's: an act's gentle form of its boss. */
+  rules?: BossRules;
+  /** What carries pieces off or moves them, under those rules. */
+  by?: Boss['by'];
   /** Tool levels above 1. */
   polish?: Record<string, number>;
   /** A painting built section by section. Without it the round is a timed run of whole boards. */
@@ -103,10 +107,10 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   regions?: readonly (Kind | null)[];
   /** Two players, and who may do what. */
   duo?: DuoSpec;
-  /** Side goals against the clock, one after another. */
-  briefs?: boolean;
-  /** A varnish line crosses each level; empty places it passes go grey. */
-  sweep?: boolean;
+  /** Side goals against the clock, one after another; back to back, with a missed one costing seconds. */
+  briefs?: boolean | 'back';
+  /** A varnish line crosses each level, or two, one from each side; empty places they pass go grey. */
+  sweep?: boolean | 'both';
   /** A crowded show: a supply every so many placements, and a bonus piece with every one. */
   chaos?: number;
 }
@@ -124,6 +128,12 @@ export interface DuoSpec {
   reach?: boolean;
   /** Under Reach, who works the left side: the first player unless the parts were swapped. */
   left?: number;
+  /** The corners change hands at each new level. */
+  turn?: boolean;
+  /** Under Reach, the middle line moves at each level: a third across, half, two thirds. */
+  shift?: boolean;
+  /** Sort and fit: a group lights up only when put down on the side of the table nearest its place. */
+  sides?: boolean;
 }
 /** A side goal against the clock. */
 export interface Brief { kind: 'place' | 'edge' | 'part' | 'group' | 'clean'; need: number; got: number; time: number; left: number; part?: Kind }
@@ -150,6 +160,10 @@ export const PINS = 3;
 export const REACH = 0.75;
 /** Briefs: the wait before the first of a level and between them, and the seconds one gives. */
 export const BRIEF_FIRST = 8, BRIEF_GAP = 6, BRIEF_SECONDS = 5;
+/** Back to back: the waits are short. */
+export const BACK_FIRST = 3, BACK_GAP = 1.5;
+/** Where the middle line is under a moving line, level by level, as a share of the canvas. */
+export const SHIFTS = [1 / 3, 1 / 2, 2 / 3] as const;
 /** The varnish line starts this far into a level and has crossed it by this far. */
 export const SWEEP_FROM = 0.25, SWEEP_TO = 0.95;
 /** What a crowded show gives. */
@@ -246,6 +260,8 @@ export class Round {
   private failed: Brief | null = null;
   /** The varnish line, in columns from the left of the canvas, while a level is swept. */
   sweep: number | null = null;
+  /** The second line, from the right, when two cross. */
+  sweepBack: number | null = null;
   /** Pieces the varnish dried on this level. */
   private dried = 0;
   private placements = 0;
@@ -271,7 +287,7 @@ export class Round {
   constructor(spec: RoundSpec) {
     this.spec = spec;
     this.mods = modsFor(spec.curios, spec.polish);
-    this.rules = bossOf(spec.boss)?.rules ?? {};
+    this.rules = spec.rules ?? bossOf(spec.boss)?.rules ?? {};
     this.mods.mistakeTime = Math.max(this.rules.mistakeTime ?? 0, this.mods.mistakeTime);
     this.mods.heat *= this.rules.heat ?? 1;
     this.mods.capacity += this.rules.capacity ?? 0;
@@ -301,6 +317,14 @@ export class Round {
   get pieces(): number { return this.active.size; }
   /** A varnish line crosses each level. */
   get sweeping(): boolean { return !!(this.rules.sweep || this.spec.sweep) && !!this.spec.levels; }
+  /** Two varnish lines, one from each side. */
+  get sweepBoth(): boolean { return this.rules.sweep === 'both' || this.spec.sweep === 'both'; }
+  /** What carries pieces off or moves them. */
+  get carrier(): Boss['by'] { return this.spec.rules ? this.spec.by : bossOf(this.spec.boss)?.by; }
+  /** Whose a cell is on a split canvas, this level: the corners may turn. */
+  ownerAt(p: number): number | undefined { const d = this.spec.duo, o = d?.owner?.[p]; return o === undefined ? undefined : d!.turn && this.level % 2 ? 1 - o : o; }
+  /** Where the middle line is under Reach, in columns. */
+  get reachMid(): number { return this.board.cols * (this.spec.duo?.shift ? SHIFTS[this.level % 3]! : 0.5); }
   /** Placements between gifts at a crowded show; 0 when there are none. */
   get chaos(): number { return this.rules.chaos ?? this.spec.chaos ?? 0; }
   /** A piece is in a hand. */
@@ -311,7 +335,7 @@ export class Round {
   /** Where a player's hand may take a group across: past the middle of the canvas by a little at most. */
   reachX(player: number, c: Cluster, x: number): number {
     if (!this.spec.duo?.reach) return x;
-    const mid = this.board.cols / 2, m = this.middle(c, x) - x;
+    const mid = this.reachMid, m = this.middle(c, x) - x;
     return player === (this.spec.duo.left ?? 0) ? Math.min(x, mid + REACH - m) : Math.max(x, mid - REACH - m);
   }
   /** Whether a player may pick up a group: their part allowing, within reach, and in nobody's hand. */
@@ -369,10 +393,11 @@ export class Round {
     this.mistakesThisPainting = 0;
     this.sinceFit = 0;
     this.brief = null;
-    this.briefWait = BRIEF_FIRST;
+    this.briefWait = this.back ? BACK_FIRST : BRIEF_FIRST;
     this.levelTime = 0;
     this.dried = 0;
     this.sweep = this.sweeping ? -1 : null;
+    this.sweepBack = null;
     this.passed.clear();
     this.handovers = HANDOVERS;
     this.pins = [];
@@ -501,6 +526,7 @@ export class Round {
     const missing = [...this.active].filter((p) => !this.table.clusterOf(p).locked).length + this.dried, done = missing === 0;
     this.brief = null;
     this.sweep = null;
+    this.sweepBack = null;
     const flawless = this.mistakesThisPainting === 0, bonus = done ? Math.round(this.pieces * 10 * this.mult * (flawless ? 2 : 1)) : 0;
     const seconds = done ? Math.floor(this.clock) : 0, paid = seconds * SECOND_POINTS, mark = this.spec.levels![this.level]!.pace;
     this.score += bonus;
@@ -589,7 +615,7 @@ export class Round {
       this.briefWait -= dt;
       if (this.briefWait > 0) return [];
       this.brief = this.newBrief();
-      if (!this.brief) { this.briefWait = BRIEF_GAP; return []; }
+      if (!this.brief) { this.briefWait = this.back ? BACK_GAP : BRIEF_GAP; return []; }
       return [{ type: 'brief', brief: { ...this.brief }, state: 'new', points: 0, seconds: 0 }];
     }
     b.left -= dt;
@@ -599,13 +625,21 @@ export class Round {
     if (this.targetHit && this.spec.settle) out.push(...this.settle());
     return out;
   }
+  /** Briefs back to back: short waits, and a missed one costs seconds. */
+  private get back(): boolean { return this.spec.briefs === 'back'; }
+  /** A brief ran out, or a mistake spoiled it. Back to back, that costs seconds. */
+  private missed(b: Brief): GameEvent {
+    const seconds = this.back ? -Math.min(BRIEF_SECONDS, Math.max(0, this.clock - 1)) : 0;
+    this.clock += seconds;
+    return { type: 'brief', brief: b, state: 'failed', points: 0, seconds };
+  }
   /** What a brief that is met pays. */
   get briefPoints(): number { const t = this.spec.target; return Number.isFinite(t) ? Math.max(100, Math.round((t * 0.02) / 10) * 10) : 250; }
   private briefEnd(done: boolean): GameEvent[] {
     const b = this.brief!;
     this.brief = null;
-    this.briefWait = BRIEF_GAP;
-    if (!done) return [{ type: 'brief', brief: b, state: 'failed', points: 0, seconds: 0 }];
+    this.briefWait = this.back ? BACK_GAP : BRIEF_GAP;
+    if (!done) return [this.missed(b)];
     const points = this.briefPoints;
     this.score += points;
     this.clock += BRIEF_SECONDS;
@@ -643,8 +677,11 @@ export class Round {
     if (this.sweep === null) return [];
     const level = this.spec.levels![this.level]!, total = level.time + this.mods.time, { cols } = this.board, act = [...this.active];
     const lo = Math.min(...act.map((p) => p % cols)), hi = Math.max(...act.map((p) => p % cols)) + 1;
-    this.sweep = lo + ((this.levelTime - total * SWEEP_FROM) / (total * (SWEEP_TO - SWEEP_FROM))) * (hi - lo);
-    const dry = act.filter((p) => (p % cols) + 1 <= this.sweep! && !this.table.clusterOf(p).locked);
+    // A gentle line is slower, and may not cross the whole level. Two lines meet in the middle.
+    const s = this.rules.sweep ? (this.rules.strength ?? 1) : 1, f = (this.levelTime - total * SWEEP_FROM) / ((total * (SWEEP_TO - SWEEP_FROM)) / s), span = (hi - lo) / (this.sweepBoth ? 2 : 1);
+    this.sweep = lo + f * span;
+    this.sweepBack = this.sweepBoth ? hi - f * span : null;
+    const back = this.sweepBack ?? Infinity, dry = act.filter((p) => ((p % cols) + 1 <= this.sweep! || p % cols >= back) && !this.table.clusterOf(p).locked);
     if (!dry.length) return [];
     const pieces = [...new Set(dry.map((p) => this.table.clusterOf(p)))].flatMap((c) => c.members);
     this.box = this.box.filter((p) => !pieces.includes(p));
@@ -695,7 +732,7 @@ export class Round {
     this.by = player;
     const touched = this.commission.size > 0 && cluster.members.some((p) => this.commission.has(p)), out = this.passes(player) ? this.pass(cluster, from) : this.dropping(cluster);
     if (touched && out.some((e) => e.type === 'mistake')) this.spoiled = true;
-    if (this.failed) { out.push({ type: 'brief', brief: this.failed, state: 'failed', points: 0, seconds: 0 }); this.failed = null; }
+    if (this.failed) { out.push(this.missed(this.failed)); this.failed = null; }
     return out;
   }
   /** A sorter or warden puts a group down beside the canvas, and may join it to others there. Over the canvas it goes back. */
@@ -706,12 +743,15 @@ export class Round {
     const far = !from || Math.hypot(cluster.x - from.x, cluster.y - from.y) >= PASS_REACH;
     const result = this.table.release(cluster), members = result.cluster.members;
     if (this.spec.duo?.sorter !== this.by) return result.joined ? this.joined(result.cluster, result.joined) : [];
+    const wrong = !!this.spec.duo.sides && !this.bySide(result.cluster);
     if (result.joined) { // a join is sorting done: the whole group goes over, and a single hand-over comes back
-      for (const p of members) this.passed.set(p, this.elapsed);
       this.handovers = Math.min(HANDOVERS, this.handovers + 1);
+      if (wrong) { for (const p of members) this.passed.delete(p); return [...this.joined(result.cluster, result.joined), { type: 'kept', piece: members[0]!, why: 'side' }]; }
+      for (const p of members) this.passed.set(p, this.elapsed);
       return this.joined(result.cluster, result.joined);
     }
     const lit = members.some((p) => this.passed.has(p));
+    if (wrong) { for (const p of members) this.passed.delete(p); return [{ type: 'kept', piece: members[0]!, why: 'side' }]; }
     if (!far) return lit ? [] : [{ type: 'kept', piece: members[0]!, why: 'near' }];
     if (members.length === 1 && !lit) {
       if (this.handovers <= 0) return [{ type: 'kept', piece: members[0]!, why: 'spent' }];
@@ -719,6 +759,12 @@ export class Round {
     }
     for (const p of members) this.passed.set(p, this.elapsed);
     return [{ type: 'passed', pieces: [...members] }];
+  }
+  /** Sorted by side: the group lies on the same side of the canvas's middle as its place. */
+  bySide(c: Cluster): boolean {
+    const { cols, rows } = this.board, n = c.members.length, cx = cols / 2, cy = rows / 2;
+    const hx = c.members.reduce((a, p) => a + (p % cols) + 0.5, 0) / n, hy = c.members.reduce((a, p) => a + Math.floor(p / cols) + 0.5, 0) / n;
+    return (c.x + hx - cx) * (hx - cx) + (c.y + hy - cy) * (hy - cy) >= 0;
   }
   private dropping(cluster: Cluster): GameEvent[] {
     if (cluster.locked) return [];
@@ -963,8 +1009,7 @@ export class Round {
     parts.toolsMult = tally.mult - start.mult;
     let gained = Math.round(tally.chips * tally.mult);
     if (size === 1 && !blasts.length && this.rules.solo !== undefined) { parts.solo = this.rules.solo; gained = Math.round(gained * this.rules.solo); }
-    const owner = this.spec.duo?.owner;
-    if (owner && byHand && lead.length) { parts.own = 1 + lead.filter((p) => owner[p] === this.by).length / lead.length; gained = Math.round(gained * parts.own); }
+    if (this.spec.duo?.owner && byHand && lead.length) { parts.own = 1 + lead.filter((p) => this.ownerAt(p) === this.by).length / lead.length; gained = Math.round(gained * parts.own); }
     return { lead, placed, blasts, size, block, auto, grade, chips: tally.chips, mult: tally.mult, gained, fired, memo, parts };
   }
 
@@ -1031,7 +1076,7 @@ export class Round {
 
   private mistake(piece: number, forgery = false): GameEvent {
     if (this.spec.duo) { const c = this.credits[this.by]!; c.slips = (c.slips ?? 0) + 1; }
-    if (this.brief?.kind === 'clean') { this.failed = this.brief; this.brief = null; this.briefWait = BRIEF_GAP; }
+    if (this.brief?.kind === 'clean') { this.failed = this.brief; this.brief = null; this.briefWait = this.back ? BACK_GAP : BRIEF_GAP; }
     this.mistakes++;
     this.mistakesThisPainting++;
     this.levelMistakes++;

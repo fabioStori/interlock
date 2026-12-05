@@ -48,7 +48,7 @@ body.right #hud { left: auto; right: 14px; }
 #reference { margin: 0; flex: 0 1 auto; min-height: 120px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--paper); color: var(--ink); border-radius: var(--radius); padding: 9px 9px 7px; box-shadow: var(--edge); }
 #lid { min-height: 0; max-width: 100%; flex: 0 1 auto; object-fit: contain; }
 #lid.landed { animation: landed .5s; }
-#lid.fog { filter: blur(6px) saturate(0.7) brightness(1.08); } /* a boss: the reference lost in fog */
+#lid.fog { filter: blur(calc(6px * var(--fog, 1))) saturate(calc(1 - 0.3 * var(--fog, 1))) brightness(1.08); } /* a boss: the reference lost in fog */
 #lid-title { font-size: 12px; font-weight: 400; line-height: 1.2; max-width: 100%; text-align: center; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; flex: none; }
 .flying { position: fixed; z-index: 6; pointer-events: none; transform-origin: 0 0; }
 #track { font-size: 11px; line-height: 1.2; max-width: 100%; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
@@ -188,6 +188,7 @@ fieldset.form legend { font-size: 13px; padding: 0; margin-bottom: 2px; }
 .payout { display: inline-grid; grid-template-columns: auto auto; gap: 1px 26px; text-align: left; font-weight: 400; }
 .payout b { color: var(--head); text-align: right; }
 .villain { background: var(--alarm); color: #fff; border-radius: var(--radius); padding: 8px 16px; }
+.act { margin: 4px 0; font-size: 0.95em; opacity: 0.85; }
 .doors { align-items: stretch; gap: 20px; }
 .door { width: min(330px, 44%); background: var(--paper); color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 14px 14px 12px; border-radius: calc(var(--radius) * 1.4); }
 .doors.three .door { width: min(270px, 31%); }

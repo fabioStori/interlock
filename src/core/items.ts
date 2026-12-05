@@ -235,11 +235,13 @@ export interface BossRules {
   /** The reference is broken into blocks of colour. */
   planes?: boolean;
   /** A varnish line crosses each level; empty places it passes go grey and count as missing. */
-  sweep?: boolean;
+  sweep?: boolean | 'both';
   /** A crowded show: a supply for every so many placements, and a bonus piece with each one. */
   chaos?: number;
   /** A bigger canvas: this many more rows and columns. */
   grow?: number;
+  /** How strong the rule is, from gentle (0.4) to the boss's own (1): a lighter dark, fewer pieces turned, a slower line. */
+  strength?: number;
 }
 export interface Boss {
   id: string; name: string; text: string; rules: BossRules; /** Too much for a first boss. */ hard?: boolean;
@@ -277,14 +279,18 @@ export const THEMED: Boss[] = [
   { id: 'northeaster', name: 'Northeaster', art: 'northeaster', tier: 2, by: 'wind', text: 'Every 8 seconds the gale blows a loose piece back into the box', rules: { thief: 8 } },
   { id: 'crossing', name: 'The Night Crossing', art: 'delaware', tier: 3, by: 'wave', text: 'Loose pieces lie in the dark, lit only near your hand, and every 9 seconds the ice moves them', rules: { dark: 'lamp', shuffle: 9 } },
   { id: 'varnishing', name: 'Varnishing Day', art: 'salisbury', tier: 2, text: 'A varnish line crosses the canvas each level, left to right. Places it passes before you fill them go grey', rules: { sweep: true } },
-  { id: 'salon', name: 'The Salon', art: 'horse-fair', tier: 3, by: 'hand', text: 'A bigger, crowded canvas: a supply for every 6 placements and a bonus piece with each, but every 8 seconds the crowd jostles the loose pieces', rules: { grow: 1, chaos: 6, shuffle: 8 } },
+  { id: 'salon', name: 'The Salon', art: 'horse-fair', tier: 3, by: 'hand', text: 'A bigger, crowded canvas: a supply for every 6 placements and a bonus piece with each, but every 8 seconds the crowd jostles the loose pieces', rules: { shuffle: 8, grow: 1, chaos: 6 } },
 ];
-/** The bosses of the campaign for two, in order. */
+/** The bosses of the campaign for two: each challenge made harder. What is only for two is in the challenge's own rules (src/core/duo.ts). */
 export const DUO_BOSSES: Boss[] = [
-  { id: 'eyes', name: 'Eyes and Hands', tier: 1, text: 'The room is dark. The Eyes carry the lamp and move nothing; the Hands move pieces only where the lamp shines', rules: { dark: 'lamp' },
+  { id: 'corners', name: 'The Corners Turn', text: 'The corners change hands at each new level: blue becomes orange, and orange blue', rules: {} },
+  { id: 'line', name: 'The Moving Line', text: 'The middle line moves at each level: a third of the way across, then half way, then two thirds', rules: {} },
+  { id: 'back-to-back', name: 'Back to Back', text: 'One brief after another, with hardly a pause, and a missed one costs 5 seconds', rules: {} },
+  { id: 'by-side', name: 'Sorted by Side', text: 'A group lights up only when put down on the side of the table nearest its place', rules: {} },
+  { id: 'eyes', name: 'Eyes and Hands', text: 'The room is dark. The Eyes carry the lamp and move nothing; the Hands move pieces only where the lamp shines', rules: { dark: 'lamp' },
     one: { name: 'The Dark Room', text: 'The room is dark. Loose pieces are lit only near each hand' } },
-  { id: 'magpies', name: 'The Magpies', tier: 2, by: 'crow', text: 'Every 5 seconds a magpie carries a loose piece back to the box. The Warden pins groups where no magpie can take them', rules: { thief: 5 } },
-  { id: 'exhibition', name: 'The Summer Exhibition', tier: 3, text: 'A bigger, crowded canvas with a supply for every 5 placements and a bonus piece with each, while a varnish line crosses each level', rules: { grow: 1, chaos: 5, sweep: true } },
+  { id: 'magpies', name: 'The Magpies', by: 'crow', text: 'Every 5 seconds a magpie carries a loose piece back to the box. The Warden pins groups where no magpie can take them', rules: { thief: 5 } },
+  { id: 'exhibition', name: 'The Summer Exhibition', text: 'A bigger, crowded canvas with a supply for every 5 placements and a bonus piece with each, while two varnish lines cross each level, one from each side', rules: { grow: 1, chaos: 5, sweep: 'both' } },
 ];
 /** Bosses of the arcade and of your own rules, from before. All but the first also stop the flow at ×3 on the last level. */
 export const VILLAINS: Boss[] = [...BOSSES.filter((b) => b.id !== 'draft'), { id: 'hoarder', name: 'The Hoarder', text: 'You can hold only 5 pieces', rules: { capacity: -3 } },
@@ -299,6 +305,52 @@ export function bossesFor(has: (art: string) => boolean, rng: () => number): Bos
     return b;
   });
 }
+
+// ---- Acts: the paintings before a boss play its main rule gently, a little stronger each time.
+/** The rule an act practises: the boss's first, leaving out a bigger canvas and the crowd. */
+export function mainRule(b: Boss): keyof BossRules | null {
+  return (Object.keys(b.rules) as (keyof BossRules)[]).find((k) => k !== 'grow' && k !== 'chaos' && k !== 'strength') ?? null;
+}
+/** A boss's main rule at a strength below 1: longer waits, a lighter dark, fewer pieces turned, a slower line. */
+export function gentle(b: Boss, s: number): BossRules {
+  const k = mainRule(b);
+  if (!k) return {};
+  if (s >= 1) return { [k]: b.rules[k] };
+  const v = b.rules[k], toward = (usual: number) => usual + ((v as number) - usual) * s;
+  switch (k) {
+    case 'thief': case 'shuffle': return { [k]: Math.round((v as number) / s) };
+    case 'palette': return { palette: Math.round((v as number) / s) };
+    case 'heat': case 'solo': case 'stroke': return { [k]: toward(1) };
+    case 'mistakeTime': case 'capacity': return { [k]: Math.round(toward(0)) };
+    default: return { [k]: v, strength: s };
+  }
+}
+/** Whether a rule that touches only some pieces at this strength touches this one. The same pieces every time. */
+export const touched = (p: number, s = 1): boolean => s >= 1 || (Math.imul(p + 1, 0x9e3779b1) >>> 0) / 2 ** 32 < s;
+const AGENTS: Record<NonNullable<Boss['by']>, string> = { crow: 'a crow', wind: 'the wind', hand: 'a hand', wave: 'a wave', dance: 'a dancer' };
+/** What a gentle rule does, in a line, for the door and the banner. */
+export function practiceText(b: Boss, r: BossRules): string {
+  const some = (r.strength ?? 1) < 0.7 ? 'Some' : 'Most';
+  if (r.thief) return `Every ${r.thief} seconds ${AGENTS[b.by ?? 'hand']} takes a loose piece back to the box`;
+  if (r.shuffle) return `Every ${r.shuffle} seconds the loose pieces change places`;
+  if (r.dark === 'lamp') return 'The room is dim. Loose pieces are brighter near your hand';
+  if (r.dark === 'spot') return 'The stage is dim. A spotlight wanders over the loose pieces';
+  if (r.dark === 'storm') return 'The table is dim, and lightning lights it now and then';
+  if (r.fog) return 'The reference is a little misty';
+  if (r.planes) return 'The reference is broken into small blocks of colour';
+  if (r.facedown) return `${some} loose pieces lie face down until you pick them up`;
+  if (r.mirror) return `${some} loose pieces lie upside down until you pick them up`;
+  if (r.dusk) return 'The light dims a little as the clock runs down';
+  if (r.sweep) return 'A slow varnish line crosses each level. Empty places it passes go grey';
+  if (r.heat) return 'The flow dries a little faster';
+  if (r.mistakeTime) return `Every mistake costs ${r.mistakeTime} seconds`;
+  if (r.solo !== undefined) return 'Placing a single piece scores less';
+  if (r.capacity) return `You can hold ${-r.capacity} piece${r.capacity === -1 ? '' : 's'} fewer`;
+  if (r.stroke) return 'Strokes come a little less often';
+  if (r.palette) return `The palette holds at most ${r.palette} paint`;
+  return b.text;
+}
+
 export const CHAIN_CAP = 4;
 /** The same bosses, never a hard one first. */
 export function gentleFirst(list: readonly Boss[]): Boss[] {

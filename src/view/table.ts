@@ -1,7 +1,7 @@
 import { Application, ColorMatrixFilter, Container, Graphics, RendererType, Sprite, Text, Texture } from 'pixi.js';
 import { insidePolygon, makeCut, type Cut } from '../core/cut';
 import type { Cluster } from '../core/clusters';
-import { bossOf, curio, valueOf, type Eye } from '../core/items';
+import { curio, touched, valueOf, type Eye } from '../core/items';
 import { RELAY_SECONDS, sideOf, type GameEvent, type Round, type Special, type Work } from '../core/round';
 import { PLAYER_COLOURS } from '../core/duo';
 import { ALIVE, type Kind } from '../core/living';
@@ -156,6 +156,8 @@ export class TableView {
   hideHomes = false;
   /** Halves and Reach, drawn on the canvas. */
   private duoMarks: Graphics | null = null;
+  /** The level the duo marks were drawn for. */
+  private duoLevel = -1;
   /** The varnish line, pins and the other hands, drawn each frame. */
   private readonly overlay = new Graphics();
   private readonly hands = new Container();
@@ -214,7 +216,7 @@ export class TableView {
       shadow.alpha = 0.5;
       flash.blendMode = 'add';
       flash.visible = false;
-      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, handed: null, back: round.rules.facedown ? this.cardBack(p) : null, lum: 1, flip: false, jig: 0, ox: 0, oy: 0, wait: 0, glow: 0, glide: null };
+      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, handed: null, back: round.rules.facedown && touched(p, round.rules.strength) ? this.cardBack(p) : null, lum: 1, flip: false, jig: 0, ox: 0, oy: 0, wait: 0, glow: 0, glide: null };
       this.attach(round.table.clusterOf(p), p);
     }
     if (round.rules.dark === 'spot') {
@@ -1068,6 +1070,8 @@ export class TableView {
     this.weather(dt, quiet);
     const passed = r.spec.duo?.sorter !== undefined && r.passed.size > 0, fitter = PLAYER_COLOURS[1 - (r.spec.duo?.sorter ?? 0)] ?? GOLD;
     this.lights = this.lightSources();
+    const d = r.spec.duo;
+    if (this.duoMarks && (d?.turn || d?.shift) && this.duoLevel !== r.level) { this.duoMarks.destroy(); this.drawDuo(); } // the corners turn, or the line moves
     for (const c of this.round.table.clusters.values()) {
       const v = this.views.get(c.id);
       if (!v) continue;
@@ -1116,7 +1120,7 @@ export class TableView {
           if (piece.tag) piece.tag.alpha = Math.max(0, Math.min(1, (piece.lum - 0.3) / 0.5));
         }
         if (piece.back) piece.back.visible = loose;
-        piece.flip = !!rules.mirror && loose;
+        piece.flip = !!rules.mirror && loose && touched(p, rules.strength);
         piece.jig = warn && loose && c.members.length === 1 ? Math.sin(this.time * 48 + p) * 7 * warn : 0;
         piece.flash.visible = piece.glow > 0;
         piece.flash.alpha = piece.glow;
@@ -1289,10 +1293,11 @@ export class TableView {
   private drawDuo(): void {
     const d = this.round.spec.duo;
     if (!d) return;
-    const g = (this.duoMarks = new Graphics()), { rows, cols } = this.cut, layout = this.round.layout;
-    const placer = d.sorter ?? d.eyes ?? d.warden, half = cols / 2;
+    const g = (this.duoMarks = new Graphics()), { rows, cols } = this.cut, r = this.round, layout = r.layout;
+    const placer = d.sorter ?? d.eyes ?? d.warden, half = r.reachMid;
+    this.duoLevel = r.level;
     // Whose each cell is: owned corners first, then the side under Reach, then the one who places.
-    const whose = (p: number): number | undefined => d.owner ? d.owner[p] : d.reach ? ((p % cols) + 0.5 < half ? (d.left ?? 0) : (p % cols) + 0.5 > half ? 1 - (d.left ?? 0) : undefined) : placer === undefined ? undefined : 1 - placer;
+    const whose = (p: number): number | undefined => d.owner ? r.ownerAt(p) : d.reach ? ((p % cols) + 0.5 < half ? (d.left ?? 0) : (p % cols) + 0.5 > half ? 1 - (d.left ?? 0) : undefined) : placer === undefined ? undefined : 1 - placer;
     const inward = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const, inset = 7;
     for (const who of [0, 1]) {
       let any = false;
@@ -1325,6 +1330,11 @@ export class TableView {
       const x = r.sweep * CELL;
       g.rect(x - 14, -10, 28, rows * CELL + 20).fill({ color: 0xffd36b, alpha: 0.16 });
       g.moveTo(x, -10).lineTo(x, rows * CELL + 10).stroke({ width: 6, color: 0xffd36b, alpha: 0.9 });
+      if (r.sweepBack !== null) {
+        const x2 = r.sweepBack * CELL;
+        g.rect(x2 - 14, -10, 28, rows * CELL + 20).fill({ color: 0xffd36b, alpha: 0.16 });
+        g.moveTo(x2, -10).lineTo(x2, rows * CELL + 10).stroke({ width: 6, color: 0xffd36b, alpha: 0.9 });
+      }
     }
     const warden = r.spec.duo?.warden;
     if (warden !== undefined) for (const p of r.pins) {
@@ -1356,8 +1366,10 @@ export class TableView {
       return t * t * (3 - 2 * t);
     };
     const hands = (radius: number) => this.lights.reduce((m, at) => Math.max(m, near(at, radius)), 0);
+    // A gentle dark is dimmer than lit, never black, and the hand lights further.
     let b = 1;
-    if (rules.dark) b = Math.max(rules.dark === 'storm' ? 0.06 : 0.09, hands(rules.dark === 'spot' ? 1.2 : 1.8), rules.dark === 'spot' ? near(this.spot, 2.1) : 0, rules.dark === 'storm' ? this.flashLevel : 0);
+    const s = rules.strength ?? 1, floor = (full: number) => 1 - (1 - full) * s, wide = 2 - s;
+    if (rules.dark) b = Math.max(floor(rules.dark === 'storm' ? 0.06 : 0.09), hands((rules.dark === 'spot' ? 1.2 : 1.8) * wide), rules.dark === 'spot' ? near(this.spot, 2.1 * wide) : 0, rules.dark === 'storm' ? this.flashLevel : 0);
     if (rules.dusk) b = Math.min(b, Math.max(this.duskLevel, hands(1.3)));
     return b;
   }
@@ -1371,7 +1383,8 @@ export class TableView {
     const r = this.round, level = r.spec.levels?.[r.level], total = (level ? level.time : r.spec.time) + r.mods.time;
     if (!r.running || !total) return 1;
     const t = r.clock / total;
-    return t >= 0.7 ? 1 : 0.08 + 0.92 * (t / 0.7) ** 1.3;
+    const end = 1 - 0.92 * (r.rules.strength ?? 1); // a gentle dusk fades less
+    return t >= 0.7 ? 1 : end + (1 - end) * (t / 0.7) ** 1.3;
   }
   /** Moves the spotlight and brings the lightning. */
   private weather(dt: number, quiet: boolean): void {
@@ -1408,7 +1421,7 @@ export class TableView {
   /** Shows what a boss did to the loose pieces. Called with the events of each tick. */
   react(events: GameEvent[]): void {
     if (!this.atlas) return;
-    const { rows, cols } = this.cut, by = bossOf(this.round.spec.boss)?.by, reduced = this.fx.reduced;
+    const { rows, cols } = this.cut, by = this.round.carrier, reduced = this.fx.reduced;
     for (const e of events) {
       if (e.type === 'taken') {
         const v = this.pieces[e.piece]!, x = (e.x + (e.piece % cols) + 0.5) * CELL, y = (e.y + Math.floor(e.piece / cols) + 0.5) * CELL;

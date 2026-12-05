@@ -5,7 +5,7 @@ import { adviceFor, choiceHtml, esc, noteHtml, num, overHtml, packHtml, resultHt
 import { collection } from './core/collections';
 import { Campaign, IDEA_FROM, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { rulesOf, STEPS, type DifficultyId, type Rules } from './core/difficulty';
-import { curio, type ShelfId } from './core/items';
+import { curio, practiceText, type ShelfId } from './core/items';
 import { EMPTY, keeps, readPack, type Pack } from './core/paintbox';
 import { Round, type LevelEnd } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, SITTING, SITTING_PRICE, type Run } from './core/run';
@@ -195,7 +195,8 @@ export class CampaignUi {
   }
 
   private async paint(): Promise<void> {
-    const c = this.c!, x = c.canvas!, layout = c.layout(x), { rows, cols } = layout, boss = c.boss(), on = c.ideas(twists());
+    const c = this.c!, x = c.canvas!, layout = c.layout(x), { rows, cols } = layout, boss = c.boss(), on = c.ideas(twists()), rules = c.rulesAt(), ahead = c.ahead();
+    const practice = ahead && rules && Object.keys(rules).length ? `Ahead of ${ahead.name}: ${practiceText(ahead, rules)}` : '';
     if (on.has('forgeries') && !c.run.boosters.includes('loupe') && c.run.boosters.length < c.run.supplyRoom && !c.resume && c.index === IDEA_FROM.forgeries) { c.run.boosters = [...c.run.boosters, 'loupe']; this.save(); }
     const hungHere = c.gallery.filter((h, i, all) => all.findIndex((o) => o.id === h.id) === i).map((h) => ({ art: this.host.art.find((a) => a.id === h.id)!, gold: h.gold, met: h.met !== false })).filter((f) => f.art);
     const walled = on.has('abyme') && c.last && hungHere.length >= 2, real = c.art[x.art]!;
@@ -215,7 +216,7 @@ export class CampaignUi {
     if (time) for (const l of levels) l.time = time;
     const round = new Round({
       board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
-      time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo,
+      time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo, ...(practice ? { rules, ...(ahead!.by ? { by: ahead!.by } : {}) } : {}),
       levels, settle: true, kinds: c.kinds(), ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
     this.round = round;
@@ -224,13 +225,13 @@ export class CampaignUi {
     this.host.begin({
       round, run: c.run, info: art, picture, title: extra.title, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
-      note: () => [`Level ${round.level + 1} of ${levels.length}`, boss?.text].filter(Boolean).join('\n'),
+      note: () => [`Level ${round.level + 1} of ${levels.length}`, boss?.text ?? practice].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
     });
     if (round.targetHit) { // it was left while it completed itself
       this.host.view.blocked = true;
       this.host.view.after(0.6, () => this.host.view.apply(() => round.settleUp()));
-    } else this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : [`Reach ${num(round.spec.target)} over ${levels.length} levels`, ...c.news(on), 'The clock starts with your first piece'].join('\n'), c.news(on).length ? 3.6 : 2.6, true);
+    } else this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : [`Reach ${num(round.spec.target)} over ${levels.length} levels`, ...c.news(on), ...(practice ? [practice] : []), 'The clock starts with your first piece'].join('\n'), c.news(on).length || practice ? 3.6 : 2.6, true);
   }
 
   /** How the goal stands as a level begins. */
