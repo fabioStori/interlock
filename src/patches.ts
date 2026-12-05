@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.34', date: '5 December 2026', title: 'A fuller paintbox',
+    notes: [
+      'The paintbox now packs as many supplies as the difficulty lets you hold: 4 on the Sunday Painter’s rules, 3 on the Studio’s, 2 on the Old Master’s. Each still costs its points, and one of each.',
+      'The Palette Knife and Hourglass you start with fill any room the packed supplies leave.',
+      'On a phone, the points left in the paintbox wrap onto a second row instead of running off the page.',
+    ],
+  },
+  {
     version: 'v0.33', date: '5 December 2026', title: 'A new main menu',
     notes: [
       'The campaign has a panel of its own at the top of the main menu, with its ten paintings and how far you are.',

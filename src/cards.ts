@@ -124,9 +124,9 @@ function howHtml(c: Campaign): string {
 }
 
 /** What goes along on a campaign, bought with points. */
-export function packHtml(p: Pack, owned: readonly string[], progress: Progress, top: number): string {
+export function packHtml(p: Pack, owned: readonly string[], progress: Progress, top: number, room = 1): string {
   const all = budget(progress), left = all - cost(p);
-  const swap = p.boosters.reduce((a, id) => a + booster(id).price, 0); // the one packed makes way
+  const swap = p.boosters.length >= room ? booster(p.boosters[0]!).price : 0; // when full, the first packed makes way
   const card = (id: string, on: boolean, attr: string) => {
     const x = item(id), l = on && owned.includes(id) ? levelOf(p, id) : 1;
     return `<button class="stock kind-${shelfOf(id)}" ${attr} aria-pressed="${on}" ${!on && x.price > left + (owned.includes(id) ? 0 : swap) ? 'disabled' : ''}>${tile(id, l)}<span><b>${esc(x.name)}</b><small>${textOf(x, true, l)}</small></span><i class="points">${x.price + polishPoints(l, id)}</i></button>`;
@@ -139,11 +139,11 @@ export function packHtml(p: Pack, owned: readonly string[], progress: Progress, 
   const step = (id: string, icon: string, name: string, text: string, less: boolean, more: boolean) =>
     `<div class="stock step">${tile(icon)}<span><b>${name}</b><small>${text}</small></span><button data-step="${id},-1" ${less ? '' : 'disabled'} aria-label="Less">−</button><button data-step="${id},1" ${more ? '' : 'disabled'} aria-label="More">+</button></div>`;
   return `<h2>Pack your paintbox</h2>
-    <p class="budget"><b>${left}</b> of ${all} points left <span class="dots" aria-hidden="true">${Array.from({ length: all }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span></p>
+    <p class="budget"><span><b>${left}</b> of ${all} points left</span> <span class="dots" aria-hidden="true">${Array.from({ length: all }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span></p>
     <h3>Tools <small>yours for good</small></h3>
     ${owned.length ? `<div class="stocks">${owned.map((id) => card(id, p.curios.includes(id), `data-pack="${id}"`)).join('')}</div>` : '<p>Empty so far. Finish a campaign, won or lost, to keep tools here.</p>'}
     ${p.curios.length && top > 1 ? `<h3>Polish <small>up to level ${top}</small></h3><div class="stocks">${p.curios.map(polish).join('')}</div>` : ''}
-    <h3>Supplies <small>one at most</small></h3>
+    <h3>Supplies <small>${room === 1 ? 'one at most' : `up to ${room}`}; the Palette Knife and Hourglass you start with fill any room left</small></h3>
     <div class="stocks">${BOOSTERS.map((b) => card(b.id, p.boosters.includes(b.id), `data-pack="${b.id}"`)).join('')}</div>
     <h3>Start with</h3>
     <div class="stocks">${step('coins', 'coin', `$${4 + p.coins * COINS_PER_POINT}`, `1 point for $${COINS_PER_POINT} more`, p.coins > 0, p.coins < MOST_COINS && left > 0)}</div>

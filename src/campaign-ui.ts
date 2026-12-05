@@ -142,12 +142,12 @@ export class CampaignUi {
     draw();
   }
 
-  /** Spends the points on tools, a supply and coins. */
+  /** Spends the points on tools, supplies and coins. */
   private pack(owned: readonly string[], have: Progress, rules: Rules, start: (p: Pack) => void): void {
     const points = budget(have);
-    let p = readPack(lastPack(), owned, points, rules.tools, rules.level), first = true;
+    let p = readPack(lastPack(), owned, points, rules.tools, rules.level, rules.supplies), first = true;
     const draw = () => {
-      const html = packHtml(p, owned, have, rules.level);
+      const html = packHtml(p, owned, have, rules.level, rules.supplies);
       if (first) { this.host.card(html); $('go').focus(); } else $('card').innerHTML = html;
       first = false;
       $('home').onclick = () => { keepPack(p); this.host.title(); };
@@ -156,7 +156,7 @@ export class CampaignUi {
       const redraw = (mark: string) => { sounds.pick(); draw(); $('card').querySelector<HTMLElement>(mark)?.focus(); };
       for (const b of $('card').querySelectorAll<HTMLElement>('[data-pack]')) b.onclick = () => {
         const id = b.dataset.pack!, tool = owned.includes(id);
-        const list = tool ? p.curios : p.boosters, most = tool ? rules.tools : 1;
+        const list = tool ? p.curios : p.boosters, most = tool ? rules.tools : rules.supplies;
         const now = list.includes(id) ? list.filter((x) => x !== id) : [...list.slice(list.length < most ? 0 : 1), id];
         p = tool ? { ...p, curios: now, polish: Object.fromEntries(Object.entries(p.polish ?? {}).filter(([x]) => now.includes(x))) } : { ...p, boosters: now };
         redraw(`[data-pack="${id}"]`);

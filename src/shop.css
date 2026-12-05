@@ -76,8 +76,11 @@ body:not(.phone) #card:has(.budget) .foot-row { bottom: -16px; }
 .counter { display: flex; flex-direction: column; gap: 7px; }
 .counter h3 { margin-bottom: 0; }
 #card .budget { margin: 0; max-width: none; }
-.budget { position: sticky; top: -2px; z-index: 2; background: var(--panel); padding: 6px 0; font-size: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; }
-.dots { display: inline-flex; gap: 5px; }
+.budget { position: sticky; top: -2px; z-index: 2; background: var(--panel); padding: 6px 0; font-size: 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; }
+.dots { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 5px; max-width: 100%; }
+body.phone .budget { font-size: 16px; }
+body.phone .dots { gap: 3px; max-width: 210px; } /* 15 to a row */
+body.phone .dots i { width: 11px; height: 11px; border-width: 2px; }
 .dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--head); opacity: .5; }
 .dots i.on { background: var(--head); opacity: 1; }
 

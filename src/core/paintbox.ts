@@ -36,16 +36,16 @@ export function cost(p: Pack): number {
   return p.curios.reduce((a, id) => a + curio(id).price + polishPoints(levelOf(p, id), id), 0) + p.boosters.reduce((a, id) => a + booster(id).price, 0) + p.coins;
 }
 /** A stored pack, as far as it can be read and still fits. */
-export function readPack(x: unknown, owned: readonly string[], points: number, slots = CURIO_SLOTS, top = LEVELS): Pack {
+export function readPack(x: unknown, owned: readonly string[], points: number, slots = CURIO_SLOTS, top = LEVELS, room = BOOSTER_SLOTS): Pack {
   const o = (x && typeof x === 'object' ? x : {}) as Partial<Record<keyof Pack, unknown>>, list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((id) => typeof id === 'string') : []), n = (v: unknown) => (Number.isInteger(v) ? (v as number) : 0);
   const curios = list(o.curios).filter((id) => owned.includes(id)), raw = (o.polish && typeof o.polish === 'object' ? o.polish : {}) as Record<string, unknown>;
   const polish = Object.fromEntries(curios.filter((id) => n(raw[id]) > 1).map((id) => [id, Math.min(top, n(raw[id]))]).filter(([, l]) => (l as number) > 1));
   const p: Pack = { curios, boosters: list(o.boosters).filter((id) => booster(id)), coins: n(o.coins), polish };
-  return allowed(p, owned, points, slots, top) ? p : EMPTY;
+  return allowed(p, owned, points, slots, top, room) ? p : EMPTY;
 }
-/** Boosters packed come after the two that always come along. */
-export function allowed(p: Pack, owned: readonly string[], points: number, slots = CURIO_SLOTS, top = LEVELS): boolean {
+/** Supplies packed take the place of the two that come along, up to the campaign's room for supplies. */
+export function allowed(p: Pack, owned: readonly string[], points: number, slots = CURIO_SLOTS, top = LEVELS, room = BOOSTER_SLOTS): boolean {
   return cost(p) <= points && p.curios.length <= slots && new Set(p.curios).size === p.curios.length && p.curios.every((id) => owned.includes(id))
     && Object.entries(p.polish ?? {}).every(([id, l]) => p.curios.includes(id) && Number.isInteger(l) && l >= 1 && l <= top)
-    && p.boosters.length <= BOOSTER_SLOTS - 2 && p.boosters.every((id) => booster(id)) && p.coins >= 0 && p.coins <= MOST_COINS;
+    && p.boosters.length <= room && new Set(p.boosters).size === p.boosters.length && p.boosters.every((id) => booster(id)) && p.coins >= 0 && p.coins <= MOST_COINS;
 }

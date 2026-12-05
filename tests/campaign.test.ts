@@ -471,4 +471,14 @@ describe('the paintbox', () => {
     expect(readPack({ ...p, polish: { glue: 3 } }, owned, 30, 5, 2)).toEqual(p); // brought down to the highest level
     for (const x of [null, 3, {}, { curios: 'glue', coins: 'x' }, { coins: -1 }, { coins: 1e9 }]) expect(readPack(x, owned, 5)).toEqual(EMPTY);
   });
+  it('packs supplies up to the room for them, in place of the two that come along', () => {
+    const four = { ...EMPTY, boosters: ['ice', 'magnet', 'turps', 'clamp'] };
+    expect(allowed(four, owned, 30, 5, 3, PRESETS.sunday.supplies)).toBe(true);
+    expect(allowed(four, owned, 30, 5, 3, PRESETS.studio.supplies)).toBe(false);
+    expect(allowed({ ...EMPTY, boosters: ['ice', 'ice'] }, owned, 30, 5, 3, 4)).toBe(false); // one of each
+    expect(allowed(four, owned, 10, 5, 3, 4)).toBe(false); // 11 points
+    expect(new Campaign(3, art, four, PRESETS.sunday).run.boosters).toEqual(four.boosters);
+    expect(new Campaign(3, art, { ...EMPTY, boosters: ['ice'] }, PRESETS.studio).run.boosters).toEqual(['knife', 'hourglass', 'ice']);
+    expect(new Campaign(3, art, { ...EMPTY, boosters: ['ice', 'magnet'] }, PRESETS.studio).run.boosters).toEqual(['hourglass', 'ice', 'magnet']);
+  });
 });
