@@ -107,7 +107,7 @@ export class Run {
     if (kind === 'curio') delete this.polish[id];
   }
   /** The next polish of a tool, or null if it cannot go higher. */
-  polishCost(id: string): number | null { return this.level(id) >= this.topLevel ? null : polishCost(this.level(id)); }
+  polishCost(id: string): number | null { return this.level(id) >= this.topLevel ? null : polishCost(this.level(id), curio(id)); }
   level(id: string): number { return this.polish[id] ?? 1; }
   /** Raises a tool one level. */
   polishUp(id: string): boolean {

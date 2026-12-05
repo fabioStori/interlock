@@ -1,5 +1,5 @@
 // The paintbox: tools kept for good from earlier campaigns, and what can be packed for the next one.
-import { booster, curio, LEVELS } from './items.ts';
+import { booster, curio, LEVELS, POLISH } from './items.ts';
 import { BOOSTER_SLOTS, CURIO_SLOTS } from './run.ts';
 
 /** What goes along. */
@@ -7,8 +7,6 @@ export interface Pack { curios: string[]; boosters: string[]; /** Points spent o
 export const EMPTY: Pack = { curios: [], boosters: [], coins: 0, polish: {} };
 
 export const POINTS = 5, MOST_POINTS = 30, COINS_PER_POINT = 2, MOST_COINS = 4;
-/** Points to polish a packed tool to level 2, then 3. */
-export const POLISH_POINTS = [5, 8] as const;
 /** Bosses count up to this many points; paintings hung, and those hung in gold, a point for each so many. */
 export const BOSS_POINTS = 12, HUNG_EACH = 5, GOLD_EACH = 5;
 
@@ -31,11 +29,11 @@ export const keeps = (bosses: number): number => 1 + bosses;
 
 /** A packed tool's level. */
 export const levelOf = (p: Pack, id: string): number => p.polish?.[id] ?? 1;
-/** Points to polish a tool from level 1 to this level. */
-export const polishPoints = (level: number): number => POLISH_POINTS.slice(0, Math.max(0, level - 1)).reduce((a, b) => a + b, 0);
+/** Points to polish a tool from level 1 to this level: as many as the shop asks in coins. */
+export const polishPoints = (level: number, id?: string): number => ((id && curio(id)?.polish) || POLISH).slice(0, Math.max(0, level - 1)).reduce((a, b) => a + b, 0);
 /** Points a pack costs. */
 export function cost(p: Pack): number {
-  return p.curios.reduce((a, id) => a + curio(id).price + polishPoints(levelOf(p, id)), 0) + p.boosters.reduce((a, id) => a + booster(id).price, 0) + p.coins;
+  return p.curios.reduce((a, id) => a + curio(id).price + polishPoints(levelOf(p, id), id), 0) + p.boosters.reduce((a, id) => a + booster(id).price, 0) + p.coins;
 }
 /** A stored pack, as far as it can be read and still fits. */
 export function readPack(x: unknown, owned: readonly string[], points: number, slots = CURIO_SLOTS, top = LEVELS): Pack {

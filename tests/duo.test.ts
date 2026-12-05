@@ -176,6 +176,30 @@ describe('the challenges at the table', () => {
     expect(pinning.hold(pinning.loose()[0]!.members[0]!, 0)).toBe(false);
   });
 
+  it('Edge Eye: lights every border piece, but numbers only the first 1, 3 or 5 held on each level', () => {
+    const border = (r: Round) => r.loose().map((c) => c.members[0]!).filter((p) => r.layout.isBorder(p));
+    const plain = make({ curios: ['edge-eye'] }), b = border(plain);
+    expect(plain.hold(5)).toBe(false); // not on the border
+    expect(plain.hold(b[0]!)).toBe(true);
+    expect(plain.hold(b[1]!)).toBe(false); // one at level 1
+    expect(plain.numbers.size).toBe(1);
+    const top = make({ curios: ['edge-eye'], polish: { 'edge-eye': 3 } }), t = border(top);
+    expect(t.map((p) => top.hold(p)).filter(Boolean)).toHaveLength(5);
+    const off = make({ curios: ['edge-eye'] });
+    expect(off.hold(border(off)[0]!, 0, ['colour'])).toBe(false); // switched off
+    const both = make({ curios: ['edge-eye', 'colour-eye'] }), e = border(both);
+    expect(both.hold(e[0]!)).toBe(true); // Edge Eye's number
+    expect(both.hold(e[1]!)).toBe(true); // then Colour Eye's
+    expect(both.litLeft('edge')).toBe(0);
+  });
+
+  it('Edge Eye: only the pieces it numbered earn its paint', () => {
+    const r = make({ curios: ['edge-eye'], polish: { 'edge-eye': 2 } }), b = r.loose().map((c) => c.members[0]!).filter((p) => r.layout.isBorder(p));
+    expect(r.hold(b[0]!)).toBe(true);
+    expect(kind(put(r, b[0]!, 0, 0, 0), 'slam')!.curios).toContain('edge-eye');
+    expect(kind(put(r, b[1]!, 0, 0, 0), 'slam')!.curios).not.toContain('edge-eye'); // placed without its number
+  });
+
   it('Halves: your own corners pay double', () => {
     const owner = Array.from({ length: 12 }, (_, p) => (p < 6 ? 0 : 1));
     const mine = make({ duo: { owner } }), theirs = make({ duo: { owner } });

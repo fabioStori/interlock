@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.26', date: '5 December 2026', title: 'No tool carries alone',
+    notes: [
+      'Edge Eye, Face Eye and Tree Eye still light all their pieces and places, but now number only the first piece held on each level, then 3 at level 2 and 5 at level 3. A piece carried off gives its number back.',
+      'Their paint at levels 2 and 3 now goes only to the pieces they numbered, as their cards say. Before, every lit piece placed earned it.',
+      'Polishing an Eye costs more: 7 coins, then 10, in the shop, and 7 points, then 10, in the paintbox.',
+      'Seven tools won a whole campaign almost on their own at level 3, so their top levels are lower: Strong Glue +7 multiplier (was +9), Gilt Frame +20 and +25 paint (was +25 and +40), Brass Corner +140 (was +160), Gold Leaf +40 paint (was +60), Years of Practice +1 up to +15 (was +1.2 up to +18), Bold Stroke +10 (was +12). First Coat is now ×1.5, ×1.7 and ×2 (was ×2, ×2.5 and ×3.2). Strong builds of several tools are still strong.',
+    ],
+  },
+  {
     version: 'v0.25', date: '5 December 2026', title: 'A paintbox that grows',
     notes: [
       'The points for packing your paintbox now grow with all you have done: 5 to begin, one for each boss beaten (up to 12), one for every 5 paintings hung, and one for every 5 hung in gold, up to 30 in all. The paintbox card shows where your points come from and what gives the next one.',

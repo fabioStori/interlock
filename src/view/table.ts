@@ -941,7 +941,10 @@ export class TableView {
     sounds.pick();
     this.endPreview();
     if (duo) { duo.act(['g', duo.me, cluster.id, this.held.dx, this.held.dy]); return; }
-    if (this.lit.includes('colour') && this.round.hold(this.grabbed(this.held))) this.syncMarks();
+    if (this.lit.length) {
+      const g = this.grabbed(this.held);
+      if ([g, ...cluster.members.filter((q) => q !== g)].some((q) => this.round.hold(q, 0, this.lit))) this.syncMarks();
+    }
     this.onGrab();
   }
 

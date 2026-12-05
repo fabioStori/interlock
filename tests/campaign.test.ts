@@ -455,6 +455,7 @@ describe('the paintbox', () => {
   });
   it('polishes a packed tool for 5 points, then 8 more, within the highest level', () => {
     expect(cost({ ...EMPTY, curios: ['glue'], polish: { glue: 3 } })).toBe(5 + 5 + 8);
+    expect(cost({ ...EMPTY, curios: ['edge-eye'], polish: { 'edge-eye': 3 } })).toBe(7 + 7 + 10); // the Eyes polish dearer
     expect(allowed({ ...EMPTY, curios: ['glue'], polish: { glue: 3 } }, owned, 18)).toBe(true);
     expect(allowed({ ...EMPTY, curios: ['glue'], polish: { glue: 3 } }, owned, 17)).toBe(false);
     expect(allowed({ ...EMPTY, curios: ['glue'], polish: { glue: 3 } }, owned, 30, 5, 2)).toBe(false); // Old Master stops at 2

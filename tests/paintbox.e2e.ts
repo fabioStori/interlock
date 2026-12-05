@@ -31,3 +31,38 @@ test('the paintbox: points from all you have done, and a tool packed polished', 
   expect(await page.evaluate(() => { const { run } = (window as any).__game; return [run.curios, run.polish]; })).toEqual([['glue'], { glue: 2 }]);
   expect(errors).toEqual([]);
 });
+
+// Edge Eye lights every border piece, but numbers only the first one picked up on each level.
+test('Edge Eye numbers the first border piece picked up, and no more at level 1', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('interlock.taught', 'true'));
+  await page.goto('/?curios=edge-eye');
+  await page.waitForFunction(() => '__game' in window);
+  await page.evaluate(() => {
+    const { camp } = (window as any).__game;
+    camp.fresh(21);
+    const c = camp.c;
+    c.choose(c.choices()[0]);
+    camp.go();
+  });
+  await page.waitForFunction(() => { const g = (window as any).__game; return g.round && g.view.round === g.round && !g.view.blocked; });
+  await page.waitForTimeout(800);
+  const lift = async (k: number) => {
+    const pt = await page.evaluate((k) => {
+      const { round: r, view: v } = (window as any).__game, ps = r.loose().map((c: any) => c.members[0]).filter((p: number) => r.layout.isBorder(p));
+      return ps[k] === undefined ? null : v.screen(ps[k], false);
+    }, k);
+    expect(pt).not.toBeNull();
+    await page.mouse.move(pt.x, pt.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+  };
+  await lift(0);
+  expect(await page.evaluate(() => (window as any).__game.round.numbers.size)).toBe(1);
+  await lift(1);
+  expect(await page.evaluate(() => (window as any).__game.round.numbers.size)).toBe(1);
+  await page.screenshot({ path: 'test-results/edge-eye-one.png' });
+  expect(errors).toEqual([]);
+});

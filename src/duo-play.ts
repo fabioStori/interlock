@@ -5,6 +5,7 @@
 import { sounds } from './audio/sounds';
 import type { Cluster } from './core/clusters';
 import { PLAYER_CSS } from './core/duo';
+import { curio } from './core/items';
 import { makeLayout, type Layout } from './core/layout';
 import type { GameEvent, Round, RoundSpec } from './core/round';
 import type { Run } from './core/run';
@@ -201,9 +202,9 @@ export class Session {
         if (p !== this.me) v.lose(c);
         v.took(c);
         if (!r.running && !r.over && !r.between) { r.running = true; this.hooks.started(); }
-        if (r.spec.curios.includes('colour-eye')) {
+        if (r.spec.curios.some((id) => curio(id).eye)) {
           const cols = r.board.cols, far = (q: number) => Math.hypot(dx - (q % cols) - 0.5, dy - Math.floor(q / cols) - 0.5);
-          if (r.hold(c.members.reduce((a, q) => (far(q) < far(a) ? q : a)), p)) v.marksChanged();
+          if ([...c.members].sort((a, b) => far(a) - far(b)).some((q) => r.hold(q, p))) v.marksChanged();
         }
         return true;
       }

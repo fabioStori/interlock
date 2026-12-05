@@ -6,7 +6,7 @@ import { makeLayout, type Layout } from './layout.ts';
 import { SUBJECTS, type Subject } from './marks.ts';
 import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, type Kind } from './living.ts';
 import { BORROWED_PAINT, GOLD_LEAF } from './mix.ts';
-import { bossOf, curio, modsFor, valueOf, type Boss, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
+import { bossOf, curio, LIT_NUMBERS, modsFor, valueOf, type Boss, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
 
 export type Special = 'row' | 'col' | 'bomb' | 'prism';
 export type Grade = 'masterstroke' | 'brilliant' | 'quick' | '';
@@ -222,9 +222,11 @@ export class Round {
   /** Mistakes a supply has made free on this section. */
   private pardons = 0;
   private readonly eyes: Set<Eye>;
-  /** Pieces Colour Eye can still number on this section, and the ones it has numbered that are still loose. */
+  /** Pieces Colour Eye can still number on this section; for Edge, Face and Tree Eye, lit pieces each can still number. */
   private toHold = 0;
-  private heldNumbers = new Set<number>();
+  private toLight = new Map<Eye, number>();
+  /** Pieces an Eye numbered on being held, and which Eye: the number comes back if the piece is taken. */
+  private heldNumbers = new Map<number, Eye>();
   /** The last number given on this section: numbers count up, and are not given twice. */
   private counted = 0;
   private coolTimer = 0;
@@ -379,6 +381,7 @@ export class Round {
     this.active = new Set(level ? level.cells : this.layout.cells);
     this.waiting = new Set(levels ? levels.slice(this.level + 1).flatMap((l) => l.cells) : []);
     this.toHold = this.mods.heldNumbers;
+    this.toLight = new Map(this.spec.curios.flatMap((id) => { const e = curio(id).eye; return e && e !== 'colour' ? [[e, LIT_NUMBERS[Math.min(LIT_NUMBERS.length, this.spec.polish?.[id] ?? 1) - 1]!] as [Eye, number]] : []; }));
     if (level) { this.clock = level.time + this.mods.time; this.slams = 0; this.pot = 0; this.frozen = 0; this.levelMistakes = 0; this.pardons = 0; this.heat = this.combo ? 1 : 0; this.singles = 0; }
     this.specials.clear();
     this.numbers.clear();
@@ -705,7 +708,8 @@ export class Round {
     this.table.move(c, 1000 + p * 50, 1000);
     this.box.push(p);
     this.numbers.delete(p);
-    if (this.heldNumbers.delete(p)) this.toHold++; // Colour Eye's number comes back with the piece taken
+    const eye = this.heldNumbers.get(p); // an Eye's number comes back with the piece taken
+    if (eye) { this.heldNumbers.delete(p); if (eye === 'colour') this.toHold++; else this.toLight.set(eye, (this.toLight.get(eye) ?? 0) + 1); }
     const was = new Set(this.box);
     this.deal();
     return [{ type: 'taken', piece: p, x, y, dealt: [...was].filter((q) => !this.box.includes(q)) }];
@@ -859,19 +863,20 @@ export class Round {
   /** What each piece painted in beforehand pays. */
   get primedPay(): number { return PRIMED + this.mods.fillPaint; }
 
-  /** Whether an Eye lights a piece and its place. */
-  private lit(p: number): boolean {
-    for (const e of this.eyes) if (e === 'edge' ? this.layout.isBorder(p) : e !== 'colour' && this.board.marks?.[e]?.includes(p)) return true;
-    return false;
-  }
-  /** Colour Eye numbers the first pieces that are held by a hand that places them: not by one who only sorts or pins. */
-  hold(p: number, by = 0): boolean {
-    if (this.toHold <= 0 || this.numbers.has(p) || !this.isLoose(p) || this.passes(by)) return false;
-    this.toHold--;
-    this.heldNumbers.add(p);
+  /** Whether an Edge, Face or Tree Eye lights a piece and its place. */
+  private lights(e: Eye, p: number): boolean { return e === 'edge' ? this.layout.isBorder(p) : e !== 'colour' && !!this.board.marks?.[e]?.includes(p); }
+  /** Eyes number the first pieces held on each section by a hand that places them, not by one who only sorts or pins: Edge, Face and Tree Eye only the pieces they light. `on` is the Eyes switched on, if not all. */
+  hold(p: number, by = 0, on?: readonly Eye[]): boolean {
+    if (this.numbers.has(p) || !this.isLoose(p) || this.passes(by)) return false;
+    const eye = [...this.toLight].find(([e, n]) => n > 0 && (!on || on.includes(e)) && this.lights(e, p))?.[0] ?? (this.toHold > 0 && (!on || on.includes('colour')) ? 'colour' : null);
+    if (!eye) return false;
+    if (eye === 'colour') this.toHold--; else this.toLight.set(eye, this.toLight.get(eye)! - 1);
+    this.heldNumbers.set(p, eye);
     this.number(p);
     return true;
   }
+  /** Numbers an Edge, Face or Tree Eye can still give on this section, by Eye. */
+  litLeft(e: Eye): number { return this.toLight.get(e) ?? 0; }
   private number(p: number): void {
     if (this.numbers.has(p)) return;
     this.counted = Math.max(this.counted, ...this.numbers.values()) + 1;
@@ -994,6 +999,7 @@ export class Round {
     const ctx: SlamContext = {
       size, block, line, placed, waiting: this.specials.size - blasts.length, filled: filled.size, beside, alone, closing, clock: this.clock + this.mods.fillTime * auto, clean: this.mistakesThisPainting === 0,
       combo, detonations: blasts.length, slamIndex: this.slams, memo,
+      numbered: Object.fromEntries((['edge', 'face', 'tree', 'colour'] as const).map((e) => [e, placed.filter((p) => this.heldNumbers.get(p) === e).length])),
       corners: placed.filter((p) => this.layout.isCorner(p)).length, borders: placed.filter((p) => this.layout.isBorder(p)).length,
       marks: Object.fromEntries(SUBJECTS.map((s) => [s, placed.filter((p) => marks?.[s]?.includes(p)).length])) as Record<Subject, number>,
       grade, singles: byHand ? this.singles : 0, shown: placed.filter((p) => SUBJECTS.some((s) => marks?.[s]?.includes(p))).length,
@@ -1195,7 +1201,6 @@ export class Round {
   private dealPiece(p: number): void {
     const [x, y] = this.slot(p), j = () => (this.rng() - 0.5) * 0.1;
     this.table.move(this.table.clusterOf(p), x + j(), y + j());
-    if (this.lit(p)) this.number(p);
   }
 
   /** One column of slots on each side of the canvas (or a row above and below), with inner ones for when those are covered. */

@@ -139,8 +139,8 @@ describe('a round', () => {
 
   it('curios apply left to right', () => {
     const mult = (curios: string[]) => { const r = make({ curios }); return kind(home(r, looseOf(r)[0]!), 'slam')!.mult; };
-    expect(mult(['solo', 'encore'])).toBe((1.5 + 6) * 2);
-    expect(mult(['encore', 'solo'])).toBe(1.5 * 2 + 6);
+    expect(mult(['solo', 'encore'])).toBe((1.5 + 6) * 1.5);
+    expect(mult(['encore', 'solo'])).toBe(1.5 * 1.5 + 6);
   });
 });
 
