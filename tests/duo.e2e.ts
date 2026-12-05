@@ -131,9 +131,15 @@ test('two devices: the host opens a game, the guest joins with the code, and bot
   expect(await a.locator('.lesson-wait').count()).toBe(0);
   expect(await b.evaluate(() => (window as any).__game.duo.session.names)).toEqual(['Ana', 'Ben']);
   expect(await a.evaluate(() => (window as any).__game.duo.session.names)).toEqual(['Ana', 'Ben']);
+  // The guest swaps the parts: the corners change hands on both devices.
+  await b.click('#swap-parts');
+  await a.waitForFunction(() => (window as any).__game.duo.swapAt === 0);
+  await b.waitForSelector('#swap-parts:not([disabled])');
   await b.click('[data-door="1"]'); // the guest chooses; the host decides
   await started(a);
   await started(b);
+  expect(await a.evaluate(() => (window as any).__game.round.spec.duo.owner[0])).toBe(1);
+  expect(await b.evaluate(() => (window as any).__game.round.spec.duo.owner[0])).toBe(1);
   expect(await b.evaluate(() => (window as any).__game.round.spec.board.seed)).toBe(await a.evaluate(() => (window as any).__game.round.spec.board.seed));
   for (let i = 0; i < 4; i++) await slam(a);
   await a.waitForTimeout(500);
@@ -215,5 +221,27 @@ test('Sort and fit: a piece put back where it lay is not handed over, and the si
   await shot(page, 'duo-kept');
   expect(await lift(3)).toBe(true);
   await page.waitForFunction(() => document.getElementById('round-note')!.textContent!.includes('●●○'));
+  expect(errors).toEqual([]);
+});
+
+test('at one computer, Swap parts before a painting changes who sorts, and is kept with the campaign', async ({ page }) => {
+  const errors = await open(page, '?auto=duo&seed=7&painting=2');
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('.lesson-roles').textContent()).toBe('Player 2 sorts · Player 1 fits');
+  await page.click('#swap-parts');
+  await page.waitForFunction(() => document.querySelector('.lesson-roles')?.textContent === 'Player 1 sorts · Player 2 fits');
+  await shot(page, 'duo-swapped-lesson');
+  await page.click('#lesson-ok');
+  await page.waitForSelector('.duo-plan');
+  expect(await page.locator('.duo-plan li').first().textContent()).toMatch(/^Player 1 joins/);
+  await page.click('#swap-parts'); // and back again
+  await page.waitForFunction(() => /^Player 2 joins/.test(document.querySelector('.duo-plan li')?.textContent ?? ''));
+  await page.click('#swap-parts');
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo')))!).swap).toBe(1);
+  await shot(page, 'duo-swapped-plan');
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => (window as any).__game.round.spec.duo.sorter)).toBe(0);
+  await expect(page.locator('#swap-parts')).toBeHidden();
   expect(errors).toEqual([]);
 });

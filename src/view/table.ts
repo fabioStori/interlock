@@ -1292,7 +1292,7 @@ export class TableView {
     const g = (this.duoMarks = new Graphics()), { rows, cols } = this.cut, layout = this.round.layout;
     const placer = d.sorter ?? d.eyes ?? d.warden, half = cols / 2;
     // Whose each cell is: owned corners first, then the side under Reach, then the one who places.
-    const whose = (p: number): number | undefined => d.owner ? d.owner[p] : d.reach ? ((p % cols) + 0.5 < half ? 0 : (p % cols) + 0.5 > half ? 1 : undefined) : placer === undefined ? undefined : 1 - placer;
+    const whose = (p: number): number | undefined => d.owner ? d.owner[p] : d.reach ? ((p % cols) + 0.5 < half ? (d.left ?? 0) : (p % cols) + 0.5 > half ? 1 - (d.left ?? 0) : undefined) : placer === undefined ? undefined : 1 - placer;
     const inward = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const, inset = 7;
     for (const who of [0, 1]) {
       let any = false;

@@ -31,8 +31,12 @@ export function challengesAt(i: number, oneScreen = false): Challenge[] {
   return oneScreen && c.includes('eyes') ? [...new Set(c.flatMap((x): Challenge[] => (x === 'eyes' ? ['reach', 'sweep'] : [x])))] : c;
 }
 
-/** Who leads at a painting: the parts swap every painting. */
-export const leadAt = (i: number): number => i % 2;
+/** Who leads at a painting: the parts swap every painting, and again if the pair swapped them before it began. */
+export const leadAt = (i: number, swap = false): number => (i + Number(swap)) % 2;
+/** Who has the first corners under Halves, and the left side under Reach. */
+export const firstAt = (swap = false): number => Number(swap);
+/** Whether swapping parts changes anything at a painting: Briefs and Varnishing are the same for both. */
+export const swappable = (i: number, oneScreen = false): boolean => challengesAt(i, oneScreen).some((c) => c !== 'briefs' && c !== 'sweep');
 
 /** Two corners of the canvas each: top left and bottom right for the first player. */
 export function corners(layout: Layout): number[] {
@@ -42,23 +46,23 @@ export function corners(layout: Layout): number[] {
 }
 
 /** The rules a painting of the campaign for two adds to the round. */
-export function duoRules(i: number, layout: Layout, oneScreen = false): Pick<RoundSpec, 'duo' | 'briefs' | 'sweep'> {
-  const plan = challengesAt(i, oneScreen), has = (c: Challenge) => plan.includes(c), lead = leadAt(i), duo: DuoSpec = {};
-  if (has('halves')) duo.owner = corners(layout);
+export function duoRules(i: number, layout: Layout, oneScreen = false, swap = false): Pick<RoundSpec, 'duo' | 'briefs' | 'sweep'> {
+  const plan = challengesAt(i, oneScreen), has = (c: Challenge) => plan.includes(c), lead = leadAt(i, swap), duo: DuoSpec = {};
+  if (has('halves')) duo.owner = swap ? corners(layout).map((p) => 1 - p) : corners(layout);
   if (has('relay')) duo.sorter = lead;
-  if (has('reach')) duo.reach = true;
+  if (has('reach')) { duo.reach = true; if (swap) duo.left = 1; }
   if (has('eyes')) duo.eyes = lead;
   if (has('warden')) duo.warden = lead;
   return { duo, ...(has('briefs') ? { briefs: true } : {}), ...(has('sweep') ? { sweep: true } : {}) };
 }
 
 /** What a painting asks of the pair, a line each, with their names. */
-export function challengeLines(i: number, names: readonly string[], oneScreen = false): string[] {
-  const a = names[leadAt(i)]!, b = names[1 - leadAt(i)]!;
+export function challengeLines(i: number, names: readonly string[], oneScreen = false, swap = false): string[] {
+  const a = names[leadAt(i, swap)]!, b = names[1 - leadAt(i, swap)]!, l = names[firstAt(swap)]!, r = names[1 - firstAt(swap)]!;
   const lines: Record<Challenge, string> = {
     halves: `${names[0]} has the two blue corners, ${names[1]} the two orange ones. Pieces you place in your own corners pay up to double`,
     relay: `${a} joins loose pieces beside the canvas but can’t place any. A group lights up in ${b}’s colour once ${a} joins it or carries it two places, and ${b} places only lit pieces. Single pieces: three a level, one back for each join. Placing one within 2 seconds adds flow`,
-    reach: `${names[0]} works the left side, outlined in blue, ${names[1]} the right, in orange. No hand crosses the middle line, so leave pieces near it for the other`,
+    reach: `${l} works the left side, outlined in ${swap ? 'orange' : 'blue'}, ${r} the right, in ${swap ? 'blue' : 'orange'}. No hand crosses the middle line, so leave pieces near it for the other`,
     briefs: 'Now and then a side goal with its own short clock. Each one met pays points and 5 seconds; a missed one costs nothing',
     sweep: 'Part way through each level, a varnish line crosses the canvas from left to right. Empty places it passes go grey for good',
     eyes: `Only ${a} sees the painting and carries the lamp that lights the room. ${b} moves the pieces, seeing them only where the lamp shines`,
@@ -68,12 +72,12 @@ export function challengeLines(i: number, names: readonly string[], oneScreen = 
 }
 
 /** Who does what at a painting, short, for the banner as it starts. */
-export function roleLines(i: number, names: readonly string[], oneScreen = false): string[] {
-  const a = names[leadAt(i)]!, b = names[1 - leadAt(i)]!;
+export function roleLines(i: number, names: readonly string[], oneScreen = false, swap = false): string[] {
+  const a = names[leadAt(i, swap)]!, b = names[1 - leadAt(i, swap)]!, l = names[firstAt(swap)]!, r = names[1 - firstAt(swap)]!;
   const lines: Record<Challenge, string> = {
     halves: `${names[0]}: blue corners · ${names[1]}: orange corners`,
     relay: `${a} sorts · ${b} fits`,
-    reach: `${names[0]}: left side · ${names[1]}: right side`,
+    reach: `${l}: left side · ${r}: right side`,
     briefs: 'Briefs: side goals for points and time',
     sweep: 'A varnish line crosses each level',
     eyes: `${a}: Eyes · ${b}: Hands`,

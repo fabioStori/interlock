@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awards, challengeLines, challengeNames, challengesAt, corners, creditLine, DUO_PLAN, duoRules, leadAt, roleLines } from '../src/core/duo';
+import { awards, challengeLines, challengeNames, challengesAt, corners, creditLine, DUO_PLAN, duoRules, leadAt, roleLines, swappable } from '../src/core/duo';
 import { makeLayout } from '../src/core/layout';
 import { HANDOVERS, Round, type GameEvent, type RoundSpec } from '../src/core/round';
 
@@ -18,7 +18,8 @@ import { inParts, joiner } from '../src/net';
 
 describe('the campaign for two', () => {
   it('swaps who leads every painting', () => {
-    expect([0, 1, 2, 3].map(leadAt)).toEqual([0, 1, 0, 1]);
+    expect([0, 1, 2, 3].map((i) => leadAt(i))).toEqual([0, 1, 0, 1]);
+    expect([0, 1, 2, 3].map((i) => leadAt(i, true))).toEqual([1, 0, 1, 0]);
   });
 
   it('gives each player two opposite corners', () => {
@@ -51,6 +52,22 @@ describe('the campaign for two', () => {
     expect(duoRules(6, layout).duo.warden).toBe(0);
     // Past the plan, the last painting repeats.
     expect(challengeNames(40)).toBe(challengeNames(DUO_PLAN.length - 1));
+  });
+
+  it('swaps parts before a painting: who sorts, which corners and which side', () => {
+    const layout = makeLayout(4, 4), names = ['Ana', 'Ben'];
+    expect(duoRules(1, layout, false, true).duo.sorter).toBe(0);
+    expect(roleLines(1, names, false, true)).toEqual(['Ana sorts · Ben fits']);
+    const own = duoRules(0, layout).duo.owner!, swapped = duoRules(0, layout, false, true).duo.owner!;
+    expect(swapped.every((p, q) => p === 1 - own[q]!)).toBe(true);
+    const reach = DUO_PLAN.findIndex((p) => p.challenges.includes('reach'));
+    expect(duoRules(reach, layout, false, true).duo.left).toBe(1);
+    expect(roleLines(reach, names, false, true)[0]).toBe('Ben: left side · Ana: right side');
+    expect(swappable(DUO_PLAN.findIndex((p) => p.challenges.join() === 'briefs'))).toBe(false);
+    expect(swappable(1)).toBe(true);
+    const r = make({ duo: { reach: true, left: 1 } }), c = first(r);
+    expect(r.reachX(1, c, 100)).toBeLessThan(100); // Ben now stops at the middle going right
+    expect(r.reachX(0, c, -100)).toBeGreaterThan(-100);
   });
 
   it('credits each part to whoever placed most of it, and hands out one honour each at most', () => {

@@ -122,6 +122,8 @@ export interface DuoSpec {
   eyes?: number;
   /** Each hand stays on its own side of the middle of the canvas. */
   reach?: boolean;
+  /** Under Reach, who works the left side: the first player unless the parts were swapped. */
+  left?: number;
 }
 /** A side goal against the clock. */
 export interface Brief { kind: 'place' | 'edge' | 'part' | 'group' | 'clean'; need: number; got: number; time: number; left: number; part?: Kind }
@@ -310,7 +312,7 @@ export class Round {
   reachX(player: number, c: Cluster, x: number): number {
     if (!this.spec.duo?.reach) return x;
     const mid = this.board.cols / 2, m = this.middle(c, x) - x;
-    return player === 0 ? Math.min(x, mid + REACH - m) : Math.max(x, mid - REACH - m);
+    return player === (this.spec.duo.left ?? 0) ? Math.min(x, mid + REACH - m) : Math.max(x, mid - REACH - m);
   }
   /** Whether a player may pick up a group: their part allowing, within reach, and in nobody's hand. */
   mayGrab(player: number, c: Cluster): boolean {

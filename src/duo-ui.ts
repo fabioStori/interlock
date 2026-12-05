@@ -6,7 +6,7 @@ import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standin
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
 import { DIFFICULTIES, difficultyOf, isDifficulty, PRESETS, type DifficultyId } from './core/difficulty';
-import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, challengesAt, creditLine, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, type Challenge } from './core/duo';
+import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, challengesAt, creditLine, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, swappable, type Challenge } from './core/duo';
 import { lessonHtml, nameTag, newRules, tagged } from './duo-lessons';
 import { booster, curio, SHELVES, type Boss, type ShelfId } from './core/items';
 import type { Commission } from './core/mix';
@@ -36,7 +36,8 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const seed = () => ask.whole('seed', 0, 2 ** 31 - 1) ?? Math.floor(Math.random() * 2 ** 31);
 const tab = () => ask.text('duo') === 'tab';
 
-interface DuoSave { camp: Save }
+/** `swap`: the painting whose parts the pair swapped before it began. */
+interface DuoSave { camp: Save; swap?: number }
 /** What the campaign for two needs of the page, beyond what a campaign does. */
 export interface DuoHost extends Host { drawCards: () => void; pause: (on: boolean) => void }
 
@@ -72,6 +73,8 @@ export class DuoUi {
   private reads = [false, false];
   private readsFor = -1;
   private welcomed = false;
+  /** The painting whose parts were swapped, or -1. */
+  private swapAt = -1;
 
   constructor(host: DuoHost) { this.host = host; }
 
@@ -94,7 +97,7 @@ export class DuoUi {
     const n = this.names(), saved = this.saved(), levels = DIFFICULTIES.filter((d) => d.id !== 'own');
     let level = this.level();
     this.host.card(`<h2>Two players</h2>
-      <p>A campaign of ${STANDARD.length} paintings for two, with one goal for the pair. Each painting asks something of you: corners of your own, one sorting while the other fits, a lamp and a pair of hands. The roles swap every painting.</p>
+      <p>A campaign of ${STANDARD.length} paintings for two, with one goal for the pair. Each painting asks something of you: corners of your own, one sorting while the other fits, a lamp and a pair of hands. The parts swap every painting, and either of you can swap them before a painting starts.</p>
       <div class="duo-names"><label>Your name <input id="me" maxlength="16" value="${esc(n.me)}" autocomplete="off" spellcheck="false"></label>
         <label>Second player <small>one computer only</small> <input id="friend" maxlength="16" value="${esc(n.friend)}" autocomplete="off" spellcheck="false"></label></div>
       ${saved ? `<label class="check"><input type="checkbox" id="saved" checked> Continue the saved campaign: painting ${saved.c.nextUp + 1} of ${STANDARD.length}</label>` : ''}
@@ -233,6 +236,7 @@ export class DuoUi {
   private start(resume: DuoSave | null): void {
     let c: Campaign | null = null;
     try { c = resume ? Campaign.fromJSON(resume.camp, this.host.art) : null; } catch { c = null; }
+    this.swapAt = c?.duo && typeof resume?.swap === 'number' ? resume.swap : -1;
     if (!c?.duo) {
       c = new Campaign(seed(), this.host.art, undefined, { ...PRESETS[this.level()] }, 'all', true);
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
@@ -246,7 +250,7 @@ export class DuoUi {
   private save(): void {
     const s = this.session, c = this.c;
     if (!s || s.guest || !c) return;
-    store(SAVE, c.phase === 'done' ? null : { camp: clone(c.toJSON()) });
+    store(SAVE, c.phase === 'done' ? null : { camp: clone(c.toJSON()), ...(this.swapAt === c.index ? { swap: c.index } : {}) });
   }
   /** The campaign as it stands, to send. */
   private snap(): Save { return clone(this.c!.toJSON()); }
@@ -280,7 +284,7 @@ export class DuoUi {
   private choose(): void {
     const c = this.c!, on = this.on(), list = c.choices(on);
     this.pair = on.has('commission') ? commissioned(list, c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : list;
-    this.session!.send({ t: 'doors', camp: this.snap(), pair: this.pair, names: this.session!.names });
+    this.session!.send({ t: 'doors', camp: this.snap(), pair: this.pair, names: this.session!.names, swap: this.swapped });
     this.doors();
   }
 
@@ -293,11 +297,12 @@ export class DuoUi {
     this.host.card(choiceHtml(c, pair, this.host.base, this.bossAt()));
     pair.forEach((x, i) => { if (x.commission) $('card').querySelector(`[data-door="${i}"]`)?.insertAdjacentHTML('beforeend', commissionHtml(x.commission, this.host.art)); });
     const other = 1 - s.me, waiting = !this.readAll;
-    $('card').querySelector('.doors')?.insertAdjacentHTML('beforebegin', `${this.planHtml()}${this.lessonsHtml()}<p class="${waiting ? 'lesson-wait' : ''}">${waiting ? `Waiting for ${nameTag(s.names, other)} to read the new rule` : 'Either of you can choose.'}</p>`);
+    $('card').querySelector('.doors')?.insertAdjacentHTML('beforebegin', `${this.planHtml()}${this.swapHtml()}${this.lessonsHtml()}<p class="${waiting ? 'lesson-wait' : ''}">${waiting ? `Waiting for ${nameTag(s.names, other)} to read the new rule` : 'Either of you can choose.'}</p>`);
     if (waiting) for (const b of $('card').querySelectorAll<HTMLButtonElement>('[data-door]')) b.disabled = true;
     const quit = $('quit');
     quit.textContent = s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit';
     quit.onclick = () => this.leave();
+    this.bindSwap();
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-door]')) b.onclick = () => {
       const i = Number(b.dataset.door);
       if (!s.guest) { this.pick(i); return; }
@@ -315,9 +320,10 @@ export class DuoUi {
   private lesson(): void {
     const c = this.c!, s = this.session!, fresh = this.fresh;
     this.host.card(`<h2>${fresh.length > 1 ? 'New rules' : 'A new rule'}</h2>
-      <p class="lesson-roles">${roleLines(c.index, s.names, this.one).map((l) => this.named(l)).join('<br>')}</p>
-      ${fresh.map((ch) => lessonHtml(ch, c.index, s.names)).join('')}
-      <div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
+      <p class="lesson-roles">${roleLines(c.index, s.names, this.one, this.swapped).map((l) => this.named(l)).join('<br>')}</p>
+      ${fresh.map((ch) => lessonHtml(ch, c.index, s.names, this.swapped)).join('')}
+      <div class="row">${this.swapHtml(false)}<button class="big-btn" id="lesson-ok">Got it</button></div>`);
+    this.bindSwap();
     const ok = $('lesson-ok');
     ok.focus();
     ok.onclick = () => this.readIt();
@@ -354,7 +360,44 @@ export class DuoUi {
   }
   /** The pictures of every rule at this painting, folded away. */
   private lessonsHtml(i = this.c!.index): string {
-    return `<details class="how lessons"><summary>How it works, in pictures</summary>${challengesAt(i, this.one).map((ch) => lessonHtml(ch, i, this.session!.names)).join('')}</details>`;
+    return `<details class="how lessons"><summary>How it works, in pictures</summary>${challengesAt(i, this.one).map((ch) => lessonHtml(ch, i, this.session!.names, this.swapAt === i)).join('')}</details>`;
+  }
+  /** Whether the pair swapped parts for the painting about to start or in play. */
+  private get swapped(): boolean { return !!this.c && this.swapAt === this.c.index; }
+  /** Before a painting starts, either player may swap parts with the other. */
+  private swapHtml(row = true): string {
+    const c = this.c!;
+    if (c.phase !== 'choice' || !swappable(c.index, this.one)) return '';
+    const b = `<button class="quiet" id="swap-parts" title="Swap who does what in this painting">Swap parts</button>`;
+    return row ? `<div class="row swap-row">${b}</div>` : b;
+  }
+  private bindSwap(): void {
+    const b = document.getElementById('swap-parts');
+    if (!b) return;
+    b.onclick = () => {
+      const s = this.session, c = this.c;
+      if (!s || !c) return;
+      if (s.guest) { s.send({ t: 'ask', what: 'swap', value: String(c.index) }); (b as HTMLButtonElement).disabled = true; return; }
+      this.swapParts();
+    };
+  }
+  /** The host swaps the parts at this painting, and tells the other device. */
+  private swapParts(): void {
+    const c = this.c, s = this.session;
+    if (!c || !s || c.phase !== 'choice' || !swappable(c.index, this.one)) return;
+    this.swapAt = this.swapped ? -1 : c.index;
+    this.save();
+    s.send({ t: 'swap', index: c.index, on: this.swapped });
+    sounds.pick();
+    this.doors();
+  }
+  /** The guest: the host swapped the parts. */
+  private otherSwapped(index: unknown, on: unknown): void {
+    const c = this.c;
+    if (!c || index !== c.index || c.phase !== 'choice') return;
+    this.swapAt = on === true ? c.index : -1;
+    sounds.pick();
+    this.doors();
   }
   /** Both at one screen: nothing can be hidden from either. */
   private get one(): boolean { return !this.session?.link; }
@@ -367,7 +410,7 @@ export class DuoUi {
 
   /** One line a rule; with two rules, each says which it is. */
   private planLines(i: number): string {
-    const rules = challengesAt(i, this.one), lines = challengeLines(i, this.session!.names, this.one);
+    const rules = challengesAt(i, this.one), lines = challengeLines(i, this.session!.names, this.one, this.swapAt === i);
     return lines.map((l, k) => `<li>${rules.length > 1 ? `<b>${esc(CHALLENGE_NAMES[rules[k]!])}:</b> ` : ''}${this.named(l)}</li>`).join('');
   }
 
@@ -399,7 +442,7 @@ export class DuoUi {
     const spec: RoundSpec = {
       board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks: c.marks(x), ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...extra.spec,
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo,
-      levels, settle: true, kinds: c.kinds(), ...duoRules(c.index, layout, this.one), ...(c.resume ? { resume: c.resume } : {}),
+      levels, settle: true, kinds: c.kinds(), ...duoRules(c.index, layout, this.one, this.swapped), ...(c.resume ? { resume: c.resume } : {}),
     };
     // Both tables play the spec as it was sent; the run's own lists go in, as they do for one player.
     const packed = packSpec(spec), mine = unpackSpec(packed);
@@ -408,7 +451,7 @@ export class DuoUi {
     this.asked = x.commission;
     const round = this.play(mine, picture, art, extra.title, s.tall);
     if (!round) return;
-    s.send({ t: 'paint', n, camp: this.snap(), spec: packed, tall: s.tall, names: s.names });
+    s.send({ t: 'paint', n, camp: this.snap(), spec: packed, tall: s.tall, names: s.names, swap: this.swapped });
     const { view } = this.host;
     if (s.link) {
       view.blocked = true;
@@ -426,6 +469,7 @@ export class DuoUi {
     const s = this.session!, t = ++this.token;
     if (typeof m.spec !== 'string' || typeof m.n !== 'number' || !this.mirror(m.camp)) return;
     const c = this.c!, x = c.canvas;
+    this.swapAt = m.swap === true ? c.index : -1;
     if (!x || !c.art[x.art]) return;
     this.readNames(m.names);
     s.joinEpoch(m.n);
@@ -482,7 +526,7 @@ export class DuoUi {
       return;
     }
     const n = r.spec.levels!.length;
-    const lines = start && !r.level ? [`Reach ${num(r.spec.target)} together over ${n} levels`, ...roleLines(c.index, s.names, this.one), 'The clock starts with the first piece'] : [this.openingText()];
+    const lines = start && !r.level ? [`Reach ${num(r.spec.target)} together over ${n} levels`, ...roleLines(c.index, s.names, this.one, this.swapped), 'The clock starts with the first piece'] : [this.openingText()];
     this.host.banner(`Level ${r.level + 1} of ${n}`, lines.join('\n'), start ? 4.5 : 1.6, true);
   }
   private openingText = (): string => {
@@ -723,6 +767,7 @@ export class DuoUi {
           this.token++;
           this.readNames(m.names);
           this.pair = m.pair as Canvas[];
+          this.swapAt = m.swap === true ? this.c!.index : -1;
           this.redraw = null;
           this.host.stop();
           try { this.doors(); } catch (e) { console.error(e); this.broken(); }
@@ -736,6 +781,7 @@ export class DuoUi {
         }
         case 'shop': this.shopMirror(m); return;
         case 'read': if (typeof m.index === 'number') this.otherRead(m.index, m.reads); return;
+        case 'swap': this.otherSwapped(m.index, m.on); return;
       }
       return;
     }
@@ -750,6 +796,7 @@ export class DuoUi {
     const c = this.c;
     if (!c) return;
     if (m.what === 'read') { if (/^\d+$/.test(m.value)) this.otherRead(Number(m.value), null); }
+    else if (m.what === 'swap') { if (m.value === String(c.index)) this.swapParts(); }
     else if (m.what === 'door') { if (c.phase === 'choice' && /^\d$/.test(m.value)) this.pick(Number(m.value)); }
     else if (m.what === 'again') { if (c.phase === 'done') this.start(null); }
     else if (ASKS.has(m.what)) this.shopAct(1, m.what, m.value);

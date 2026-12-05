@@ -1,5 +1,5 @@
 // Before a rule is met for the first time in a campaign for two: three small pictures, in the players' colours, of how it goes.
-import { challengesAt, leadAt, PLAYER_CSS, type Challenge } from './core/duo';
+import { challengesAt, firstAt, leadAt, PLAYER_CSS, type Challenge } from './core/duo';
 import { esc } from './cards';
 
 /** Rules at this painting that no painting before it asked for. */
@@ -37,14 +37,15 @@ const painting = (x: number, y: number, w: number, h: number) => `<rect x="${x}"
 type Who = (p: number) => string;
 interface Lesson { title: string; steps: [string, string][] }
 
-function lesson(c: Challenge, i: number, who: Who): Lesson {
-  const lead = leadAt(i), A = PLAYER_CSS[lead]!, B = PLAYER_CSS[1 - lead]!, P0 = PLAYER_CSS[0]!, P1 = PLAYER_CSS[1]!, a = who(lead), b = who(1 - lead);
+function lesson(c: Challenge, i: number, who: Who, swap: boolean): Lesson {
+  const lead = leadAt(i, swap), A = PLAYER_CSS[lead]!, B = PLAYER_CSS[1 - lead]!, f = firstAt(swap), P0 = PLAYER_CSS[f]!, P1 = PLAYER_CSS[1 - f]!, a = who(lead), b = who(1 - lead);
+  const [blue, orange] = f ? ['orange', 'blue'] : ['blue', 'orange'];
   switch (c) {
     case 'halves': return {
       title: 'Halves',
       steps: [
         [svg(canvas(40, 10, 80, 80) + side(40, 10, 40, 40, P0) + side(80, 50, 40, 40, P0) + side(80, 10, 40, 40, P1) + side(40, 50, 40, 40, P1)),
-          `The canvas is split into four corners: two for ${who(0)}, outlined in blue, and two for ${who(1)}, outlined in orange.`],
+          `The canvas is split into four corners: two for ${who(f)}, outlined in ${blue}, and two for ${who(1 - f)}, outlined in ${orange}.`],
         [svg(canvas(40, 10, 80, 80) + side(40, 10, 40, 40, P0) + piece(6, 40) + hand(14, 48, P0) + arrow(26, 42, 52, 26, P0) + word(140, 40, '×2', P0, 20)),
           'Pieces you place in your own corners pay up to double.'],
         [svg(canvas(40, 10, 80, 80) + side(40, 10, 40, 40, P0) + side(80, 10, 40, 40, P1) + piece(132, 22) + hand(140, 30, P1) + arrow(130, 42, 60, 58, P1) + hand(52, 66, P0)),
@@ -66,7 +67,7 @@ function lesson(c: Challenge, i: number, who: Who): Lesson {
       title: 'Reach',
       steps: [
         [svg(canvas(30, 10, 100, 80) + side(30, 10, 50, 80, P0) + side(80, 10, 50, 80, P1) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>'),
-          `A dashed line splits the canvas. ${who(0)} works on the left side, outlined in blue, and ${who(1)} on the right, in orange.`],
+          `A dashed line splits the canvas. ${who(f)} works on the left side, outlined in ${blue}, and ${who(1 - f)} on the right, in ${orange}.`],
         [svg(canvas(30, 10, 100, 80) + side(30, 10, 50, 80, P0) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>' + piece(58, 40) + hand(66, 48, P0) + arrow(78, 48, 104, 48, '#d64545') + no(112, 48)),
           'Your hand can’t carry a piece past the middle line.'],
         [svg(canvas(30, 10, 100, 80) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>' + hand(50, 30, P0) + arrow(56, 34, 68, 44, P0) + piece(70, 44) + hand(96, 70, P1) + arrow(90, 64, 82, 58, P1)),
@@ -126,7 +127,7 @@ export const nameTag = (names: readonly string[], p: number): string => `<b clas
 export const tagged = (html: string): string => html.replace(/<\/b>’s\b/g, '’s</b>');
 
 /** The pictures of one rule, as three steps. */
-export function lessonHtml(c: Challenge, i: number, names: readonly string[]): string {
-  const l = lesson(c, i, (p) => nameTag(names, p));
+export function lessonHtml(c: Challenge, i: number, names: readonly string[], swap = false): string {
+  const l = lesson(c, i, (p) => nameTag(names, p), swap);
   return `<div class="lesson" data-lesson="${c}"><b class="kicker">${esc(l.title)}</b><ol>${l.steps.map(([pic, text]) => `<li>${pic}<p>${tagged(text)}</p></li>`).join('')}</ol></div>`;
 }

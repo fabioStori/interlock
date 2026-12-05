@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.23', date: '5 December 2026', title: 'Your part, your choice',
+    notes: [
+      'Two players: a Swap parts button before each painting, on the new-rule card and above the canvases. Either of you can press it to change who sorts, who pins, who is the Eyes, and whose corners or side are whose.',
+      'The parts still change hands every painting as before. A swap counts only for the painting about to start, and is kept if you save and come back.',
+    ],
+  },
+  {
     version: 'v0.22', date: '5 December 2026', title: 'Sorting that counts',
     notes: [
       'Two players, Sort and fit: picking a piece up and putting it back where it lay no longer hands it over. The sorter hands a group over by joining it to another or by carrying it two places or more.',
