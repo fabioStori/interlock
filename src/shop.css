@@ -154,12 +154,6 @@ body.short #card:not(:has(.shop)) .foot-row { bottom: -10px; }
 @media (max-width: 1000px) { body:not(.phone) .shop .cols { grid-template-columns: minmax(0, 1fr) 224px; } body:not(.phone) #card .shop .slots { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-height: 700px) { body:not(.phone, .short) .offer { min-height: 160px; } body:not(.phone, .short) .offer .tile { --size: 54px; } body:not(.phone) .slot .tile { --size: 46px; } #card:not(:has(.shop)) .foot-row { bottom: -14px; } }
 
-[data-look="affiche"] :is(.offer, .stock, .slot, .zone, .tile) { border-radius: 3px; }
-[data-look="affiche"] :is(.offer:not(.sold), .stock, .slot:not(.empty)) { box-shadow: 4px 4px 0 #1b1a1f; }
-[data-look="pop"] :is(.offer:not(.sold), .stock, .slot:not(.empty)) { box-shadow: 0 0 0 3px #17131f; }
-[data-look="rose"] :is(.offer:not(.sold), .stock, .slot:not(.empty)) { box-shadow: 0 0 0 2px #8a8fb0; }
-[data-look="rose"] .tile .badge, [data-look="night"] .tile .badge { box-shadow: 0 0 0 2px #0c0d16; }
-
 /* Help after a missed goal */
 .kind-study { --kind: #c2447e; }
 .help { margin-bottom: 10px; text-align: left; outline: 3px solid #c2447e; outline-offset: -3px; }

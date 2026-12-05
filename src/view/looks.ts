@@ -1,6 +1,9 @@
-// The five looks: what stands behind the table, how the board is framed, and which type is used.
+// The looks: a painted backdrop after a painter, how the board is framed, and which type is used.
+// The backdrops are painted at runtime, stroke by stroke (painters.ts), so they fit any screen.
 // Everything else about a look is in src/looks.css, under body[data-look="…"].
 import type { Grade } from '../core/round';
+import { hexOf, lightness, type Marks, type Palette } from './brush';
+import { paintOn } from './painters';
 
 export interface TableLook {
   tray: number; trayAlpha: number; trayLine: number;
@@ -12,81 +15,176 @@ export interface TableLook {
   section: number;
   cheers: Record<Exclude<Grade, ''>, string>;
 }
-export type LookId = 'theatre' | 'affiche' | 'rose' | 'night' | 'pop';
-export interface Look { id: LookId; name: string; note: string; side: 'left' | 'right'; table: TableLook; scene: string; drift: string; fonts: () => Promise<unknown> }
+export type LookId = 'monet' | 'vangogh' | 'hokusai' | 'seurat' | 'cezanne' | 'vermeer';
+/** A look, or the one mixed in the studio. */
+export type Worn = LookId | 'mine';
+export interface Look {
+  id: LookId; name: string; artist: string; note: string; side: 'left' | 'right';
+  /** The painter as the studio's buttons name them. */
+  short: string;
+  /** Eight colours, darkest first; each painter knows what each one is for. */
+  palette: Palette;
+  table: TableLook;
+  /** What moves over the backdrop, placed by the marks the painter left. */
+  drift: (m: Marks) => string;
+  fonts: () => Promise<unknown>;
+}
 
-const range = (n: number) => [...Array(n).keys()];
-const R = (x: number, y: number, w: number, h: number, fill: string, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
-const svg = (body: string) => `<svg viewBox="0 0 1280 800" preserveAspectRatio="none" aria-hidden="true">${body}</svg>`;
-
-// ---- Paper Theatre
-const curtain = (x: number, w: number, flip: boolean) => `<g ${flip ? `transform="translate(${2 * x + w} 0) scale(-1 1)"` : ''}>` + range(5).map((i) => `<path d="M${x + (i * w) / 5} 40V${770 - i * 34}Q${x + ((i + 0.5) * w) / 5} ${800 - i * 34} ${x + ((i + 1) * w) / 5} ${770 - i * 34}V40Z" fill="${['#c8382f', '#a92a29', '#d24a3b', '#97231f', '#bb322c'][i]}" filter="url(#cut)"/>`).join('') + '</g>';
-const theatreScene = svg(`<defs><filter id="cut" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#0009"/></filter></defs>
-  <g filter="url(#cut)"><path d="M0 590Q160 530 330 575T640 570T960 575T1280 550V800H0Z" fill="#0d4348"/></g>
-  ${R(0, 680, 1280, 120, '#7b4a25')}${range(14).map((i) => `<path d="M${i * 98} 680L${i * 112 - 88} 800" stroke="#5f371a" stroke-width="2"/>`).join('')}
-  ${curtain(-12, 296, false)}${curtain(1196, 96, true)}
-  <g filter="url(#cut)"><path d="M0 0H1280V66Q1160 104 1040 70Q920 110 800 74Q720 102 640 76Q560 102 480 74Q360 110 240 70Q120 104 0 66Z" fill="#c8382f"/><path d="M0 0H1280V44Q1160 78 1040 48Q920 84 800 52Q720 76 640 54Q560 76 480 52Q360 84 240 48Q120 78 0 44Z" fill="#e2594a"/></g>`);
-const theatreDrift = '<i class="rays"></i><i class="sun"></i>';
-
-// ---- Affiche
-const afficheScene = svg(`<defs><filter id="litho" x="0" y="0" width="100%" height="100%"><feTurbulence baseFrequency=".9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 .86"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs>
-  <path d="M0 0H470L120 800H0Z" fill="#e63b22"/><path d="M1280 800V120L820 800Z" fill="#153f7a"/>
-  <text font-size="104" font-weight="900" letter-spacing="-5" fill="#f5e6c4" transform="translate(60 700) rotate(-65.8)">MERVEILLE</text>
-  ${R(0, 0, 1280, 800, '#000', 'filter="url(#litho)" opacity=".2"')}`);
-
-// ---- Rose Window
-const roseScene = svg(`<defs><radialGradient id="stone" cx=".55" cy=".42" r=".8"><stop offset="0" stop-color="#5a5f7c"/><stop offset=".6" stop-color="#2b2e44"/><stop offset="1" stop-color="#141624"/></radialGradient></defs>
-  ${R(0, 0, 1280, 800, 'url(#stone)')}${range(9).map((r) => range(9).map((c) => `<rect x="${c * 160 - (r % 2) * 80}" y="${r * 92}" width="158" height="90" fill="none" stroke="#0003" stroke-width="3"/>`).join('')).join('')}
-  <path d="M286 800V330C286 170 520 60 760 10C1000 60 1234 170 1234 330V800" fill="#0c0d16" fill-opacity=".4" stroke="#0c0d16" stroke-width="16"/><path d="M286 800V330C286 170 520 60 760 10C1000 60 1234 170 1234 330V800" fill="none" stroke="#8a8fb0" stroke-width="7"/>`);
-
-// ---- Night Shift
-const nightScene = svg(`<defs><radialGradient id="spot" cx=".5" cy=".46" r=".5"><stop offset="0" stop-color="#4d8a72"/><stop offset=".55" stop-color="#1f5145"/><stop offset="1" stop-color="#0f2a25"/></radialGradient><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1512"/><stop offset="1" stop-color="#3a2a20"/></linearGradient></defs>
-  ${R(0, 0, 1280, 800, '#0f2a25')}<ellipse cx="770" cy="350" rx="640" ry="430" fill="url(#spot)"/>${R(0, 690, 1280, 110, 'url(#fl)')}${R(0, 680, 1280, 10, '#081714')}`);
-
-// ---- Gift Shop
-const popScene = svg(`<defs><pattern id="half" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="3.4" fill="#fff" opacity=".35"/></pattern></defs>
-  <path d="M-10 650C240 590 360 710 640 670S1060 590 1290 660V810H-10Z" fill="#23c4e8" stroke="#17131f" stroke-width="5"/><path d="M-10 650C240 590 360 710 640 670S1060 590 1290 660V810H-10Z" fill="url(#half)"/>`);
+const at = (l: { x: number; y: number }) => `left:${(l.x * 100).toFixed(2)}%;top:${(l.y * 100).toFixed(2)}%`;
+const lit = (m: Marks, cls: string, most = 40) => m.lights.slice(0, most).map((l, i) => `<i class="${cls}" style="${at(l)};--r:${(l.r * 100).toFixed(2)}vmin;--d:${((i * 0.77) % 5).toFixed(2)}s"></i>`).join('');
+const motes = (n: number) => Array.from({ length: n }, (_, i) => `<i class="mote" style="--x:${((i * 37) % 100) / 100};--y:${((i * 61) % 100) / 100};--d:${((i * 1.3) % 9).toFixed(1)}s"></i>`).join('');
 
 export const LOOKS: Record<LookId, Look> = {
-  theatre: {
-    id: 'theatre', name: 'Paper Theatre', note: 'A toy theatre of cut paper', side: 'left', scene: theatreScene, drift: theatreDrift,
-    table: { tray: 0x0a2f33, trayAlpha: 0.5, trayLine: 0xfbefd5, frame: [[26, 0x2a1a2b], [23, 0xf2c14e], [10, 0x8a5a2e]], canvas: 0xefe3c8, blank: 0xefe3c8, section: 0xc8382f, cheers: { masterstroke: 'Bravissimo!', brilliant: 'Brilliant!', quick: 'Quick!' } },
-    fonts: () => import('@fontsource-variable/noto-serif/wdth.css'),
+  monet: {
+    id: 'monet', name: 'Water Lilies', artist: 'Claude Monet', short: 'Monet', note: 'Monet’s lily pond at Giverny, sky and willows on the water', side: 'left',
+    palette: ['#18284a', '#2f5a4e', '#3f64a0', '#5f8f5a', '#7d9fd4', '#a7c48a', '#e78fb3', '#e9ecf7'],
+    drift: (m) => `<i class="shimmer"></i>${lit(m, 'glint', 14)}`,
+    table: { tray: 0x18284a, trayAlpha: 0.42, trayLine: 0xe9ecf7, frame: [[26, 0x2a2418], [22, 0xd8b25a], [12, 0x9c7a35], [5, 0x5e4a1e]], canvas: 0xf3eee0, blank: 0xf3eee0, section: 0x3f64a0, cheers: { masterstroke: 'Impression!', brilliant: 'Luminous!', quick: 'Quick!' } },
+    fonts: () => Promise.all([import('@fontsource/eb-garamond/latin-400.css'), import('@fontsource/eb-garamond/latin-700.css'), import('@fontsource/cormorant-garamond/latin-600.css'), import('@fontsource/cormorant-garamond/latin-700.css'), import('@fontsource/cormorant-garamond/latin-600-italic.css')]),
   },
-  affiche: {
-    id: 'affiche', name: 'Affiche', note: 'A Paris street poster in four inks', side: 'right', scene: afficheScene, drift: '<i class="dots"></i>',
-    table: { tray: 0x1b1a1f, trayAlpha: 0.22, trayLine: 0x1b1a1f, frame: [[22, 0x1b1a1f], [17, 0xf5e6c4], [6, 0x1b1a1f]], canvas: 0xefe3c8, blank: 0xefe3c8, section: 0xe63b22, cheers: { masterstroke: 'Merveille!', brilliant: 'Épatant!', quick: 'Vite!' } },
-    fonts: () => Promise.all([import('@fontsource/poppins/latin-400.css'), import('@fontsource/poppins/latin-700.css'), import('@fontsource/poppins/latin-900.css')]),
+  vangogh: {
+    id: 'vangogh', name: 'Starry Night', artist: 'Vincent van Gogh', short: 'Van Gogh', note: 'A night sky that swirls, as Van Gogh painted it at Saint-Rémy in 1889', side: 'left',
+    palette: ['#0d1a3f', '#1b3d2f', '#1f4fa0', '#3a78c2', '#7fb0dd', '#c9b44a', '#f5d547', '#f9f1c8'],
+    drift: (m) => lit(m, 'star'),
+    table: { tray: 0x0d1a3f, trayAlpha: 0.55, trayLine: 0xf9f1c8, frame: [[26, 0x0a1230], [21, 0xc9b44a], [9, 0x6b5a1e]], canvas: 0xf2ead2, blank: 0xf2ead2, section: 0x1f4fa0, cheers: { masterstroke: 'Starry!', brilliant: 'Brilliant!', quick: 'Swift!' } },
+    fonts: () => Promise.all([import('@fontsource/alegreya-sans/latin-400.css'), import('@fontsource/alegreya-sans/latin-700.css'), import('@fontsource/alegreya-sans/latin-800.css'), import('@fontsource/caveat-brush/latin-400.css')]),
   },
-  rose: {
-    id: 'rose', name: 'Rose Window', note: 'A cathedral that lights up as you play', side: 'left', scene: roseScene, drift: '<i class="light"></i>',
-    table: { tray: 0x0c0d16, trayAlpha: 0.55, trayLine: 0x8a8fb0, frame: [[24, 0x0c0d16], [16, 0x8a8fb0], [8, 0x0c0d16]], canvas: 0xd9d4c4, blank: 0xd9d4c4, section: 0xb8860b, cheers: { masterstroke: 'Radiant!', brilliant: 'Luminous!', quick: 'Quick!' } },
-    fonts: () => Promise.all([import('@fontsource/libertinus-serif/latin-400.css'), import('@fontsource/libertinus-serif/latin-600.css'), import('@fontsource/libertinus-serif/latin-700.css')]),
+  hokusai: {
+    id: 'hokusai', name: 'Floating World', artist: 'Katsushika Hokusai', short: 'Hokusai', note: 'A woodblock print: Fuji beyond the waves. Ukiyo-e means “pictures of the floating world”', side: 'left',
+    palette: ['#14233f', '#1f4e79', '#4f7fa6', '#9fb8c8', '#c7a77a', '#d96c4a', '#e9d8b4', '#f6efe0'],
+    drift: () => '<i class="mist a"></i><i class="mist b"></i>',
+    table: { tray: 0x14233f, trayAlpha: 0.4, trayLine: 0xf6efe0, frame: [[24, 0x14233f], [19, 0x5a3e26], [7, 0x14233f]], canvas: 0xf6efe0, blank: 0xf6efe0, section: 0xd96c4a, cheers: { masterstroke: 'Great wave!', brilliant: 'Brilliant!', quick: 'Swift!' } },
+    fonts: () => Promise.all([import('@fontsource/zen-kaku-gothic-new/latin-400.css'), import('@fontsource/zen-kaku-gothic-new/latin-700.css'), import('@fontsource/shippori-mincho-b1/latin-700.css'), import('@fontsource/shippori-mincho-b1/latin-800.css')]),
   },
-  night: {
-    id: 'night', name: 'Night Shift', note: 'A museum after closing, by torchlight', side: 'left', scene: nightScene, drift: '<i class="torch"></i>',
-    table: { tray: 0x081714, trayAlpha: 0.5, trayLine: 0x9db8a9, frame: [[24, 0x14110c], [20, 0xc9a24c], [6, 0x7d5f22]], canvas: 0xefe3c8, blank: 0xefe3c8, section: 0x0f7a4a, cheers: { masterstroke: 'Clean getaway!', brilliant: 'Smooth!', quick: 'Quick!' } },
-    fonts: () => Promise.all([import('@fontsource/barlow/latin-400.css'), import('@fontsource/barlow/latin-600.css'), import('@fontsource/barlow/latin-700.css')]),
+  seurat: {
+    id: 'seurat', name: 'Grande Jatte', artist: 'Georges Seurat', short: 'Seurat', note: 'A Sunday by the Seine in dots of pure colour, as Seurat painted La Grande Jatte', side: 'left',
+    palette: ['#23331f', '#4b3b6b', '#2f6f8f', '#4f8a3a', '#e0823a', '#9cc35a', '#f0d36a', '#f3efe2'],
+    drift: () => '<i class="sun"></i>',
+    table: { tray: 0x23331f, trayAlpha: 0.35, trayLine: 0xf3efe2, frame: [[24, 0x23331f], [19, 0x4b3b6b], [8, 0xe0823a]], canvas: 0xf3efe2, blank: 0xf3efe2, section: 0x2f6f8f, cheers: { masterstroke: 'Spot on!', brilliant: 'Brilliant!', quick: 'Quick!' } },
+    fonts: () => Promise.all([import('@fontsource/jost/latin-400.css'), import('@fontsource/jost/latin-600.css'), import('@fontsource/jost/latin-700.css'), import('@fontsource/bodoni-moda/latin-700.css'), import('@fontsource/bodoni-moda/latin-900.css'), import('@fontsource/bodoni-moda/latin-700-italic.css')]),
   },
-  pop: {
-    id: 'pop', name: 'Gift Shop', note: 'Old masters as a sheet of stickers', side: 'left', scene: popScene, drift: '<i class="checks"></i>',
-    table: { tray: 0xffffff, trayAlpha: 0.85, trayLine: 0x17131f, frame: [[26, 0x17131f], [21, 0xffffff], [7, 0x17131f]], canvas: 0xefe3c8, blank: 0xefe3c8, section: 0x17131f, cheers: { masterstroke: 'Yum!', brilliant: 'Tasty!', quick: 'Zip!' } },
-    fonts: () => Promise.all([import('@fontsource/rubik/latin-400.css'), import('@fontsource/rubik/latin-700.css'), import('@fontsource/rubik/latin-900.css')]),
+  cezanne: {
+    id: 'cezanne', name: 'Sainte-Victoire', artist: 'Paul Cézanne', short: 'Cézanne', note: 'Cézanne’s mountain in Provence, built from patches of colour', side: 'left',
+    palette: ['#2c3a4a', '#4a6b4e', '#8a8fc0', '#9a6b4a', '#c98a52', '#93b0c9', '#d9c38f', '#eee6d2'],
+    drift: () => '<i class="cloud"></i>',
+    table: { tray: 0x2c3a4a, trayAlpha: 0.4, trayLine: 0xeee6d2, frame: [[26, 0x2a1e14], [22, 0x9a6b4a], [9, 0xc98a52]], canvas: 0xeee6d2, blank: 0xeee6d2, section: 0x4a6b4e, cheers: { masterstroke: 'Solid!', brilliant: 'Brilliant!', quick: 'Quick!' } },
+    fonts: () => Promise.all([import('@fontsource/libertinus-serif/latin-400.css'), import('@fontsource/libertinus-serif/latin-700.css'), import('@fontsource/fraunces/latin-700.css'), import('@fontsource/fraunces/latin-900.css')]),
+  },
+  vermeer: {
+    id: 'vermeer', name: 'Window Light', artist: 'Johannes Vermeer', short: 'Vermeer', note: 'A quiet room in Delft, light falling from a window on the left', side: 'right',
+    palette: ['#1c1a1f', '#2d3f7a', '#5a4d3d', '#8f8775', '#c49a3a', '#c9c2ad', '#e8c45a', '#f1ece0'],
+    drift: (m) => `${m.lights[0] ? `<i class="beam" style="${at(m.lights[0])}"></i>` : ''}${motes(16)}`,
+    table: { tray: 0x1c1a1f, trayAlpha: 0.5, trayLine: 0xf1ece0, frame: [[26, 0x0e0c0e], [21, 0x1c1a1f], [8, 0xc49a3a]], canvas: 0xf1ece0, blank: 0xf1ece0, section: 0x2d3f7a, cheers: { masterstroke: 'Exquisite!', brilliant: 'Brilliant!', quick: 'Quick!' } },
+    fonts: () => Promise.all([import('@fontsource/eb-garamond/latin-400.css'), import('@fontsource/eb-garamond/latin-700.css'), import('@fontsource/im-fell-english/latin-400.css'), import('@fontsource/im-fell-english/latin-400-italic.css')]),
   },
 };
 /** The first is everyone's; each boss defeated hands over the next. */
-export const LOOK_ORDER: LookId[] = ['theatre', 'affiche', 'rose', 'night', 'pop'];
+export const LOOK_ORDER: LookId[] = ['monet', 'vangogh', 'hokusai', 'seurat', 'cezanne', 'vermeer'];
 export const isLook = (id: unknown): id is LookId => LOOK_ORDER.includes(id as LookId);
 /** Looks owned after defeating this many bosses, over all campaigns. */
 export const unlocked = (bosses: number): LookId[] => LOOK_ORDER.slice(0, 1 + Math.max(0, Math.min(bosses, LOOK_ORDER.length - 1)));
 
-/** Dresses the page. */
-export function wear(id: LookId): Look {
-  const look = LOOKS[id], body = document.body;
-  body.dataset.look = id;
-  body.classList.toggle('right', look.side === 'right');
-  document.getElementById('scene')!.innerHTML = look.scene;
-  document.getElementById('drift')!.innerHTML = look.drift;
-  void look.fonts().catch(() => { /* the fallback type stays */ });
-  return look;
+// ---- the studio: a look of your own
+export type FrameId = 'own' | 'gilt' | 'walnut' | 'ebony' | 'silver' | 'white' | 'lacquer';
+export interface FrameStyle { name: string; golds: number; rings: [number, number][] | null }
+/** Frames for a look of your own; each wants so many paintings hung in gold. */
+export const FRAMES: Record<FrameId, FrameStyle> = {
+  own: { name: 'The look’s own', golds: 0, rings: null },
+  gilt: { name: 'Gilt', golds: 0, rings: [[28, 0x2a1d0c], [24, 0xe0b34a], [16, 0xa8792a], [9, 0xf0d27a], [4, 0x6b4a14]] },
+  walnut: { name: 'Walnut', golds: 1, rings: [[26, 0x1e130b], [21, 0x6a4428], [9, 0x3a2414]] },
+  ebony: { name: 'Ebony', golds: 3, rings: [[26, 0x050505], [20, 0x18141a], [6, 0xb08a3a]] },
+  silver: { name: 'Silver leaf', golds: 6, rings: [[26, 0x2a2c30], [21, 0xc9ccd2], [12, 0x8d929a], [5, 0xe6e8ec]] },
+  white: { name: 'Gallery white', golds: 10, rings: [[24, 0x8a8478], [20, 0xf4f0e6], [6, 0xd8d2c4]] },
+  lacquer: { name: 'Red lacquer', golds: 15, rings: [[26, 0x1a0606], [21, 0xa8231c], [8, 0x1a0606]] },
+};
+export const FRAME_ORDER = Object.keys(FRAMES) as FrameId[];
+export const isFrame = (id: unknown): id is FrameId => FRAME_ORDER.includes(id as FrameId);
+/** Brushwork from one look, colours from a look or a hung painting, a frame, and the seed it was painted with. */
+export interface Mine { brush: LookId; from: string; colors: string[]; frame: FrameId; seed: number }
+export const firstMine = (): Mine => ({ brush: 'monet', from: 'monet', colors: [...LOOKS.monet.palette], frame: 'own', seed: 7 });
+const hex = /^#[0-9a-f]{6}$/i;
+export const isMine = (m: unknown): m is Mine => {
+  const x = m as Partial<Mine> | null;
+  return !!x && isLook(x.brush) && typeof x.from === 'string' && Array.isArray(x.colors) && x.colors.length === 8 && x.colors.every((c) => typeof c === 'string' && hex.test(c)) && isFrame(x.frame) && Number.isFinite(x.seed);
+};
+
+/** Eight colours from an image, darkest first, the way the painters' palettes are ordered. */
+export function paletteFrom(img: CanvasImageSource): string[] {
+  const n = 56, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0, n, n);
+  const d = g.getImageData(0, 0, n, n).data, px: [number, number, number][] = [];
+  for (let i = 0; i < d.length; i += 4) px.push([d[i]!, d[i + 1]!, d[i + 2]!]);
+  // k-means, seeded along the run of lightness so dark and light both get a share
+  px.sort((a, b) => lightness(hexOf(a)) - lightness(hexOf(b)));
+  let centres = Array.from({ length: 8 }, (_, k) => [...px[Math.floor(((k + 0.5) / 8) * px.length)]!] as [number, number, number]);
+  for (let round = 0; round < 8; round++) {
+    const sums = centres.map((): [number, number, number, number] => [0, 0, 0, 0]);
+    for (const p of px) {
+      let best = 0, bd = Infinity;
+      centres.forEach((q, k) => { const dd = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2; if (dd < bd) { bd = dd; best = k; } });
+      const s = sums[best]!; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++;
+    }
+    centres = centres.map((q, k) => { const s = sums[k]!; return s[3] ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : q; });
+  }
+  // Averages come out greyer than the paint they stand for, so each is pushed a little away from grey.
+  const vivid = (q: [number, number, number]): [number, number, number] => { const grey = (q[0] + q[1] + q[2]) / 3; return q.map((v) => Math.max(0, Math.min(255, grey + (v - grey) * 1.3))) as [number, number, number]; };
+  return centres.map((q) => hexOf(vivid(q))).sort((a, b) => lightness(a) - lightness(b));
 }
+
+/** What a worn look comes to: its own, or the studio's mix on top of one. */
+export function resolve(id: Worn, mine: Mine | null): { look: Look; palette: Palette; table: TableLook; seed: number } {
+  if (id === 'mine' && mine) {
+    const look = LOOKS[mine.brush], rings = FRAMES[mine.frame].rings;
+    return { look, palette: mine.colors, table: rings ? { ...look.table, frame: rings } : look.table, seed: mine.seed };
+  }
+  const look = LOOKS[id === 'mine' ? 'monet' : id];
+  return { look, palette: look.palette, table: look.table, seed: 7 };
+}
+
+// ---- painting the page
+let worn: { look: Look; palette: Palette; seed: number } | null = null, painted = { key: '', w: 0, h: 0 }, timer = 0;
+function paintScene(force = false): void {
+  if (!worn) return;
+  const host = document.getElementById('scene')!, dpr = Math.min(devicePixelRatio || 1, 1.5);
+  const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr), key = `${worn.look.id}|${worn.palette.join()}|${worn.seed}`;
+  // A phone's toolbar coming and going changes the height a little: the canvas stretches to cover that.
+  const near = key === painted.key && Math.abs(w - painted.w) < painted.w * 0.12 && Math.abs(h - painted.h) < painted.h * 0.12 && (w > h) === (painted.w > painted.h);
+  if (near && !force) return;
+  painted = { key, w, h };
+  let c = host.querySelector('canvas');
+  if (!c) { host.innerHTML = ''; c = document.createElement('canvas'); host.append(c); }
+  c.width = w; c.height = h;
+  const marks = paintOn(c, worn.look.id, worn.palette, worn.seed);
+  document.getElementById('drift')!.innerHTML = worn.look.drift(marks);
+}
+
+/** Dresses the page, and says how the table should look. */
+export function wear(id: Worn, mine: Mine | null = null): TableLook {
+  const r = resolve(id, mine), body = document.body;
+  body.dataset.look = r.look.id;
+  body.dataset.worn = id;
+  body.classList.toggle('right', r.look.side === 'right');
+  if (!worn) addEventListener('resize', () => { clearTimeout(timer); timer = window.setTimeout(() => paintScene(), 250); });
+  worn = { look: r.look, palette: r.palette, seed: r.seed };
+  paintScene();
+  void r.look.fonts().catch(() => { /* the fallback type stays */ });
+  return r.table;
+}
+
+const minis = new Map<string, string>();
+/** A small painting of a look for its card, as an image. */
+export function miniOf(id: LookId, palette: Palette = LOOKS[id].palette, seed = 7): string {
+  if (typeof document === 'undefined') return '';
+  const key = `${id}|${palette.join()}|${seed}`;
+  let url = minis.get(key);
+  if (!url) {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 200;
+    paintOn(c, id, palette, seed);
+    url = c.toDataURL('image/jpeg', 0.85);
+    minis.set(key, url);
+  }
+  return url;
+}
+/** A strip of the colours, for choosing them. */
+export const swatches = (colors: Palette): string => `<span class="swatches">${colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;

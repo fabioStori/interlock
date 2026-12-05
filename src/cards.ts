@@ -14,7 +14,7 @@ import { BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Run } from './
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { notesOf, type Choice, type Frame } from './store';
-import { LOOK_ORDER, LOOKS, unlocked, type LookId } from './view/looks';
+import { FRAME_ORDER, FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const num = (v: number): string => Math.round(v).toLocaleString('en');
@@ -167,7 +167,7 @@ export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: s
     ${unlock ? unlockHtml(unlock) : ''}
     <div class="row"><button class="big-btn" id="go">To the shop</button></div>`;
 }
-const unlockHtml = (id: LookId): string => `<div class="unlock"><div class="mini" data-mini="${id}">${LOOKS[id].scene}</div><div><b>New look: ${LOOKS[id].name}</b><span>${LOOKS[id].note}</span></div><button class="quiet" data-wear="${id}">Wear it</button></div>`;
+const unlockHtml = (id: LookId): string => `<div class="unlock"><img class="mini" src="${miniOf(id)}" alt=""><div><b>New look: ${LOOKS[id].name}</b><span>${LOOKS[id].note}</span></div><button class="quiet" data-wear="${id}">Wear it</button></div>`;
 
 /** What the label beside a painting tells. A gold frame tells the rest. */
 export function wallLabel(a: Art, gold: boolean): string {
@@ -329,10 +329,35 @@ export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, ba
     ${notes}<div class="row"><button class="big-btn" id="home">Back</button></div>`;
 }
 
-export function looksHtml(bosses: number, worn: LookId): string {
-  const have = unlocked(bosses);
-  return `<h2>Looks</h2><p>Each boss you defeat in the campaign hands you the next look.</p><div class="row looks">${LOOK_ORDER.map((id, i) => {
+/** A frame drawn in CSS the way the table draws it: rings, outer first. */
+const frameCss = (rings: readonly [number, number][], scale: number): string => `box-shadow:${[...rings].reverse().map(([grow, c]) => `0 0 0 ${Math.max(1, Math.round(grow * scale))}px #${c.toString(16).padStart(6, '0')}`).join(',')}`;
+
+export interface Hung { id: string; name: string; src: string }
+export function looksHtml(bosses: number, worn: Worn, mine: Mine, hung: readonly Hung[], golds: number): string {
+  const have = unlocked(bosses), mineLook = LOOKS[mine.brush];
+  const cards = LOOK_ORDER.map((id, i) => {
     const l = LOOKS[id], ok = have.includes(id);
-    return `<button class="lookcard" data-wear="${id}" ${ok ? '' : 'disabled'} aria-pressed="${id === worn}"><div class="mini" data-mini="${id}">${l.scene}</div><b>${l.name}</b><small>${ok ? (id === worn ? 'In use' : l.note) : `Defeat ${plural(i - bosses, 'more boss', 'more bosses')}`}</small></button>`;
-  }).join('')}</div><div class="row"><button class="big-btn" id="home">Back</button></div>`;
+    return `<button class="lookcard" data-wear="${id}" ${ok ? '' : 'disabled'} aria-pressed="${id === worn}"><img class="mini" src="${miniOf(id)}" alt=""><b>${l.name}</b><small class="by">after ${l.artist}</small><small>${ok ? (id === worn ? 'In use' : l.note) : `Defeat ${plural(i - bosses, 'more boss', 'more bosses')}`}</small></button>`;
+  }).join('');
+  const opt = (attr: string, value: string, on: boolean, body: string, off = '', cls = 'opt', title = off) => `<button class="${cls}" data-${attr}="${value}" aria-pressed="${on}" ${off ? 'disabled' : ''} ${title ? `title="${title}"` : ''}>${body}</button>`;
+  const brushes = have.map((id) => opt('brush', id, mine.brush === id, `<b>${LOOKS[id].short}</b>`)).join('');
+  const palettes = have.map((id) => opt('colors', id, mine.from === id, `${swatches(LOOKS[id].palette)}<small>${LOOKS[id].name}</small>`)).join('');
+  const borrowed = hung.map((a) => opt('colors', a.id, mine.from === a.id, `<img src="${a.src}" alt="${esc(a.name)}" loading="lazy">`, '', 'opt thumb', esc(a.name))).join('');
+  const frames = FRAME_ORDER.map((id) => { const f = FRAMES[id], short = f.golds - golds; return opt('frame', id, mine.frame === id, f.name, short > 0 ? `Hang ${plural(short, 'more painting')} in gold` : ''); }).join('');
+  const rings = FRAMES[mine.frame].rings ?? mineLook.table.frame;
+  return `<h2>Looks</h2><p>Each boss you defeat in the campaign hands you the next look.</p><div class="row looks">${cards}</div>
+    <section class="studio" aria-label="Studio">
+      <h3>Studio <small>mix a look of your own. It is worn as you change it</small></h3>
+      <div class="studio-body">
+        <figure class="easel"><img id="studio-view" src="${miniOf(mine.brush, mine.colors, mine.seed)}" alt="Your look" style="${frameCss(rings, 0.32)}" ${worn === 'mine' ? 'class="worn"' : ''}>
+          <figcaption>${swatches(mine.colors)}<span>${worn === 'mine' ? 'In use' : '<button class="link" data-wear="mine">Wear it</button>'}</span></figcaption></figure>
+        <div class="knobs">
+          <div class="knob"><label>Brushwork</label><div class="opts">${brushes}</div></div>
+          <div class="knob"><label>Colours <small>from a look, or from any painting you have hung</small></label><div class="opts">${palettes}</div>${borrowed ? `<div class="opts borrowed">${borrowed}</div>` : '<small class="hint">Hang paintings in the campaign to borrow their colours.</small>'}</div>
+          <div class="knob"><label>Frame <small>${plural(golds, 'painting')} hung in gold</small></label><div class="opts">${frames}</div></div>
+          <div class="row"><button class="quiet" id="repaint">Paint it again</button><button class="quiet" id="surprise">Surprise me</button></div>
+        </div>
+      </div>
+    </section>
+    <div class="row"><button class="big-btn" id="home">Back</button></div>`;
 }

@@ -10,7 +10,7 @@ import { markedPieces } from '../src/core/marks';
 import { Round, SECOND_POINTS, type GameEvent, type RoundSpec } from '../src/core/round';
 import { connected, fittedSections, islands, levelSizes, outsideIn } from '../src/core/sections';
 import { EMPTY, allowed, budget, readPack } from '../src/core/paintbox';
-import { LOOK_ORDER, unlocked } from '../src/view/looks';
+import { firstMine, FRAMES, isMine, LOOK_ORDER, resolve, unlocked } from '../src/view/looks';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
 const SHAPES = Object.keys(MASKS) as Exclude<Shape, 'rect'>[];
@@ -400,9 +400,22 @@ describe('marks', () => {
 });
 
 it('hands over one look for each boss until none is left', () => {
-  expect(unlocked(0)).toEqual(['theatre']);
-  expect(unlocked(4)).toEqual(LOOK_ORDER);
+  expect(unlocked(0)).toEqual(['monet']);
+  expect(unlocked(4)).toEqual(LOOK_ORDER.slice(0, 5));
   expect(unlocked(5)).toEqual(LOOK_ORDER);
+  expect(unlocked(9)).toEqual(LOOK_ORDER);
+});
+
+it('keeps a look of your own only when it is whole, and dresses it in its frame', () => {
+  expect(isMine(firstMine())).toBe(true);
+  expect(isMine({ ...firstMine(), colors: ['#000000'] })).toBe(false);
+  expect(isMine({ ...firstMine(), brush: 'theatre' })).toBe(false);
+  expect(isMine({ ...firstMine(), frame: 'plastic' })).toBe(false);
+  const r = resolve('mine', { ...firstMine(), brush: 'vermeer', frame: 'ebony', seed: 12 });
+  expect([r.look.id, r.seed]).toEqual(['vermeer', 12]);
+  expect(r.table.frame).toEqual(FRAMES.ebony.rings);
+  expect(resolve('mine', { ...firstMine(), frame: 'own' }).table).toBe(resolve('monet', null).table);
+  expect(resolve('mine', null).look.id).toBe('monet');
 });
 
 describe('the paintbox', () => {

@@ -6,7 +6,7 @@ import { isDifficulty, type DifficultyId } from './core/difficulty';
 import { curio } from './core/items';
 import { readMuseum, type Museum } from './core/museum';
 import { readTwists, type TwistId } from './core/twists';
-import { isLook, unlocked, type LookId } from './view/looks';
+import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 /** A stored value that may be missing, blocked or malformed. */
 export function stored<T>(key: string, fallback: T): T {
@@ -82,12 +82,15 @@ export function nameMix(id: string, name: string | null): void {
   store(MIXES, name ? { ...rest, [id]: name } : rest);
 }
 
-interface Wardrobe { bosses: number; look: LookId }
+interface Wardrobe { bosses: number; look: Worn; mine: Mine }
 export function wardrobe(): Wardrobe {
-  const w = stored<Partial<Wardrobe>>(LOOKS, {}), bosses = Number.isFinite(w.bosses) ? Math.max(0, w.bosses!) : 0;
-  return { bosses, look: isLook(w.look) && unlocked(bosses).includes(w.look) ? w.look : 'theatre' };
+  const w = stored<Partial<Wardrobe>>(LOOKS, {}), bosses = Number.isFinite(w.bosses) ? Math.max(0, w.bosses!) : 0, have = unlocked(bosses);
+  // Looks from before the painted ones, or not yet earned, fall back to the first.
+  const mine = isMine(w.mine) && have.includes(w.mine.brush) ? w.mine : firstMine();
+  return { bosses, look: w.look === 'mine' || (isLook(w.look) && have.includes(w.look)) ? w.look : 'monet', mine };
 }
-export const keepLook = (look: LookId): void => store(LOOKS, { ...wardrobe(), look });
+export const keepLook = (look: Worn): void => store(LOOKS, { ...wardrobe(), look });
+export const keepMine = (mine: Mine): void => store(LOOKS, { ...wardrobe(), mine, look: 'mine' });
 /** Counts a defeated boss and says which look it hands over, if any is left. */
 export function bossDown(): LookId | null {
   const w = wardrobe(), had = unlocked(w.bosses).length, now = unlocked(w.bosses + 1);

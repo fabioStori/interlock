@@ -32,7 +32,7 @@ const onTable = (page: Page) => page.evaluate(() => {
 const strays = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#hud > *, #plaque, #tools, .chip, #curios, #boosters')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1); }).map((e) => e.id || e.className));
 
 test('upright: everything fits, a finger slams, and letting the system take the touch costs nothing', async ({ page, context }) => {
-  for (const look of ['theatre', 'affiche', 'rose', 'night', 'pop']) {
+  for (const look of ['monet', 'vangogh', 'hokusai', 'seurat', 'cezanne', 'vermeer', 'mine']) {
     const errors = await open(page, `?seed=7&auto&look=${look}&curios=glue,block,hot,table,net&boosters=wand,ice,knife`);
     await started(page);
     expect(await page.evaluate(() => document.body.classList.contains('phone'))).toBe(true);

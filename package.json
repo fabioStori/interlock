@@ -10,11 +10,17 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/noto-serif": "5.3.0",
-    "@fontsource/barlow": "5.3.0",
+    "@fontsource/alegreya-sans": "5.3.0",
+    "@fontsource/bodoni-moda": "5.3.0",
+    "@fontsource/caveat-brush": "5.3.0",
+    "@fontsource/cormorant-garamond": "5.3.0",
+    "@fontsource/eb-garamond": "5.3.0",
+    "@fontsource/fraunces": "5.3.0",
+    "@fontsource/im-fell-english": "5.3.0",
+    "@fontsource/jost": "5.3.0",
     "@fontsource/libertinus-serif": "5.3.0",
-    "@fontsource/poppins": "5.3.0",
-    "@fontsource/rubik": "5.3.0",
+    "@fontsource/shippori-mincho-b1": "5.3.0",
+    "@fontsource/zen-kaku-gothic-new": "5.3.1",
     "pixi.js": "8.23.0"
   },
   "devDependencies": {

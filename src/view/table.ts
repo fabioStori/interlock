@@ -51,7 +51,7 @@ export class TableView {
   insets = { left: 0, right: 0, top: 0, bottom: 0 };
   onEvents: (events: GameEvent[]) => void = () => {};
   onGrab: () => void = () => {};
-  look: TableLook = LOOKS.theatre.table;
+  look: TableLook = LOOKS.monet.table;
   blocked = false;
   round!: Round;
   private readonly app: Application;

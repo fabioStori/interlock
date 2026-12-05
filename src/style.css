@@ -7,7 +7,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 body { background: var(--ground); color: var(--on-ground); font: 700 15px/1.25 var(--font); user-select: none; }
 [hidden] { display: none !important; }
 #drift, #scene, #glow, #stage { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
-#scene svg { width: 100%; height: 100%; display: block; }
 #drift i { position: absolute; display: block; }
 /* Never quite 0: a layer first drawn mid-slam stalls the GPU while its shader compiles. The heat meter likewise. */
 #glow { opacity: max(.004, var(--heat, 0)); transition: opacity .5s; }
@@ -209,12 +208,7 @@ fieldset.form legend { font-size: 13px; padding: 0; margin-bottom: 2px; }
 .wall .hung { width: 128px; margin: 0; }
 .wall .hung img { width: 100%; height: 92px; object-fit: cover; border-width: 6px; }
 .wall .hung.empty { height: 92px; border: 3px dashed var(--slot2); display: grid; place-items: center; font-size: 30px; opacity: .6; }
-.mini { position: relative; overflow: hidden; width: 128px; height: 80px; border-radius: 6px; background: #12565c; flex: none; }
-.mini svg { width: 100%; height: 100%; display: block; }
-.mini[data-mini="affiche"] { background: #f6b81a; }
-.mini[data-mini="pop"] { background: #ffd1e5; }
-.lookcard { align-self: stretch; width: 152px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--paper); color: var(--ink); padding: 10px; }
-.lookcard[aria-pressed="true"] { outline: 4px solid var(--accent); }
+.mini { width: 128px; height: 80px; border-radius: 6px; object-fit: cover; display: block; flex: none; background: #0002; }
 .unlock { display: flex; align-items: center; gap: 16px; justify-content: center; background: var(--inset); border-radius: var(--radius); padding: 10px 16px; margin: 10px auto; width: fit-content; text-align: left; }
 .unlock span { display: block; font-weight: 400; }
 body.title :is(#hud, #curios, #boosters, #plaque) { visibility: hidden; }

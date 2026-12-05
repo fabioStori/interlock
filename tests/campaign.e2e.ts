@@ -352,19 +352,19 @@ test('a beaten boss hands over a look, which stays on after a reload', async ({ 
   await page.click('[data-door="0"]');
   await started(page);
   await painting(page);
-  expect(await page.locator('.unlock').textContent()).toContain('Affiche');
+  expect(await page.locator('.unlock').textContent()).toContain('Starry Night');
   await shot(page, 'c8-unlock');
   await page.click('.unlock [data-wear]');
-  expect(await page.evaluate(() => document.body.dataset.look)).toBe('affiche');
+  expect(await page.evaluate(() => document.body.dataset.look)).toBe('vangogh');
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
-  expect(await page.evaluate(() => document.body.dataset.look)).toBe('affiche');
+  expect(await page.evaluate(() => document.body.dataset.look)).toBe('vangogh');
   await page.click('#looks');
   expect(await page.locator('.lookcard:not([disabled])').count()).toBe(2);
   await page.waitForTimeout(600);
   await shot(page, 'c9-looks');
   await page.click('.lookcard >> nth=0');
-  expect(await page.evaluate(() => document.body.dataset.look)).toBe('theatre');
+  expect(await page.evaluate(() => document.body.dataset.look)).toBe('monet');
   await page.click('#home');
   await page.click('#hall');
   await page.waitForTimeout(500);
@@ -388,7 +388,7 @@ test('winning the last boss ends the campaign and clears the save', async ({ pag
 
 test('every look leaves the table, the column and the cards apart, and the last boss stays smooth in it', async ({ page }) => {
   const still = await idle(page);
-  for (const look of ['theatre', 'affiche', 'rose', 'night', 'pop']) {
+  for (const look of ['monet', 'vangogh', 'hokusai', 'seurat', 'cezanne', 'vermeer', 'mine']) {
     const errors = await open(page, `?seed=3&painting=10&curios=face-eye,tree-eye,frame,hot,solo&boosters=knife,ice,wand&look=${look}&auto=campaign`);
     await page.click('[data-door="0"]');
     await started(page);

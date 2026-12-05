@@ -19,10 +19,10 @@ import { Round, type BoardSpec, type GameEvent, type Parts } from './core/round'
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
 import { bindSettings, settingsHtml, startSettings } from './settings';
-import { BEST, dailyLog, firstTip, gallery, keepLook, LOG, mixes, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
+import { BEST, dailyLog, firstTip, gallery, keepLook, keepMine, LOG, mixes, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
 import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
-import { isLook, wear, type LookId } from './view/looks';
+import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import { EYE_COLORS, TableView } from './view/table';
 
@@ -62,14 +62,14 @@ async function main(): Promise<void> {
     view.insets = { left: $('curios').getBoundingClientRect().left, right: innerWidth - $('boosters').getBoundingClientRect().right, top: $('plaque').getBoundingClientRect().bottom + 2, bottom: innerHeight - Math.min(...low) + 4 };
     view.resetCamera();
   }
-  function dress(id: LookId): void {
-    view.look = wear(id).table;
+  function dress(id: Worn): void {
+    view.look = wear(id, wardrobe().mine);
     fit();
   }
   $('links').innerHTML = Array.from({ length: 20 }, (_, i) => `<i style="--n:${i}"></i>`).join('');
   drawCards();
   const asked = ask.text('look');
-  dress(isLook(asked) ? asked : wardrobe().look);
+  dress(isLook(asked) || asked === 'mine' ? asked : wardrobe().look);
   watch(() => { view.shape(phone(), short()); fit(); });
   view.shape(phone(), short());
   fit();
@@ -525,7 +525,7 @@ async function main(): Promise<void> {
     $('learn').onclick = () => practice('title');
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
-    $('looks').onclick = looks;
+    $('looks').onclick = () => looks();
     $('prefs').onclick = () => {
       card(`<h2>Settings</h2>${settingsHtml()}<div class="row"><button class="big-btn" id="home">Back</button></div>`);
       bindSettings($('card'));
@@ -554,18 +554,36 @@ async function main(): Promise<void> {
       $('back').focus();
     };
   }
-  function looks(): void {
-    card(looksHtml(wardrobe().bosses, document.body.dataset.look as LookId));
+  function looks(keepScroll = false): void {
+    const w = wardrobe(), hung = gallery(), at = $('card').scrollTop, draft = w.mine;
+    const walls = art.filter((a) => hung[a.id]).map((a) => ({ id: a.id, name: `${a.title}, ${a.artist}`, src: base + a.file }));
+    const golds = art.filter((a) => hung[a.id] === 'gold').length;
+    card(looksHtml(w.bosses, (document.body.dataset.worn ?? w.look) as Worn, draft, walls, golds));
+    if (keepScroll) $('card').scrollTop = at;
     $('home').onclick = title;
+    // The studio: every change is worn at once.
+    const put = (m: Mine) => { keepMine(m); dress('mine'); sounds.special(); looks(true); };
+    const owned = unlocked(w.bosses), frames = FRAME_ORDER.filter((id) => FRAMES[id].golds <= golds);
+    const colours = async (from: string): Promise<string[]> => (isLook(from) ? [...LOOKS[from].palette] : paletteFrom(await loadImage(walls.find((x) => x.id === from)!.src)));
+    const seed = () => 1 + Math.floor(Math.random() * 1e9);
+    for (const b of $('card').querySelectorAll<HTMLElement>('[data-brush]')) b.onclick = () => put({ ...draft, brush: b.dataset.brush as Mine['brush'] });
+    for (const b of $('card').querySelectorAll<HTMLElement>('[data-colors]')) b.onclick = async () => { const from = b.dataset.colors!; put({ ...draft, from, colors: await colours(from) }); };
+    for (const b of $('card').querySelectorAll<HTMLElement>('[data-frame]')) b.onclick = () => put({ ...draft, frame: b.dataset.frame as Mine['frame'] });
+    $('repaint').onclick = () => put({ ...draft, seed: seed() });
+    $('surprise').onclick = async () => {
+      const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]!, from = pick([...owned, ...walls.map((x) => x.id)]);
+      put({ brush: pick(owned), from, colors: await colours(from), frame: pick(frames), seed: seed() });
+    };
   }
   $('card').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-wear]');
     if (!b) return;
-    const id = b.dataset.wear as LookId;
+    const id = b.dataset.wear as Worn;
     keepLook(id);
     dress(id);
     sounds.special();
-    if (b.classList.contains('lookcard')) for (const x of $('card').querySelectorAll<HTMLElement>('.lookcard')) x.setAttribute('aria-pressed', String(x === b));
+    if ($('card').querySelector('.studio')) looks(true);
+    else if (b.classList.contains('lookcard')) for (const x of $('card').querySelectorAll<HTMLElement>('.lookcard')) x.setAttribute('aria-pressed', String(x === b));
     else { b.textContent = 'On!'; (b as HTMLButtonElement).disabled = true; }
   });
 

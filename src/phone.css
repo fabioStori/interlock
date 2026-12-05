@@ -28,9 +28,9 @@ body.phone #levels i { width: 11px; height: 11px; border-width: 2px; }
 body.phone #tools { grid-area: men; position: relative; margin: 0; }
 body.phone #tools button { display: none; }
 body.phone #tools #pause { display: block; padding: 0; font-size: 13px; box-shadow: none; }
-body.phone #plate { grid-area: nam; position: relative; align-self: center; font-size: clamp(13px, 3.7vw, 15px); line-height: 1.05; text-align: left; overflow: hidden; max-height: 52px; padding: 0 2px; letter-spacing: 0; color: var(--on-ground); background: none; border: 0; }
+body.phone #plate { grid-area: nam; position: relative; align-self: center; font-size: clamp(13px, 3.7vw, 15px); line-height: 1.05; text-align: left; overflow: hidden; max-height: 52px; padding: 3px 8px; letter-spacing: 0; color: var(--glass-text); background: var(--glass); border: 0; }
 body.phone #plate small { font-size: clamp(11px, 3.1vw, 13px); line-height: 1.05; text-wrap: auto; }
-body.phone #hud.boss #plate { color: var(--on-ground); background: none; }
+body.phone #hud.boss #plate { color: var(--go-text); background: var(--go); }
 body.phone #gauges { grid-area: tim; position: relative; gap: 6px; justify-content: flex-end; }
 body.phone #clock-box { width: 46px; height: 46px; border-width: 3px; flex: none; box-shadow: none; padding: 0; text-align: center; }
 body.phone #clock-box label { display: none; }
@@ -49,7 +49,7 @@ body.phone #ticket { grid-area: tic; position: relative; padding: 0 6px; rotate:
 body.phone #formula { gap: 6px; font-size: 16px; justify-content: center; }
 body.phone #formula b { font-size: 23px; letter-spacing: -.03em; }
 body.phone #formula-note { display: none; }
-body.phone #chain { grid-area: cha; position: relative; inset: auto; translate: none; scale: none; width: auto; height: auto; margin: 0; padding: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; align-content: center; align-items: center; background: none; border: 0; border-radius: 0; box-shadow: none; color: var(--on-ground); }
+body.phone #chain { grid-area: cha; position: relative; inset: auto; translate: none; scale: none; width: auto; height: auto; margin: 0; padding: 4px 8px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; align-content: center; align-items: center; background: var(--glass); border: 0; border-radius: var(--radius); color: var(--glass-text); }
 body.phone #chain-label { position: static; grid-row: 1 / 3; grid-column: 1; flex-direction: column; align-items: center; gap: 0; font-size: 12px; line-height: 1; padding: 0; background: none; color: inherit; }
 body.phone #combo { font-size: 22px; line-height: 1; color: inherit; }
 body.phone #links { position: static; grid-column: 2; display: flex; gap: 1px; margin: 0; align-items: stretch; }
@@ -92,57 +92,10 @@ body.phone #coach-dots i { width: 8px; height: 8px; }
 body.phone #coach-next { font-size: 16px; padding: 9px 13px; }
 body.phone #skip { padding: 4px 0; }
 
-/* ---- upright: the looks */
-body.phone #scene svg { width: auto; height: 100%; min-width: 100%; }
-body.phone[data-look="theatre"] #plaque { padding: 4px 15px 7px; }
-body.phone[data-look="theatre"] :is(#reference, #ticket) { box-shadow: 0 3px 6px #0006; }
-body.phone[data-look="theatre"] #combo { color: #ffe28a; }
-body.phone[data-look="theatre"] .chip:not(.empty) { border-top-width: 4px; }
-body.phone[data-look="theatre"] #links i { border-radius: 3px 3px 0 0; box-shadow: none; }
-body.phone[data-look="affiche"] { --line: 3px solid #1b1a1f; }
-body.phone[data-look="affiche"] :is(#plaque, #reference, #ticket, #purse, #coach) { border-width: 3px; }
-body.phone[data-look="affiche"] #plaque .meter { height: 8px; border-width: 1px; }
-body.phone[data-look="affiche"] #plate { font-weight: 900; }
-body.phone[data-look="affiche"] #purse { border-radius: 0; }
-body.phone[data-look="affiche"] #links i.over { opacity: .25; }
-body.phone[data-look="affiche"] .chip:not(.empty) { border-width: 3px; }
-body.phone[data-look="rose"] #plaque { border-width: 2px; border-radius: 20px 20px 6px 6px; padding: 3px 14px 5px; }
-body.phone[data-look="rose"] #reference { border-width: 2px; border-radius: 22px 22px 4px 4px; padding: 3px; }
-body.phone[data-look="rose"] #lid { border-radius: 18px 18px 2px 2px; }
-body.phone[data-look="rose"] #reference.big { border-radius: 40px 40px 4px 4px; padding: 10px; }
-body.phone[data-look="rose"] #reference.big #lid { border-radius: 32px 32px 2px 2px; }
-body.phone[data-look="rose"] #purse { border-width: 3px; }
-body.phone[data-look="rose"] #combo { color: #ffcf5c; }
-body.phone[data-look="rose"] .chip:not(.empty) { border-width: 2px; border-radius: 14px; }
-body.phone[data-look="night"] :is(#plaque, #ticket) { background: #081714cc; }
-body.phone[data-look="night"] #plaque b { font-size: 20px; }
-body.phone[data-look="night"] #plaque .meter { height: 4px; }
-body.phone[data-look="night"] #reference { background: #081714; }
-body.phone[data-look="night"] #reference #lid-title { color: #e9f2e4; }
-body.phone[data-look="night"] #formula b { font-size: 25px; }
-body.phone[data-look="night"] #gauges { justify-content: flex-end; gap: 4px; }
-body.phone[data-look="night"] #clock-box { width: auto; min-width: 52px; padding: 0 2px; border: 0; }
-body.phone[data-look="night"] #clock { font-size: 32px; }
-body.phone[data-look="night"] #clock-box.ice #clock { font-size: 20px; }
-body.phone[data-look="night"] #plate { color: #d7ff4f; } body.phone[data-look="night"] #hud.boss #plate { color: #ff6a4d; }
-body.phone[data-look="night"] #combo { color: #d7ff4f; }
-body.phone[data-look="night"] #links i { border-radius: 1px; }
-body.phone[data-look="pop"] { --line: 3px solid #17131f; }
-body.phone[data-look="pop"] :is(#plaque, #reference, #ticket) { border-width: 3px; box-shadow: 0 0 0 2px #fff; }
-body.phone[data-look="pop"] #plaque { padding: 2px 10px 4px; }
-body.phone[data-look="pop"] #plaque .meter { height: 8px; border-width: 2px; }
-body.phone[data-look="pop"] #formula b { -webkit-text-stroke-width: 4px; }
-body.phone[data-look="pop"] #clock-box { border-width: 4px; box-shadow: 0 0 0 2px #fff; }
-body.phone[data-look="pop"] #purse { border-width: 3px; padding: 0 8px; clip-path: none; border-radius: 12px; }
-body.phone[data-look="pop"] #links i { border: 1px solid #17131f; border-radius: 3px; }
-body.phone[data-look="pop"] #chain .meter { border: 1px solid #17131f; height: 8px; }
-body.phone[data-look="pop"] .chip:not(.empty) { border-width: 3px; box-shadow: 0 0 0 2px #fff; }
-
 /* ---- upright: cards and guide */
 body.phone #overlay { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 body.phone #card { width: calc(100vw - 16px); max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-x: hidden; padding: 16px 12px; }
 body.phone #card h1 { font-size: clamp(46px, 16vw, 72px); }
-body.phone[data-look="pop"] #card h1 { -webkit-text-stroke-width: 7px; }
 body.phone #card h2 { font-size: 27px; }
 body.phone #card ul { padding-left: 20px; margin: 10px 4px; }
 body.phone .row { gap: 8px; margin: 10px 0; }
@@ -172,8 +125,11 @@ body.phone .form.two fieldset { grid-template-columns: 1fr 1fr; }
 body.phone .form :is(select, input) { font-size: 16px; height: 42px; text-overflow: ellipsis; }
 body.phone .wall { gap: 10px; }
 body.phone .wall .hung { width: calc(33% - 8px); }
-body.phone .lookcard { width: calc(50% - 4px); }
-body.phone .mini { width: 100%; max-width: 128px; }
+body.phone .row.looks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+body.phone .lookcard { padding: 8px 8px 10px; font-size: 14px; }
+body.phone .studio { padding: 12px 10px; margin-inline: -4px; }
+body.phone .studio-body { grid-template-columns: 1fr; gap: 6px; }
+body.phone .easel { margin: 8px 18px 4px; }
 body.phone .unlock { flex-direction: column; text-align: center; gap: 8px; width: auto; }
 body.phone #guide { width: 100vw; height: 100dvh; max-height: none; margin: 0; border-radius: 0; padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 12px); font-size: 15px; }
 body.phone #guide header { gap: 8px; margin-bottom: 4px; }
@@ -189,10 +145,8 @@ body.phone #guide :is(th, td) { padding: 1px 5px; }
 /* ---- on its side: the same column as on a computer, only smaller */
 body.short { --hud: clamp(176px, 24vw, 220px); --far: max(8px, env(safe-area-inset-right)); --l: calc(var(--hud) + env(safe-area-inset-left) + 18px); --r: var(--far); }
 body.short.right { --far: max(8px, env(safe-area-inset-left)); --l: var(--far); --r: calc(var(--hud) + env(safe-area-inset-right) + 18px); }
-body.short[data-look="night"] { --l: calc(var(--hud) + env(safe-area-inset-left) + 26px); }
 body.short #hud { left: calc(env(safe-area-inset-left) + 8px); top: 6px; bottom: 6px; gap: 5px; }
 body.short.right #hud { left: auto; right: calc(env(safe-area-inset-right) + 8px); }
-body.short[data-look="night"] #hud { left: 0; top: 0; bottom: 0; width: calc(var(--hud) + env(safe-area-inset-left) + 18px); padding: 6px 9px 6px calc(env(safe-area-inset-left) + 9px); }
 body.short #reference { min-height: 60px; padding: 4px; rotate: none; border-radius: 4px; border-width: 2px; }
 body.short #lid { border-radius: 2px; min-height: 0; }
 body.short #lid-title { display: none; }
@@ -206,9 +160,7 @@ body.short #clock-box { width: 48px; height: 48px; border-width: 3px; }
 body.short #clock-box label { display: none; }
 body.short #clock { font-size: 18px; }
 body.short #clock-box.ice #clock { font-size: 13px; }
-body.short[data-look="night"] #clock-box { width: auto; height: auto; border: 0; } body.short[data-look="night"] #clock { font-size: 30px; }
 body.short #purse { height: 40px; min-width: 48px; font-size: 18px; padding-inline: 8px; border-width: 3px; }
-body.short[data-look="pop"] #purse { padding-inline: 8px; clip-path: none; border-radius: 12px; }
 body.short #chain { position: relative; width: auto; height: auto; margin: 0; scale: none; padding: 2px 6px; border-radius: 4px; border-width: 2px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: center; }
 body.short #chain-label { position: static; grid-row: 1 / 3; flex-direction: column; align-items: center; gap: 0; font-size: 11px; line-height: 1; }
 body.short[data-look] #combo { font-size: 18px; line-height: 1; }
@@ -219,7 +171,6 @@ body.short #cash { font-size: 16px; padding: 4px; }
 body.short #tools button { display: none; }
 body.short #tools #pause { display: block; font-size: 14px; padding: 7px 0; box-shadow: none; }
 body.short #plaque { top: 4px; padding: 2px 16px 4px; gap: 0 10px; border-width: 2px; }
-body.short[data-look="theatre"] #plaque { padding: 2px 34px 6px; }
 body.short #plaque .num { display: flex; align-items: baseline; justify-content: center; gap: 6px; }
 body.short #plaque b { font-size: 19px; }
 body.short #plaque .meter { height: 5px; border-width: 1px; }
