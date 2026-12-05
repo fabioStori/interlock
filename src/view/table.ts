@@ -31,7 +31,7 @@ const EDGES = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]] as const;
 const FAKE_RED = 0xff4b3e;
 
 interface PieceView {
-  sprite: Sprite; shadow: Sprite; flash: Sprite; mark: Graphics | null; rim: Container | null; tag: Container | null;
+  sprite: Sprite; shadow: Sprite; flash: Sprite; mark: Graphics | null; rim: Container | null; tag: Container | null; handed: Graphics | null;
   /** Its back, shown while it lies face down. */
   back: Graphics | null;
   /** How lit it is, 0 to 1; upside down; a tremble before a boss moves it. */
@@ -210,7 +210,7 @@ export class TableView {
       shadow.alpha = 0.5;
       flash.blendMode = 'add';
       flash.visible = false;
-      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, back: round.rules.facedown ? this.cardBack(p) : null, lum: 1, flip: false, jig: 0, ox: 0, oy: 0, wait: 0, glow: 0, glide: null };
+      this.pieces[p] = { sprite: make(this.atlas.pieces[p]!, this.atlas.scale), shadow, flash, mark: null, rim: null, tag: null, handed: null, back: round.rules.facedown ? this.cardBack(p) : null, lum: 1, flip: false, jig: 0, ox: 0, oy: 0, wait: 0, glow: 0, glide: null };
       this.attach(round.table.clusterOf(p), p);
     }
     if (round.rules.dark === 'spot') {
@@ -727,6 +727,7 @@ export class TableView {
     v.pieces.addChild(piece.sprite, piece.flash);
     if (piece.back) v.pieces.addChild(piece.back);
     if (piece.rim) v.pieces.addChild(piece.rim);
+    if (piece.handed) v.pieces.addChild(piece.handed);
     if (piece.mark) v.pieces.addChild(piece.mark);
     if (piece.tag) v.pieces.addChild(piece.tag);
   }
@@ -935,7 +936,7 @@ export class TableView {
     if (!c || c.locked) return;
     const other = duo.hand(c);
     if (other) duo.say((duo.names[other.p] ?? 'The other hand') + ' has it', x, y);
-    else if (d?.sorter !== undefined && d.sorter !== me) duo.say('Wait for a pass', x, y);
+    else if (d?.sorter !== undefined && d.sorter !== me) duo.say(`Wait for ${duo.names[d.sorter] ?? 'the sorter'} to hand it over`, x, y);
     else if (d?.reach) duo.say('Out of reach', x, y);
   }
 
@@ -1027,6 +1028,7 @@ export class TableView {
       view.tag?.position.set(cx - (view.mark ? 24 : 0), cy + (view.mark ? 26 : 0));
       view.tag?.scale.set(view.mark ? 0.8 : 1);
       view.rim?.position.set(x + PAD * CELL, y + PAD * CELL);
+      view.handed?.position.set(x + PAD * CELL, y + PAD * CELL);
     }
   }
 
@@ -1050,7 +1052,7 @@ export class TableView {
     const boxed = new Set([...this.round.box, ...this.round.waiting]), r = this.round, rules = r.rules, quiet = r.settled || this.ending || r.over;
     const lamps = !!(rules.dark || rules.dusk), warn = (rules.thief || rules.shuffle) && r.running && r.frozen <= 0 && !quiet && r.mischief < 0.9 && !this.fx.reduced ? 1 - r.mischief / 0.9 : 0;
     this.weather(dt, quiet);
-    const passed = r.spec.duo?.sorter !== undefined && r.passed.size > 0;
+    const passed = r.spec.duo?.sorter !== undefined && r.passed.size > 0, fitter = PLAYER_COLOURS[1 - (r.spec.duo?.sorter ?? 0)] ?? GOLD;
     this.lights = this.lightSources();
     for (const c of this.round.table.clusters.values()) {
       const v = this.views.get(c.id);
@@ -1074,7 +1076,17 @@ export class TableView {
           piece.oy = Math.abs(piece.oy) < 0.05 ? 0 : piece.oy * decay;
         }
         piece.glow = Math.max(0, piece.glow - dt * 3.2);
-        if (passed && !held && !c.locked) { const t = r.passed.get(p); if (t !== undefined) piece.glow = Math.max(piece.glow, r.elapsed - t <= RELAY_SECONDS ? 0.45 : 0.2); } // passed: the fitter may take it
+        const handed = passed && !held && !c.locked ? r.passed.get(p) : undefined;
+        if (handed !== undefined) { // handed over: outlined in the fitter's colour, and pulsing while it still adds flow
+          if (!piece.handed) {
+            const { cols: k } = this.cut, line = this.cut.polygons[p]!.flatMap(([x, y]) => [(x - (p % k)) * CELL, (y - Math.floor(p / k)) * CELL]);
+            piece.handed = new Graphics().poly(line).fill({ color: fitter, alpha: 0.16 }).stroke({ width: 9, color: fitter, join: 'round' });
+            v.pieces.addChild(piece.handed);
+            if (piece.mark) v.pieces.addChild(piece.mark);
+            if (piece.tag) v.pieces.addChild(piece.tag);
+          }
+          piece.handed.alpha = r.elapsed - handed <= RELAY_SECONDS && !this.fx.reduced ? 0.75 + Math.sin(this.time * 9) * 0.25 : 0.9;
+        } else if (piece.handed) { piece.handed.destroy(); piece.handed = null; }
         if (!held && this.hint.includes(p)) {
           piece.glow = Math.max(piece.glow, this.fx.reduced ? 0.5 : 0.36 + Math.sin(this.time * 9) * 0.14);
           if (!this.fx.reduced && Math.abs(piece.oy) < 12) piece.oy = -Math.abs(Math.sin(this.time * 4.5)) * 11; // a hop shows on any painting
@@ -1256,27 +1268,32 @@ export class TableView {
     return eyes !== undefined ? [at(eyes)] : [at(0), at(1)];
   }
 
-  /** Halves: each player's corners, outlined in their colour. Reach: the middle of the canvas, dashed. */
+  /** Two players, in colour: owned corners, each side under Reach, or the whole canvas in the colour of whoever places on it. */
   private drawDuo(): void {
     const d = this.round.spec.duo;
-    if (!d || (!d.owner && !d.reach)) return;
-    const g = (this.duoMarks = new Graphics()), { rows, cols } = this.cut, layout = this.round.layout, owner = d.owner;
+    if (!d) return;
+    const g = (this.duoMarks = new Graphics()), { rows, cols } = this.cut, layout = this.round.layout;
+    const placer = d.sorter ?? d.eyes ?? d.warden, half = cols / 2;
+    // Whose each cell is: owned corners first, then the side under Reach, then the one who places.
+    const whose = (p: number): number | undefined => d.owner ? d.owner[p] : d.reach ? ((p % cols) + 0.5 < half ? 0 : (p % cols) + 0.5 > half ? 1 : undefined) : placer === undefined ? undefined : 1 - placer;
     const inward = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const, inset = 7;
-    if (owner) for (const who of [0, 1]) {
+    for (const who of [0, 1]) {
+      let any = false;
       for (const p of layout.cells) {
-        if (owner[p] !== who) continue;
+        if (whose(p) !== who) continue;
+        any = true;
         const r = Math.floor(p / cols), c = p % cols, next = [p - cols, p + 1, p + cols, p - 1];
         EDGES.forEach(([x1, y1, x2, y2], i) => {
           const q = next[i]!, out = (i === 1 && c === cols - 1) || (i === 3 && c === 0) || !layout.has(q);
-          if (!out && owner[q] === who) return;
+          if (!out && whose(q) === who) return;
           const [nx, ny] = inward[i]!;
           g.moveTo((c + x1) * CELL + nx * inset, (r + y1) * CELL + ny * inset).lineTo((c + x2) * CELL + nx * inset, (r + y2) * CELL + ny * inset);
         });
       }
-      g.stroke({ width: 7, color: PLAYER_COLOURS[who] ?? GOLD, alpha: 0.8, cap: 'round' });
+      if (any) g.stroke({ width: 7, color: PLAYER_COLOURS[who] ?? GOLD, alpha: 0.8, cap: 'round' });
     }
     if (d.reach) {
-      const x = (cols / 2) * CELL;
+      const x = half * CELL;
       for (let y = -2 * CELL; y < (rows + 2) * CELL; y += 44) g.moveTo(x, y).lineTo(x, y + 24);
       g.stroke({ width: 5, color: 0xffffff, alpha: 0.45 });
     }

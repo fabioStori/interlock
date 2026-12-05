@@ -56,13 +56,13 @@ export function duoRules(i: number, layout: Layout, oneScreen = false): Pick<Rou
 export function challengeLines(i: number, names: readonly string[], oneScreen = false): string[] {
   const a = names[leadAt(i)]!, b = names[1 - leadAt(i)]!;
   const lines: Record<Challenge, string> = {
-    halves: 'Halves: each of you has two corners of the canvas, outlined in your colour. Your own pieces pay up to double',
-    relay: `${a} sorts, ${b} fits: ${a} joins pieces beside the canvas, and ${b} places only pieces ${a} passed. Placing one within 2 seconds of the pass adds flow`,
-    reach: 'Reach: each hand stays on its own side of the middle. Hand pieces over',
-    briefs: 'Briefs: side goals against the clock. Each one met pays points and 5 seconds',
-    sweep: 'Varnishing: a varnish line crosses the canvas each level. Places it passes go grey',
-    eyes: `${a} is the Eyes and carries the lamp; ${b} is the Hands and moves the pieces`,
-    warden: `${a} is the Warden: pins up to 3 groups where no magpie can take them, and places none. ${b} builds`,
+    halves: `${names[0]} has the two blue corners, ${names[1]} the two orange ones. Pieces you place in your own corners pay up to double`,
+    relay: `${a} joins loose pieces beside the canvas but can’t place any. Each group ${a} puts down lights up in ${b}’s colour, and ${b} places only lit pieces. Placing one within 2 seconds adds flow`,
+    reach: `${names[0]} works the left side, outlined in blue, ${names[1]} the right, in orange. No hand crosses the middle line, so leave pieces near it for the other`,
+    briefs: 'Now and then a side goal with its own short clock. Each one met pays points and 5 seconds; a missed one costs nothing',
+    sweep: 'Part way through each level, a varnish line crosses the canvas from left to right. Empty places it passes go grey for good',
+    eyes: `Only ${a} sees the painting and carries the lamp that lights the room. ${b} moves the pieces, seeing them only where the lamp shines`,
+    warden: `A magpie takes a loose piece every 5 seconds. ${a} taps up to 3 groups to pin them out of its reach, and places none. ${b} builds`,
   };
   return challengesAt(i, oneScreen).map((c) => lines[c]);
 }
@@ -82,10 +82,11 @@ export function roleLines(i: number, names: readonly string[], oneScreen = false
   return challengesAt(i, oneScreen).map((c) => lines[c]);
 }
 
+/** Each challenge's short name. */
+export const CHALLENGE_NAMES: Record<Challenge, string> = { halves: 'Halves', relay: 'Sort and fit', reach: 'Reach', briefs: 'Briefs', sweep: 'Varnishing', eyes: 'Eyes and Hands', warden: 'Builder and Warden' };
 /** Short names of what a painting asks, for a door. */
 export function challengeNames(i: number, oneScreen = false): string {
-  const names: Record<Challenge, string> = { halves: 'Halves', relay: 'Sort and fit', reach: 'Reach', briefs: 'Briefs', sweep: 'Varnishing', eyes: 'Eyes and Hands', warden: 'Builder and Warden' };
-  return challengesAt(i, oneScreen).map((c) => names[c]).join(' and ');
+  return challengesAt(i, oneScreen).map((c) => CHALLENGE_NAMES[c]).join(' and ');
 }
 
 /** For the plaque, by player: pieces of each part, in all, the biggest group, and mistakes. */

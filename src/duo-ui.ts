@@ -6,7 +6,8 @@ import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standin
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
 import { USUAL } from './core/difficulty';
-import { awards, challengeLines, challengeNames, creditLine, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines } from './core/duo';
+import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, challengesAt, creditLine, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, type Challenge } from './core/duo';
+import { lessonHtml, nameTag, newRules, tagged } from './duo-lessons';
 import { booster, curio, SHELVES, type ShelfId } from './core/items';
 import type { Commission } from './core/mix';
 import { Round, type LevelEnd, type RoundSpec } from './core/round';
@@ -65,6 +66,9 @@ export class DuoUi {
   private outcome: { o: Outcome; goal: number } | null = null;
   private animDone = false;
   private hello: ((name: string) => void) | null = null;
+  /** Who has read the pictures of this painting's new rules, by player, and for which painting. */
+  private reads = [false, false];
+  private readsFor = -1;
   private welcomed = false;
 
   constructor(host: DuoHost) { this.host = host; }
@@ -270,9 +274,13 @@ export class DuoUi {
     const c = this.c!, s = this.session!, pair = this.pair;
     for (const x of pair) { const a = c.art[x.art]; if (a) void loadImage(this.host.base + a.file); }
     document.body.classList.add('title');
+    this.readUp();
+    if (this.fresh.length && !this.reads[s.me]) { this.lesson(); return; }
     this.host.card(choiceHtml(c, pair, this.host.base));
     pair.forEach((x, i) => { if (x.commission) $('card').querySelector(`[data-door="${i}"]`)?.insertAdjacentHTML('beforeend', commissionHtml(x.commission, this.host.art)); });
-    $('card').querySelector('.doors')?.insertAdjacentHTML('beforebegin', `${this.planHtml()}<p>Either of you can choose.</p>`);
+    const other = 1 - s.me, waiting = !this.readAll;
+    $('card').querySelector('.doors')?.insertAdjacentHTML('beforebegin', `${this.planHtml()}${this.lessonsHtml()}<p class="${waiting ? 'lesson-wait' : ''}">${waiting ? `Waiting for ${nameTag(s.names, other)} to read the new rule` : 'Either of you can choose.'}</p>`);
+    if (waiting) for (const b of $('card').querySelectorAll<HTMLButtonElement>('[data-door]')) b.disabled = true;
     const quit = $('quit');
     quit.textContent = s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit';
     quit.onclick = () => this.leave();
@@ -284,17 +292,73 @@ export class DuoUi {
       sounds.pick();
     };
   }
+  /** Rules this painting asks for that the campaign has not asked for before. */
+  private get fresh(): Challenge[] { return this.c ? newRules(this.c.index, this.one) : []; }
+  private readUp(): void { if (this.c && this.readsFor !== this.c.index) { this.readsFor = this.c.index; this.reads = [false, false]; } }
+  /** Both have read the new rules, or there are none: the doors open. */
+  private get readAll(): boolean { this.readUp(); return !this.fresh.length || (this.reads[0]! && this.reads[1]!); }
+  /** Before a painting with a rule met for the first time: how it goes, in pictures. Both read it before either chooses. */
+  private lesson(): void {
+    const c = this.c!, s = this.session!, fresh = this.fresh;
+    this.host.card(`<h2>${fresh.length > 1 ? 'New rules' : 'A new rule'}</h2>
+      <p class="lesson-roles">${roleLines(c.index, s.names, this.one).map((l) => this.named(l)).join('<br>')}</p>
+      ${fresh.map((ch) => lessonHtml(ch, c.index, s.names)).join('')}
+      <div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
+    const ok = $('lesson-ok');
+    ok.focus();
+    ok.onclick = () => this.readIt();
+  }
+  private readIt(): void {
+    const s = this.session, c = this.c;
+    if (!s || !c) return;
+    this.readUp();
+    if (!s.link) this.reads = [true, true];
+    else {
+      this.reads[s.me] = true;
+      if (s.guest) s.send({ t: 'ask', what: 'read', value: String(c.index) });
+      else s.send({ t: 'read', index: c.index, reads: this.reads });
+    }
+    sounds.pick();
+    this.doors();
+  }
+  /** The other read the new rules: the doors open, or they wait on. */
+  private otherRead(index: number, reads: unknown): void {
+    const c = this.c, s = this.session;
+    if (!c || !s || index !== c.index || c.phase !== 'choice') return;
+    this.readUp();
+    const r = Array.isArray(reads) ? reads : [];
+    if (s.guest) this.reads[0] = this.reads[0] || r[0] === true;
+    else { this.reads[1] = true; s.send({ t: 'read', index: c.index, reads: this.reads }); }
+    if (this.reads[s.me]) this.doors();
+  }
+  /** Names in a line of text, each in its player's colour. */
+  private named(line: string): string {
+    const n = this.session!.names;
+    let out = esc(line);
+    [0, 1].sort((x, y) => n[y]!.length - n[x]!.length).forEach((p) => { out = out.split(esc(n[p]!)).join(`\u0001${p}\u0001`); });
+    return tagged(out.replace(/\u0001(\d)\u0001/g, (_, p: string) => nameTag(n, Number(p))));
+  }
+  /** The pictures of every rule at this painting, folded away. */
+  private lessonsHtml(i = this.c!.index): string {
+    return `<details class="how lessons"><summary>How it works, in pictures</summary>${challengesAt(i, this.one).map((ch) => lessonHtml(ch, i, this.session!.names)).join('')}</details>`;
+  }
   /** Both at one screen: nothing can be hidden from either. */
   private get one(): boolean { return !this.session?.link; }
   /** What this painting asks of the two, by name. */
   private planHtml(i = this.c!.index): string {
-    return `<div class="duo-plan"><b class="kicker">${esc(challengeNames(i, this.one))}</b><ul>${challengeLines(i, this.session!.names, this.one).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
+    return `<div class="duo-plan"><b class="kicker">${esc(challengeNames(i, this.one))}</b><ul>${this.planLines(i)}</ul></div>`;
+  }
+
+  /** One line a rule; with two rules, each says which it is. */
+  private planLines(i: number): string {
+    const rules = challengesAt(i, this.one), lines = challengeLines(i, this.session!.names, this.one);
+    return lines.map((l, k) => `<li>${rules.length > 1 ? `<b>${esc(CHALLENGE_NAMES[rules[k]!])}:</b> ` : ''}${this.named(l)}</li>`).join('');
   }
 
   private pick(i: number): void {
     this.host.once(async () => {
       const c = this.c, x = this.pair[i];
-      if (!c || c.phase !== 'choice' || !x) return;
+      if (!c || c.phase !== 'choice' || !x || !this.readAll) return;
       c.choose(x);
       this.save();
       sounds.pick();
@@ -680,6 +744,7 @@ export class DuoUi {
           return;
         }
         case 'shop': this.shopMirror(m); return;
+        case 'read': if (typeof m.index === 'number') this.otherRead(m.index, m.reads); return;
       }
       return;
     }
@@ -693,7 +758,8 @@ export class DuoUi {
     if (m.t !== 'ask' || typeof m.what !== 'string' || typeof m.value !== 'string' || m.value.length > 40) return;
     const c = this.c;
     if (!c) return;
-    if (m.what === 'door') { if (c.phase === 'choice' && /^\d$/.test(m.value)) this.pick(Number(m.value)); }
+    if (m.what === 'read') { if (/^\d+$/.test(m.value)) this.otherRead(Number(m.value), null); }
+    else if (m.what === 'door') { if (c.phase === 'choice' && /^\d$/.test(m.value)) this.pick(Number(m.value)); }
     else if (m.what === 'again') { if (c.phase === 'done') this.start(null); }
     else if (ASKS.has(m.what)) this.shopAct(1, m.what, m.value);
   };
@@ -703,7 +769,7 @@ export class DuoUi {
   pauseHtml(): string {
     const s = this.session;
     if (!s || !this.c) return '';
-    return `${this.planHtml()}${s.link ? '' : `<details class="how"><summary>Keys for the second player</summary>${keysHtml()}</details>`}`;
+    return `${this.planHtml()}${this.lessonsHtml()}${s.link ? '' : `<details class="how"><summary>Keys for the second player</summary>${keysHtml()}</details>`}`;
   }
   bindPause(root: HTMLElement): void { if (this.session && !this.session.link) bindKeys(root, (k) => this.session?.keys?.setKeys(k)); }
 

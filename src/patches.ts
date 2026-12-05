@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.17', date: '5 December 2026', title: 'Rules for two, in pictures',
+    notes: [
+      'Two players: before a painting brings a rule for the first time, a short lesson shows how it goes in three small pictures, in your colours. On two devices, neither of you can choose a painting until both have read it.',
+      'The pictures are there again under How it works, before each painting and in the pause.',
+      'More colour on the table: the canvas is outlined in the colour of whoever places on it, each side under Reach in its player’s colour, and groups handed over in Sort and fit light up in the fitter’s colour.',
+      'Clearer rules, with your names in your colours. Reaching for a group that has not been handed over yet now says who to wait for.',
+    ],
+  },
+  {
     version: 'v0.16', date: '5 December 2026', title: 'Nothing over the pieces',
     notes: [
       'On phones, the breakdown of each score now shows over the bar below the table instead of over the bottom pieces. Tap it to close it.',

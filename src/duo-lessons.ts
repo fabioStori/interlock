@@ -1,0 +1,132 @@
+// Before a rule is met for the first time in a campaign for two: three small pictures, in the players' colours, of how it goes.
+import { challengesAt, leadAt, PLAYER_CSS, type Challenge } from './core/duo';
+import { esc } from './cards';
+
+/** Rules at this painting that no painting before it asked for. */
+export function newRules(i: number, oneScreen: boolean): Challenge[] {
+  const before = new Set(Array.from({ length: i }, (_, j) => challengesAt(j, oneScreen)).flat());
+  return challengesAt(i, oneScreen).filter((c) => !before.has(c));
+}
+
+// ---- the pictures: a canvas, pieces, hands (the rings the players move), arrows
+
+const INK = '#2b2238', SKY = '#8db9dc', SAND = '#d8b27a', LEAF = '#8fbf7f', GREY = '#a7a3ad';
+const svg = (body: string) => `<svg viewBox="0 0 160 100" aria-hidden="true">${body}</svg>`;
+const canvas = (x: number, y: number, w: number, h: number, stroke = '#c9962b') =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f4ecd8" stroke="${stroke}" stroke-width="3"/>` +
+  Array.from({ length: Math.floor(w / 16) - 1 }, (_, k) => `<line x1="${x + 16 * (k + 1)}" y1="${y + 2}" x2="${x + 16 * (k + 1)}" y2="${y + h - 2}" stroke="#0001"/>`).join('') +
+  Array.from({ length: Math.floor(h / 16) - 1 }, (_, k) => `<line x1="${x + 2}" y1="${y + 16 * (k + 1)}" x2="${x + w - 2}" y2="${y + 16 * (k + 1)}" stroke="#0001"/>`).join('');
+const piece = (x: number, y: number, fill = SKY) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="${fill}" stroke="${INK}" stroke-width="1.5"/>`;
+/** A piece lit in a player's colour: theirs to take. */
+const lit = (x: number, y: number, colour: string, fill = SKY) => `<rect x="${x - 4}" y="${y - 4}" width="24" height="24" rx="6" fill="${colour}" opacity=".45"/>${piece(x, y, fill)}<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="none" stroke="${colour}" stroke-width="3"/>`;
+const hand = (x: number, y: number, colour: string) => `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${INK}" stroke-width="6" opacity=".5"/><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${colour}" stroke-width="3.5"/>`;
+function arrow(x1: number, y1: number, x2: number, y2: number, colour = INK): string {
+  const a = Math.atan2(y2 - y1, x2 - x1), h = 7, p = (d: number) => `${x2 - h * Math.cos(a + d)},${y2 - h * Math.sin(a + d)}`;
+  return `<line x1="${x1}" y1="${y1}" x2="${x2 - 3 * Math.cos(a)}" y2="${y2 - 3 * Math.sin(a)}" stroke="${colour}" stroke-width="2.5" stroke-dasharray="5 3"/><polygon points="${x2},${y2} ${p(0.5)} ${p(-0.5)}" fill="${colour}"/>`;
+}
+const no = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#d64545" stroke-width="3"/><line x1="${x - 6}" y1="${y + 6}" x2="${x + 6}" y2="${y - 6}" stroke="#d64545" stroke-width="3"/>`;
+const word = (x: number, y: number, text: string, colour = INK, size = 14) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="800" fill="${colour}" text-anchor="middle" font-family="Arial, sans-serif">${text}</text>`;
+const pin = (x: number, y: number, colour: string) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 10}" stroke="${INK}" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="5" fill="${colour}" stroke="${INK}" stroke-width="2"/>`;
+/** Outlines a box inside the canvas, in a player's colour. */
+const side = (x: number, y: number, w: number, h: number, colour: string) => `<rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" rx="2" fill="${colour}" fill-opacity=".14" stroke="${colour}" stroke-width="3.5"/>`;
+const bird = (x: number, y: number) => `<path d="M${x - 9} ${y} q4.5 -6 9 0 q4.5 -6 9 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+const painting = (x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h * 0.55}" fill="${SKY}"/><rect x="${x}" y="${y + h * 0.55}" width="${w}" height="${h * 0.45}" fill="${SAND}"/><circle cx="${x + w * 0.75}" cy="${y + h * 0.25}" r="${h * 0.1}" fill="#f6e27a"/>`;
+
+// ---- the lessons
+
+type Who = (p: number) => string;
+interface Lesson { title: string; steps: [string, string][] }
+
+function lesson(c: Challenge, i: number, who: Who): Lesson {
+  const lead = leadAt(i), A = PLAYER_CSS[lead]!, B = PLAYER_CSS[1 - lead]!, P0 = PLAYER_CSS[0]!, P1 = PLAYER_CSS[1]!, a = who(lead), b = who(1 - lead);
+  switch (c) {
+    case 'halves': return {
+      title: 'Halves',
+      steps: [
+        [svg(canvas(40, 10, 80, 80) + side(40, 10, 40, 40, P0) + side(80, 50, 40, 40, P0) + side(80, 10, 40, 40, P1) + side(40, 50, 40, 40, P1)),
+          `The canvas is split into four corners: two for ${who(0)}, outlined in blue, and two for ${who(1)}, outlined in orange.`],
+        [svg(canvas(40, 10, 80, 80) + side(40, 10, 40, 40, P0) + piece(6, 40) + hand(14, 48, P0) + arrow(26, 42, 52, 26, P0) + word(140, 40, '×2', P0, 20)),
+          'Pieces you place in your own corners pay up to double.'],
+        [svg(canvas(40, 10, 80, 80) + side(40, 10, 40, 40, P0) + side(80, 10, 40, 40, P1) + piece(132, 22) + hand(140, 30, P1) + arrow(130, 42, 60, 58, P1) + hand(52, 66, P0)),
+          'Either of you may place anywhere, but your own corners pay more. Leave pieces near their owner’s corners.'],
+      ],
+    };
+    case 'relay': return {
+      title: 'Sort and fit',
+      steps: [
+        [svg(canvas(84, 14, 64, 72, B) + piece(10, 30) + piece(36, 52, SAND) + hand(44, 60, A) + arrow(38, 48, 30, 40, A) + no(116, 50)),
+          `${a} sorts: picks up loose pieces and joins them beside the canvas. ${a} can’t place pieces on the canvas.`],
+        [svg(canvas(84, 14, 64, 72, B) + lit(18, 40, B) + lit(18, 56, B, SAND) + hand(48, 56, A) + arrow(46, 46, 38, 48, A)),
+          `Each group ${a} puts down lights up in ${b}’s colour. It has been handed over.`],
+        [svg(canvas(84, 14, 64, 72, B) + lit(12, 22, B) + hand(20, 30, B) + arrow(32, 32, 98, 40, B) + piece(18, 66, SAND) + no(40, 74)),
+          `${b} fits: places only lit pieces on the canvas, which is outlined in ${b}’s colour. Placing one within 2 seconds of the handover adds flow.`],
+      ],
+    };
+    case 'reach': return {
+      title: 'Reach',
+      steps: [
+        [svg(canvas(30, 10, 100, 80) + side(30, 10, 50, 80, P0) + side(80, 10, 50, 80, P1) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>'),
+          `A dashed line splits the canvas. ${who(0)} works on the left side, outlined in blue, and ${who(1)} on the right, in orange.`],
+        [svg(canvas(30, 10, 100, 80) + side(30, 10, 50, 80, P0) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>' + piece(58, 40) + hand(66, 48, P0) + arrow(78, 48, 104, 48, '#d64545') + no(112, 48)),
+          'Your hand can’t carry a piece past the middle line.'],
+        [svg(canvas(30, 10, 100, 80) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>' + hand(50, 30, P0) + arrow(56, 34, 68, 44, P0) + piece(70, 44) + hand(96, 70, P1) + arrow(90, 64, 82, 58, P1)),
+          'Leave a piece near the line, and the other carries it across.'],
+      ],
+    };
+    case 'eyes': return {
+      title: 'Eyes and Hands',
+      steps: [
+        [svg(`<rect x="8" y="16" width="66" height="54" rx="4" fill="#fff" stroke="${A}" stroke-width="4"/>` + painting(13, 21, 56, 44) + `<rect x="86" y="16" width="66" height="54" rx="4" fill="#fff" stroke="${B}" stroke-width="4"/>` + canvas(91, 21, 56, 44) + word(41, 90, 'Eyes', A, 13) + word(119, 90, 'Hands', B, 13)),
+          `${a} is the Eyes: only ${a}’s screen shows the finished painting. ${b} is the Hands and sees only the canvas.`],
+        [svg(`<rect width="160" height="100" rx="8" fill="#15102b"/><circle cx="62" cy="50" r="30" fill="${A}" opacity=".22"/><circle cx="62" cy="50" r="16" fill="${A}" opacity=".3"/>` + piece(54, 42) + `<rect x="110" y="30" width="16" height="16" rx="3" fill="#333"/><rect x="18" y="68" width="16" height="16" rx="3" fill="#333"/>` + hand(62, 50, A)),
+          `The room is dark. ${a} carries the lamp: pieces light up where it shines. Click or tap to mark a spot. ${a} moves nothing.`],
+        [svg(`<rect width="160" height="100" rx="8" fill="#15102b"/>` + canvas(84, 14, 64, 72) + `<circle cx="112" cy="40" r="18" fill="${A}" opacity=".3"/>` + hand(112, 40, A) + piece(20, 50) + hand(28, 58, B) + arrow(40, 56, 100, 44, B)),
+          `${b} moves the pieces, and sees them only where the lamp shines. Talk it through: which piece, and where it goes.`],
+      ],
+    };
+    case 'warden': return {
+      title: 'Builder and Warden',
+      steps: [
+        [svg(piece(30, 50) + piece(60, 62, SAND) + piece(100, 40, LEAF) + bird(108, 22) + arrow(110, 36, 140, 12) + `<rect x="128" y="70" width="26" height="20" rx="3" fill="#b98b52" stroke="${INK}" stroke-width="2"/>`),
+          'Every 5 seconds a magpie carries a loose piece back to the box.'],
+        [svg(piece(40, 44) + piece(56, 44, SAND) + pin(56, 38, A) + hand(72, 60, A) + bird(120, 30) + no(120, 50)),
+          `${a} is the Warden: click or tap a group to pin it, and no magpie can take it. Up to 3 pins at once; a fourth frees the oldest. ${a} places nothing on the canvas.`],
+        [svg(canvas(84, 14, 64, 72, B) + piece(16, 44) + piece(32, 44, SAND) + pin(32, 38, A) + hand(24, 70, B) + arrow(36, 66, 100, 50, B)),
+          `${b} builds: places pieces as usual, pinned ones included. The canvas is outlined in ${b}’s colour.`],
+      ],
+    };
+    case 'briefs': return {
+      title: 'Briefs',
+      steps: [
+        [svg(`<rect x="20" y="22" width="120" height="56" rx="8" fill="#fff" stroke="${INK}" stroke-width="2.5"/>` + word(80, 46, 'Place 4 edge pieces', INK, 12) + `<rect x="34" y="58" width="92" height="8" rx="4" fill="#ddd"/><rect x="34" y="58" width="60" height="8" rx="4" fill="#f2c14e"/>`),
+          'Now and then a brief appears: a side goal with its own short clock.'],
+        [svg(word(80, 44, '+ points', '#3c8d4f', 20) + word(80, 74, '+5 seconds', '#3c8d4f', 18)),
+          'Meet it in time for points and 5 more seconds on the clock.'],
+        [svg(`<rect x="20" y="22" width="120" height="56" rx="8" fill="#fff" stroke="${GREY}" stroke-width="2.5" stroke-dasharray="6 4"/>` + word(80, 56, 'Missed: no cost', GREY, 14)),
+          'Miss one and it just goes away. Either of you can work on it.'],
+      ],
+    };
+    case 'sweep': return {
+      title: 'Varnishing',
+      steps: [
+        [svg(canvas(20, 14, 120, 72) + '<rect x="56" y="8" width="16" height="84" fill="#ffd36b" opacity=".3"/><line x1="64" y1="8" x2="64" y2="92" stroke="#e0a91f" stroke-width="5"/>' + arrow(72, 50, 104, 50, '#e0a91f')),
+          'Each level, a varnish line crosses the canvas from left to right, starting part way through the level.'],
+        [svg(canvas(20, 14, 120, 72) + `<rect x="22" y="16" width="42" height="68" fill="${GREY}"/>` + '<line x1="64" y1="8" x2="64" y2="92" stroke="#e0a91f" stroke-width="5"/>' + no(43, 50)),
+          'Empty places it passes are painted grey, and their pieces are gone: no points for them.'],
+        [svg(canvas(20, 14, 120, 72) + piece(24, 18) + piece(24, 34, SAND) + piece(40, 18) + piece(40, 50, SAND) + '<line x1="64" y1="8" x2="64" y2="92" stroke="#e0a91f" stroke-width="5"/>' + piece(110, 56) + arrow(106, 60, 84, 60)),
+          'Fill the left side first, and stay ahead of the line.'],
+      ],
+    };
+  }
+}
+
+/** A name, in its player's colour. */
+export const nameTag = (names: readonly string[], p: number): string => `<b class="name-tag" style="--who:${PLAYER_CSS[p]}">${esc(names[p] ?? '')}</b>`;
+/** "Ana’s" reads as one word: the possessive goes inside the colour. */
+export const tagged = (html: string): string => html.replace(/<\/b>’s\b/g, '’s</b>');
+
+/** The pictures of one rule, as three steps. */
+export function lessonHtml(c: Challenge, i: number, names: readonly string[]): string {
+  const l = lesson(c, i, (p) => nameTag(names, p));
+  return `<div class="lesson" data-lesson="${c}"><b class="kicker">${esc(l.title)}</b><ol>${l.steps.map(([pic, text]) => `<li>${pic}<p>${tagged(text)}</p></li>`).join('')}</ol></div>`;
+}

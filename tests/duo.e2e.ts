@@ -31,7 +31,14 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `test-results
 
 test('two players at one computer: the plan, the second hand, a painting, the plaque and the shared shop', async ({ page }) => {
   const errors = await open(page, '?auto=duo&seed=7&target=2500');
+  // A rule met for the first time comes with pictures first.
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('.lesson .kicker').first().textContent()).toBe('Halves');
+  expect(await page.locator('.lesson li').count()).toBe(3);
+  await shot(page, 'duo-lesson');
+  await page.click('#lesson-ok');
   await page.waitForSelector('.duo-plan');
+  expect(await page.locator('.duo-plan .name-tag').count()).toBeGreaterThan(0);
   expect(await page.locator('.duo-plan .kicker').textContent()).toBe('Halves');
   await shot(page, 'duo-doors');
   await page.click('[data-door="0"]');
@@ -70,6 +77,10 @@ test('two players at one computer: the plan, the second hand, a painting, the pl
   expect(await page.locator('[data-turn="1"]').getAttribute('aria-pressed')).toBe('true');
   await shot(page, 'duo-shop');
   await page.click('#go'); // the next painting
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('.lesson .kicker').first().textContent()).toBe('Sort and fit');
+  await shot(page, 'duo-lesson-relay');
+  await page.click('#lesson-ok');
   await page.waitForSelector('.duo-plan');
   expect(await page.locator('.duo-plan .kicker').textContent()).toBe('Sort and fit');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!));
@@ -92,8 +103,17 @@ test('two devices: the host opens a game, the guest joins with the code, and bot
   await shot(a, 'duo-host-code');
   await b.addInitScript(() => localStorage.setItem('interlock.duo.names', JSON.stringify({ me: 'Ben', friend: 'x' })));
   const errorsB = await open(b, `?duo=tab&join=${code}`);
-  await a.waitForSelector('.duo-plan');
+  // Both read the new rule before either chooses.
+  await a.waitForSelector('#lesson-ok');
+  await b.waitForSelector('#lesson-ok');
+  await b.click('#lesson-ok');
   await b.waitForSelector('.duo-plan');
+  await b.waitForSelector('.lesson-wait');
+  expect(await b.locator('[data-door="1"]').isDisabled()).toBe(true);
+  await a.click('#lesson-ok');
+  await a.waitForSelector('.duo-plan');
+  await b.waitForSelector('[data-door="1"]:not([disabled])');
+  expect(await a.locator('.lesson-wait').count()).toBe(0);
   expect(await b.evaluate(() => (window as any).__game.duo.session.names)).toEqual(['Ana', 'Ben']);
   expect(await a.evaluate(() => (window as any).__game.duo.session.names)).toEqual(['Ana', 'Ben']);
   await b.click('[data-door="1"]'); // the guest chooses; the host decides
