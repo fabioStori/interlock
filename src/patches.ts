@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.30', date: '5 December 2026', title: 'A kinder Sunday',
+    notes: [
+      'The Sunday Painter now has a helper: every 15 seconds a piece is painted in for you, with paint for the palette, but never the last 3 pieces of a level.',
+      'Every 25 seconds a loose piece is given a bonus mark. The next one waits until that one is used.',
+      'Sunday pays 125% after each painting, shown as its own line on the result.',
+      'Your own rules have steps for each of these: pay from 75% to 150%, and the helper and the bonus marks from off to every 5 seconds.',
+      'Goals in your own rules now stop at 120%. Above that, in the simulator, even a strong player on the hardest rules misses the late paintings too often.',
+    ],
+  },
+  {
     version: 'v0.29', date: '5 December 2026', title: 'Levels a painting',
     notes: [
       'A trial setting on the new campaign card: play each painting in 3 levels as usual, in 2 (the first two parts together, then the last), or in 1, the whole painting on one clock.',

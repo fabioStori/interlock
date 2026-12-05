@@ -77,7 +77,7 @@ export interface Save {
   /** Levels a painting, if not 3. */
   levels?: number;
 }
-export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; total: number }
+export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; /** More, or less, by the rules of the campaign. */ rules: number; total: number }
 export interface Outcome { met: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number;
   /** The goal was reached before the end, so the rest placed itself. */ settled: boolean; /** The prize was a supply, with no room for it. */ noRoom: boolean }
 
@@ -301,8 +301,10 @@ export class Campaign {
     const c = this.canvas!, met = r.targetHit, boss = this.plan().boss, gold = r.patched.length === 0, lost = !met;
     this.score += r.score;
     this.gallery.push({ id: this.art[c.art]!.id, score: r.score, gold, met });
-    const pay: Pay = { base: (boss && met ? 6 : 4) + this.doorPay, pace: r.paces + (met ? 3 - this.levelCount : 0), time: Math.min(4, Math.floor(r.secondsLeft / 12)), whole: gold ? r.mods.clearCoins + 1 : 0, clean: met && r.mistakes === 0 ? 2 : 0, total: 0 };
-    pay.total = pay.base + pay.pace + pay.time + pay.whole + pay.clean;
+    const pay: Pay = { base: (boss && met ? 6 : 4) + this.doorPay, pace: r.paces + (met ? 3 - this.levelCount : 0), time: Math.min(4, Math.floor(r.secondsLeft / 12)), whole: gold ? r.mods.clearCoins + 1 : 0, clean: met && r.mistakes === 0 ? 2 : 0, rules: 0, total: 0 };
+    const sum = pay.base + pay.pace + pay.time + pay.whole + pay.clean;
+    pay.rules = Math.round((sum * (this.rules.coins - 100)) / 100);
+    pay.total = sum + pay.rules;
     this.won = met && this.last;
     const reward = met ? c.reward : null;
     this.resume = null;

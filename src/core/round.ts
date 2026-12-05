@@ -1,4 +1,5 @@
 // One timed round. Pure rules: no DOM, no Pixi, time only advances through tick().
+import { HELP_SPARES } from './difficulty.ts';
 import { closest, mostAlike, spareLooks } from './alike.ts';
 import { ClusterTable, type Cluster } from './clusters.ts';
 import { makeRng, type CutStyle } from './cut.ts';
@@ -36,6 +37,8 @@ export type GameEvent =
   | { type: 'primed'; pieces: number[]; alike: number; chips: number }
   /** Painted in by a supply. */
   | { type: 'gesso'; pieces: number[]; chips: number }
+  /** Painted in by the helper of the easiest rules. */
+  | { type: 'helped'; piece: number; chips: number }
   /** The goal is reached, so the rest of the painting completes itself. */
   | Settled
   /** A boss carried a loose piece back to the box, from where it lay; others may have been dealt. */
@@ -95,6 +98,10 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   settle?: boolean;
   /** Off: no look-alikes are painted in. */
   alike?: boolean;
+  /** Seconds between pieces a helper paints in, never the last few of a level. */
+  helper?: number;
+  /** Seconds between bonus marks given to a loose piece, counted once the last one is used. */
+  gift?: number;
   /** Fakes dealt on each level. */
   forgeries?: number;
   /** The part of the painting each cell belongs to, for a painting that comes alive. */
@@ -410,6 +417,9 @@ export class Round {
     this.passed.clear();
     this.handovers = HANDOVERS;
     this.pins = [];
+    this.helpWait = this.spec.helper || Infinity;
+    this.giftWait = this.spec.gift || Infinity;
+    this.gifted = -1;
     this.deal();
     const kinds: Special[] = ['bomb', 'prism', 'row'];
     for (let i = 0; i < this.mods.startBonus; i++) {
@@ -607,10 +617,57 @@ export class Round {
     if (this.settled || this.between) return [];
     const out = [...this.briefTick(dt), ...this.sweepTick()];
     if (this.over || this.between) return out;
+    out.push(...this.helpTick(dt), ...this.giftTick(dt));
+    if (this.over || this.between) return out;
     this.mischief -= dt;
     if (this.mischief > 0) return out;
     this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
     out.push(...(this.rules.thief ? this.steal() : this.stir()));
+    return out;
+  }
+
+  // ---- the helper and gifts of the easiest rules
+
+  private helpWait = Infinity;
+  private giftWait = Infinity;
+  /** The loose piece that was last given a bonus mark. */
+  private gifted = -1;
+  private helpTick(dt: number): GameEvent[] {
+    if (!this.spec.helper || !this.spec.levels) return [];
+    this.helpWait -= dt;
+    if (this.helpWait > 0) return [];
+    this.helpWait = this.spec.helper;
+    const left = [...this.active].filter((p) => !this.table.clusterOf(p).locked);
+    if (left.length <= HELP_SPARES) return [];
+    // One from the box first, so nothing in hand moves; else a loose piece on its own.
+    const boxed = this.box.find((p) => !this.forged.has(p));
+    const lone = this.loose().filter((c) => c.members.length === 1 && !this.forged.has(c.members[0]!) && !this.specials.has(c.members[0]!)).map((c) => c.members[0]!);
+    const piece = boxed ?? lone[Math.floor(this.rng() * lone.length)];
+    if (piece === undefined) return [];
+    this.box = this.box.filter((p) => p !== piece);
+    this.lockHome(piece);
+    this.filled.add(piece);
+    this.numbers.delete(piece);
+    const chips = this.primedPay, out: GameEvent[] = [{ type: 'helped', piece, chips }];
+    this.fillPot(chips);
+    this.wake(out);
+    if (this.complete) { out.push(...this.endLevel()); return out; }
+    this.deal();
+    this.freshen(out);
+    return out;
+  }
+  private giftTick(dt: number): GameEvent[] {
+    if (!this.spec.gift || !this.spec.levels) return [];
+    if (this.gifted >= 0 && this.specials.has(this.gifted) && this.isLoose(this.gifted)) return [];
+    this.gifted = -1;
+    this.giftWait -= dt;
+    if (this.giftWait > 0) return [];
+    const out: GameEvent[] = [], kinds: Special[] = ['bomb', 'prism', 'row'];
+    this.shuffle(kinds);
+    if (!kinds.some((k) => this.pushSpecial(out, k))) return [];
+    this.giftWait = this.spec.gift;
+    const e = out[0];
+    if (e?.type === 'special') this.gifted = e.piece;
     return out;
   }
 

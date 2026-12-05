@@ -505,6 +505,7 @@ export class TableView {
         this.after(0.25, () => { sounds.special(); fx.word(SPECIAL_NAMES[e.kind], at.x, at.y - 34, 'special'); });
       } else if (e.type === 'primed') this.showPrimed(e.pieces, e.alike);
       else if (e.type === 'gesso') this.flashFills(e.pieces, Math.round(e.chips / e.pieces.length), 0.05);
+      else if (e.type === 'helped') this.flashFills([e.piece], e.chips, 0.05);
       else if (e.type === 'turn') this.pieces[e.piece]!.glow = 1;
       else if (e.type === 'alive') {
         const color = KIND_COLORS[e.kind], mid = this.middle(e.cells), at = this.toScreen(mid[0], mid[1]), told = ALIVE[e.kind];

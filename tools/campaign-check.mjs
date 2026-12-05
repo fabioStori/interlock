@@ -37,7 +37,7 @@ const looksFor = (n, rng) => { const sky = .05 + rng() * .3; return Array.from({
 export function paint(camp, canvas, sk, rng, curios, boosters) {
   const layout = camp.layout(canvas), n = layout.rows * layout.cols, rand = () => Math.floor(rng() * 2 ** 24);
   const board = { rows: layout.rows, cols: layout.cols, seed: rand(), layout, cut: canvas.cut, looks: looksFor(n, rng) };
-  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, settle: camp.deals, curios, polish: camp.run.polish, alike: camp.rules.alike, boss: camp.boss()?.id ?? null, ...(camp.rulesAt() ? { rules: camp.rulesAt(), by: camp.ahead()?.by } : {}), memo: camp.deals ? camp.run.memo : {}, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap, kinds: camp.kinds(), ...(startOf(camp.start)?.mods ? { start: startOf(camp.start).mods } : {}) });
+  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, settle: camp.deals, curios, polish: camp.run.polish, alike: camp.rules.alike, helper: camp.rules.helper, gift: camp.rules.gift, boss: camp.boss()?.id ?? null, ...(camp.rulesAt() ? { rules: camp.rulesAt(), by: camp.ahead()?.by } : {}), memo: camp.deals ? camp.run.memo : {}, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap, kinds: camp.kinds(), ...(startOf(camp.start)?.mods ? { start: startOf(camp.start).mods } : {}) });
   if (!camp.deals) boosters = [...boosters]; let done = 0, used = 0;
   for (;;) { const t0 = r.clock; bot(r, sk, rng, boosters); if ([...r.active].every((p) => r.table.clusterOf(p).locked)) done++; used += t0 - r.clock; if (r.over) break; r.patch(); r.nextLevel(); }
   return { score: r.score, done, used, round: r };

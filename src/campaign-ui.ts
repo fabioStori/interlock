@@ -228,7 +228,7 @@ export class CampaignUi {
     const time = ask.whole('time', 1, 9999), levels = c.levels(x, picture.colors);
     if (time) for (const l of levels) l.time = time;
     const round = new Round({
-      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
+      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...(c.rules.helper ? { helper: c.rules.helper } : {}), ...(c.rules.gift ? { gift: c.rules.gift } : {}), ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo, ...(practice ? { rules, ...(ahead!.by ? { by: ahead!.by } : {}) } : {}),
       levels, settle: true, kinds: c.kinds(), ...(startOf(c.start)?.mods ? { start: startOf(c.start)!.mods } : {}), ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });

@@ -875,6 +875,6 @@ function readOutcome(raw: unknown): Outcome | null {
   }
   return {
     met: b(o.met), lost: b(o.lost), won: b(o.won), gold: b(o.gold), score: n(o.score), settled: b(o.settled), noRoom: b(o.noRoom), reward,
-    pay: { base: n(p.base), pace: n(p.pace), time: n(p.time), whole: n(p.whole), clean: n(p.clean), total: n(p.total) },
+    pay: { base: n(p.base), pace: n(p.pace), time: n(p.time), whole: n(p.whole), clean: n(p.clean), rules: n(p.rules), total: n(p.total) },
   };
 }

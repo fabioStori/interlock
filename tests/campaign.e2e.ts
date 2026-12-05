@@ -146,7 +146,6 @@ test('past the goal the painting completes itself, and a win is kept when it is 
   const score = (await state(page)).score, save = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!));
   expect(save.resume.score).toBe(score);
   await page.waitForFunction(() => (window as any).__game.view.varnish);
-  await page.waitForTimeout(1500);
   await shot(page, 'c4c-varnish');
   // Left before the result: the goal comes from the address here, so it is lowered to what was reached.
   await page.goto('/?seed=5&target=3000');
@@ -507,5 +506,26 @@ test('levels a painting: one level puts the whole painting on one clock, with a 
   expect(await page.evaluate(() => (window as any).__game.round.spec.levels.length)).toBe(1);
   await shot(page, 'c19-one-level');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!).levels)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('the Sunday Painter: a helper paints pieces in, a loose piece is given a bonus mark, and more pay', async ({ page }) => {
+  const errors = await open(page, '?seed=11&target=3000');
+  await page.click('#campaign');
+  await page.click('[data-level=sunday]');
+  await expect(page.locator('#card .rules')).toContainText('A piece is painted in every 15s');
+  await page.waitForTimeout(300);
+  await shot(page, 'c20-sunday');
+  await page.click('#go');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await slam(page); // the clock starts with the first piece held
+  const before = await page.evaluate(() => { const r = (window as any).__game.round; r.helpWait = 0.2; r.giftWait = 0.2; return r.filled.size; });
+  await page.waitForFunction((n) => { const r = (window as any).__game.round; return r.filled.size > n && r.specials.size > 0; }, before);
+  await page.waitForTimeout(500);
+  await shot(page, 'c21-helper');
+  await painting(page);
+  await expect(page.locator('.payout')).toContainText('Pay at 125%');
+  await shot(page, 'c22-pay');
   expect(errors).toEqual([]);
 });

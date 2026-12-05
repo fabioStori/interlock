@@ -4,7 +4,7 @@ import { COLLECTIONS, collection, paintingsIn, type Collection } from './core/co
 import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custom';
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
 import type { DailyLog } from './core/daily';
-import { DIFFICULTIES, difficultyOf, RULE_NAMES, rulesOf, STEPS, type Rules } from './core/difficulty';
+import { DIFFICULTIES, difficultyOf, HELP_SPARES, RULE_NAMES, rulesOf, STEPS, type Rules } from './core/difficulty';
 import { BOOSTERS, booster, curio, fill, polishCost, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
 import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
@@ -77,7 +77,8 @@ export function routeHtml(c: Campaign): string {
 /** A short account of a set of rules. */
 export function rulesText(r: Rules): string {
   const parts = [plural(r.tools, 'tool'), r.supplies ? plural(r.supplies, 'supply', 'supplies') : 'no supplies'];
-  return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%. Look-alikes ${r.alike ? 'are painted in' : 'are not painted in'}.`;
+  const kind = [r.coins !== 100 ? `Pay ${r.coins}%.` : '', r.helper ? `A piece is painted in every ${r.helper}s, never the last ${HELP_SPARES} of a level.` : '', r.gift ? `A loose piece is given a bonus mark every ${r.gift}s, once the last one is used.` : ''].filter(Boolean).join(' ');
+  return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%.${kind ? ` ${kind}` : ''} Look-alikes ${r.alike ? 'are painted in' : 'are not painted in'}.`;
 }
 /** Difficulty and collection, before anything is packed. The rules of a campaign are told on the same card. */
 export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>, base: string, pack: boolean, newcomer: boolean, feats: Feats = NO_FEATS): string {
@@ -88,8 +89,8 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
   };
   const level = (d: (typeof DIFFICULTIES)[number]) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === pick.difficulty}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`;
   const own = pick.difficulty !== 'own' ? `<p class="rules">${rulesText(rules)}</p>` : `<div class="rules own">${(Object.keys(STEPS) as (keyof typeof STEPS)[]).map((k) => {
-    const [least, most, by] = STEPS[k], v = rules[k], unit = k === 'goal' || k === 'clock' ? '%' : '';
-    return `<div class="stock step"><span><b>${v}${unit}</b><small>${RULE_NAMES[k]}</small></span><button data-rule="${k},${-by}" ${v > least ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: less">−</button><button data-rule="${k},${by}" ${v < most ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: more">+</button></div>`;
+    const [least, most, by] = STEPS[k], v = rules[k], unit = k === 'goal' || k === 'clock' || k === 'coins' ? '%' : k === 'helper' || k === 'gift' ? 's' : '';
+    return `<div class="stock step"><span><b>${v || !unit.startsWith('s') ? `${v}${unit}` : 'Off'}</b><small>${RULE_NAMES[k]}</small></span><button data-rule="${k},${-by}" ${v > least ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: less">−</button><button data-rule="${k},${by}" ${v < most ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: more">+</button></div>`;
   }).join('')}<button class="stock step" data-rule="alike" aria-pressed="${rules.alike}"><span><b>${rules.alike ? 'On' : 'Off'}</b><small>${RULE_NAMES.alike}</small></span></button></div>`;
   return `<h2>New campaign</h2>
     <details class="how" ${newcomer ? 'open' : ''}><summary>How a campaign works</summary>${howHtml(c)}</details>
@@ -183,7 +184,7 @@ export function standingHtml(c: Campaign, r: Round): string {
 }
 
 export function payRows(rows: readonly (readonly [string, number])[]): string {
-  return `<div class="payout">${rows.filter(([, v]) => v).map(([t, v]) => `<span>${t}</span><b>+$${v}</b>`).join('')}</div>`;
+  return `<div class="payout">${rows.filter(([, v]) => v).map(([t, v]) => `<span>${t}</span><b>${v < 0 ? '−' : '+'}$${Math.abs(v)}</b>`).join('')}</div>`;
 }
 
 export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: string, unlock: LookId | null, boss: string | null, advice: string | null, wall: string): string {
@@ -191,7 +192,7 @@ export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: s
   const why = o.settled ? `You reached the goal of ${num(goal)}, so the rest of the painting placed itself and its time left is paid.` : `You reached the goal of ${num(goal)}.`;
   return `<h2>${head}</h2>${routeHtml(c)}<figure class="hung ${o.gold ? 'gold' : 'patched'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>${wall}
     <p><b>${num(o.score)}</b> points. ${why}${o.gold ? '' : ' Pieces missed when a clock ran out stay grey.'}</p>${advice ? tipHtml(advice) : ''}
-    ${payRows([[boss ? 'Boss' : 'Painting', p.base], ['On pace', p.pace], ['Time left', p.time], ['Nothing left grey', p.whole], ['No mistakes', p.clean]])}
+    ${payRows([[boss ? 'Boss' : 'Painting', p.base], ['On pace', p.pace], ['Time left', p.time], ['Nothing left grey', p.whole], ['No mistakes', p.clean], [`Pay at ${c.rules.coins}%`, p.rules]])}
     ${prizeWon(o)}
     ${unlock ? unlockHtml(unlock) : ''}
     <div class="row"><button class="big-btn" id="go">To the shop</button></div>`;
