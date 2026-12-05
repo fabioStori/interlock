@@ -241,8 +241,20 @@ body.phone .wall .plainbtn .hung { width: 100%; }
 .duo-bar .undo::before { content: "\21B6"; font-size: 17px; line-height: 1; }
 .duo-bar p.small { margin: 0; max-width: 52ch; }
 .credits ul { margin: 7px 0 0; padding-left: 18px; }
-#brief { margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 700; text-align: center; box-shadow: var(--edge); }
-#brief[hidden] { display: none; }
+/* A brief: its card sits under the score, and a painting with briefs leaves room for it. */
+#brief { position: fixed; z-index: 3; left: calc((var(--l) + 100vw - var(--r)) / 2); top: var(--under, 86px); translate: -50% 0; width: min(430px, 100vw - var(--l) - var(--r) - 20px); height: 48px; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; align-content: center; gap: 4px 10px; padding: 5px 12px; border-radius: 10px; background: var(--paper); color: var(--ink); box-shadow: var(--edge); pointer-events: none; }
+#brief .tag { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+#brief .ask { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#brief .got { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#brief .left { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+#brief .left i { display: block; height: 100%; background: #e0a91f; transform-origin: left; }
+#brief.met { background: #e2f3e4; box-shadow: 0 0 0 2px #2f9e5b, var(--edge); }
+#brief.met .tag { color: #2f7d4b; }
+#brief.missed { background: #ece9e4; color: #6a6560; }
+#brief.missed .tag { color: inherit; }
+#brief:is(.met, .missed) { grid-template-columns: auto minmax(0, 1fr); }
+body:not(.briefs) #brief { display: none; }
+#brief.idle, body.title #brief { visibility: hidden; }
 body.duo #boosters kbd { display: none; }
 #boosters .chip.half { outline: 3px dashed var(--who); outline-offset: 2px; }
 #boosters .chip.chosen { outline: 3px solid #ffa24a; outline-offset: 2px; }

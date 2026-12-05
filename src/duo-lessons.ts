@@ -105,7 +105,7 @@ function lesson(c: Challenge, at: DuoAt, who: Who): Lesson {
       title: 'Briefs',
       steps: [
         [svg(`<rect x="20" y="22" width="120" height="56" rx="8" fill="#fff" stroke="${INK}" stroke-width="2.5"/>` + word(80, 46, 'Place 4 edge pieces', INK, 12) + `<rect x="34" y="58" width="92" height="8" rx="4" fill="#ddd"/><rect x="34" y="58" width="60" height="8" rx="4" fill="#f2c14e"/>`),
-          'Now and then a brief appears: a side goal with its own short clock.'],
+          'Now and then a brief appears in a card under the score: a side goal with its own short clock.'],
         [svg(word(80, 44, '+ points', '#3c8d4f', 20) + word(80, 74, '+5 seconds', '#3c8d4f', 18)),
           'Meet it in time for points and 5 more seconds on the clock.'],
         [svg(`<rect x="20" y="22" width="120" height="56" rx="8" fill="#fff" stroke="${GREY}" stroke-width="2.5" stroke-dasharray="6 4"/>` + word(80, 56, 'Missed: no cost', GREY, 14)),

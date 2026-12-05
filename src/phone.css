@@ -72,6 +72,10 @@ body.phone .tip .who { display: block; font-size: 16px; }
 body.phone.title :is(#reference, #tools) { pointer-events: none; }
 /* Words over the table. Hints and score breakdowns never cover the pieces: hints go over the bar above the table, breakdowns over the bar below it. */
 body.phone #tipbox { top: calc(env(safe-area-inset-top) + 4px); left: 8px; right: 8px; width: auto; max-width: none; max-height: calc(var(--bar, 104px) - env(safe-area-inset-top) - 6px); overflow: hidden; translate: none; padding: 5px 12px; font-size: 13.5px; line-height: 1.25; text-wrap: balance; }
+body.phone #brief { top: calc(var(--bar, 104px) + 2px); left: 8px; width: calc(100vw - 16px); translate: none; height: 40px; padding: 3px 10px; gap: 2px 8px; }
+body.phone #brief .ask { font-size: 13px; }
+body.phone #brief .got { font-size: 13px; }
+body.phone #brief .left { height: 4px; }
 body.phone #banner { width: 100%; padding: 0 10px; font-size: 40px; -webkit-text-stroke-width: 6px; }
 body.phone #banner small { white-space: pre-line; font-size: 18px; margin-top: 5px; }
 body.phone #banner.aside { top: calc(var(--bar, 104px) + 12px); transform: translate(-50%, 0); font-size: 28px; }

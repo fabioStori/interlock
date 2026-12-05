@@ -9,7 +9,7 @@ import { arrow, bird, canvas, GREY, INK, LEAF, no, painting, piece, SAND, side, 
 import { store, stored } from './store';
 
 /** What a lesson is about: a bonus piece, a kind rule, an idea, or a rule of a boss. */
-export type Topic = 'sunday' | 'twins' | 'splash' | 'swatch' | 'commission' | Exclude<keyof BossRules, 'strength'>;
+export type Topic = 'sunday' | 'twins' | 'splash' | 'swatch' | 'commission' | 'briefs' | Exclude<keyof BossRules, 'strength'>;
 interface Lesson { title: string; steps: [string, string][] }
 /** What a lesson needs to know about the painting it comes before. */
 export interface At { rules: BossRules; by?: Boss['by']; helper: number; gift: number; /** Help with look-alikes, as in `Rules.alike`. */ alike: number }
@@ -34,6 +34,7 @@ export function topicsAt(c: Campaign, on: ReadonlySet<TwistId>, i = c.index): To
     ...(kinds.includes('bomb') ? ['splash' as const] : []),
     ...(kinds.includes('prism') ? ['swatch' as const] : []),
     ...(on.has('commission') && i >= IDEA_FROM.commission && !c.boss(i) ? ['commission' as const] : []),
+    ...(on.has('briefs') && i >= IDEA_FROM.briefs ? ['briefs' as const] : []),
     ...topicsOf(at.rules),
   ];
 }
@@ -123,6 +124,20 @@ function lesson(t: Topic, at: At): Lesson {
           'While you hold a piece, the commission shows a gold outline. Place all of it with no mistakes, and nothing grey, for the prize.'],
       ],
     };
+    case 'briefs': {
+      const card = (stroke: string, dash = '') => `<rect x="8" y="22" width="144" height="56" rx="8" fill="#fff" stroke="${stroke}" stroke-width="2.5"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+      return {
+        title: 'Briefs',
+        steps: [
+          [svg(card(INK) + word(30, 40, 'BRIEF', HAND, 10) + word(122, 40, '1 of 4', INK, 11) + word(80, 57, 'Place 4 edge pieces', INK, 12) + bar(20, 64, 120, 0.6)),
+            'Now and then a <b>brief</b> appears in a card under the score: a small side goal, like placing 4 edge pieces. Its bar is the time it has left.'],
+          [svg(canvas(84, 12, 66, 76) + piece(84, 12) + piece(100, 12) + piece(116, 12) + glow(132, 12) + piece(132, 12) + word(43, 44, '+ points', '#2f9e5b', 15) + word(43, 68, '+5 seconds', '#2f9e5b', 13)),
+            'Meet it before the bar runs out: points on the score, and 5 more seconds on the clock.'],
+          [svg(card(GREY, '6 4') + word(80, 46, 'Brief missed', GREY, 13) + word(80, 64, 'It cost nothing', GREY, 11)),
+            'Miss one and it goes away, at no cost. Keep painting: another comes a few seconds later.'],
+        ],
+      };
+    }
     case 'forgeries': {
       const n = r.forgeries ?? 1;
       return {

@@ -581,6 +581,35 @@ test('the Sunday Painter: a helper paints pieces in, a loose piece is given a bo
   expect(errors).toEqual([]);
 });
 
+test('briefs: a lesson before the first painting with them, then a card under the score that the table leaves room for, on a phone too', async ({ page }) => {
+  const errors = await open(page, '?seed=7&try=briefs&painting=3', true, true);
+  await page.click('#campaign');
+  await page.click('#go');
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('#card .lesson[data-lesson=briefs]').count()).toBe(1);
+  await page.locator('#card .lesson[data-lesson=briefs]').scrollIntoViewIfNeeded();
+  await shot(page, 'c30-briefs-lesson');
+  await page.click('#lesson-ok');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await page.evaluate(() => { const r = (window as any).__game.round; r.running = true; r.briefWait = 0; });
+  await expect(page.locator('#brief')).toBeVisible();
+  await expect(page.locator('#brief .tag')).toHaveText('Brief');
+  const room = () => page.evaluate(() => { const b = document.getElementById('brief')!.getBoundingClientRect(), p = document.getElementById('plaque')!.getBoundingClientRect(); return [b.top >= p.bottom - 1, (window as any).__game.view.insets.top >= b.bottom - 1]; });
+  expect(await room()).toEqual([true, true]);
+  await page.waitForTimeout(300);
+  await shot(page, 'c31-brief');
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.waitForTimeout(600);
+  await expect(page.locator('#brief')).toBeVisible();
+  expect(await page.evaluate(() => { const b = document.getElementById('brief')!.getBoundingClientRect(); return [b.left >= 0, b.right <= innerWidth, (window as any).__game.view.insets.top >= b.bottom - 1]; })).toEqual([true, true, true]);
+  await shot(page, 'c32-brief-phone');
+  await page.evaluate(() => { (window as any).__game.round.brief.left = 0.01; });
+  await expect(page.locator('#brief.missed')).toContainText('It cost nothing');
+  await shot(page, 'c33-brief-missed-phone');
+  expect(errors).toEqual([]);
+});
+
 test('picture lessons: before each painting its rules, the Sunday helper once, the plate opens them again, and Settings turns them off', async ({ page }) => {
   const errors = await open(page, '?seed=11', true, true);
   await page.click('#campaign');

@@ -46,6 +46,8 @@ async function main(): Promise<void> {
 
   let run = new Run(1, art.length), round: Round | null = null, info = art[0]!, runScore = 0, mode: Mode = 'arcade';
   let playing = false, paused = false, shownScore = 0, lastSecond = 0, formulaUntil = 0, clockTime = 0;
+  /** How the last brief ended, shown in its card for a moment. */
+  let briefEnd: { html: string; cls: string; until: number } | null = null, shownBrief = '';
   let explaining = false, lastParts: { parts: Parts; size: number; gained: number } | null = null, breakdownTimer = 0;
   let clockless = false, noteOf = () => '', aimOf = () => '', rulesOf = () => '';
   let coach: Coach | null = null; // set during the practice round
@@ -56,15 +58,18 @@ async function main(): Promise<void> {
   /** The table fills what the plaque, the cards and the column beside it leave free. */
   function fit(): void {
     if (phone()) {
-      const box = (id: string) => $(id).getBoundingClientRect(), top = Math.max(box('reference').bottom, box('clock-box').bottom), bottom = Math.min(box('chain').top, box('ticket').top);
-      document.body.style.setProperty('--bar', `${Math.round(top)}px`);
+      const box = (id: string) => $(id).getBoundingClientRect(), bar = Math.max(box('reference').bottom, box('clock-box').bottom), bottom = Math.min(box('chain').top, box('ticket').top);
+      document.body.style.setProperty('--bar', `${Math.round(bar)}px`);
       document.body.style.setProperty('--low', `${Math.round(innerHeight - bottom)}px`);
+      const top = bar + (document.body.classList.contains('briefs') ? $('brief').offsetHeight + 4 : 0);
       view.insets = { left: 0, right: 0, top, bottom: innerHeight - bottom };
       view.resetCamera();
       return;
     }
     const chain = $('chain'), low = [...(coach ? [$('coach')] : [$('curios'), $('boosters')]), ...(getComputedStyle(chain).position === 'fixed' ? [chain] : [])].map((e) => e.getBoundingClientRect().top);
-    view.insets = { left: $('curios').getBoundingClientRect().left, right: innerWidth - $('boosters').getBoundingClientRect().right, top: $('plaque').getBoundingClientRect().bottom + 2, bottom: innerHeight - Math.min(...low) + 4 };
+    const under = $('plaque').getBoundingClientRect().bottom;
+    document.body.style.setProperty('--under', `${Math.round(under + 6)}px`);
+    view.insets = { left: $('curios').getBoundingClientRect().left, right: innerWidth - $('boosters').getBoundingClientRect().right, top: document.body.classList.contains('briefs') ? under + 8 + $('brief').offsetHeight : under + 2, bottom: innerHeight - Math.min(...low) + 4 };
     view.resetCamera();
   }
   function dress(id: Worn): void {
@@ -152,6 +157,10 @@ async function main(): Promise<void> {
     explaining = mode !== 'practice' && stored<number>(EXPLAINED, 0) < EXPLAIN_FOR;
     if (explaining) store(EXPLAINED, stored<number>(EXPLAINED, 0) + 1);
     lastParts = null;
+    briefEnd = null;
+    shownBrief = '';
+    // A painting with briefs keeps room for their card under the score.
+    document.body.classList.toggle('briefs', !!round.spec.briefs);
     hideBreakdown();
     drawCards();
     drawLevels();
@@ -254,9 +263,10 @@ async function main(): Promise<void> {
         replay(document.querySelector(`#boosters [data-slot="${run.boosters.indexOf(e.id)}"]`), 'pop');
         tip('gift', 'A <b>free supply</b> turned up. Use it before it is lost with the painting.');
       } else if (e.type === 'brief') {
-        if (e.state === 'done') { sounds.special(); banner('Brief met!', `+${num(e.points)} points, +${e.seconds} seconds`, 1.6, true); }
-        else if (e.state === 'failed' && e.seconds < 0) banner('Brief missed', `−${-e.seconds} seconds`, 1.4, true);
-        else if (e.state === 'new') tip('brief', 'A <b>brief</b>: a side goal against its own clock, shown under the score. Meet it for points and time.');
+        const until = performance.now() + 1800;
+        if (e.state === 'done') { sounds.special(); briefEnd = { html: `<b class="tag">Brief met</b><span class="ask">+${num(e.points)} points, +${e.seconds} seconds</span>`, cls: 'met', until }; }
+        else if (e.state === 'failed') briefEnd = { html: `<b class="tag">Brief missed</b><span class="ask">${e.seconds < 0 ? `−${-e.seconds} seconds` : 'It cost nothing'}</span>`, cls: 'missed', until };
+        else if (e.state === 'new') tip('brief', 'A <b>brief</b>: a small side goal, in the card under the score. Meet it before its bar runs out, for points and 5 more seconds.');
       } else if (e.type === 'patch' && e.swept) tip('sweep', 'The <b>varnish line</b> dries what it passes: places still empty behind it go grey.');
     }
     coach?.see(events);
@@ -394,8 +404,11 @@ async function main(): Promise<void> {
     if (heat !== shownHeat) { shownHeat = heat; $('glow').style.setProperty('--heat', String(heat)); }
     const b = r.brief;
     setText('round-note', noteOf());
-    setText('brief', b ? `Brief: ${briefText(b)} · ${b.got} of ${b.need} · ${Math.ceil(b.left)}s` : '');
-    $('brief').hidden = !b || r.over;
+    const end = !b && briefEnd && performance.now() < briefEnd.until ? briefEnd : null, card = $('brief');
+    const said = b ? `<b class="tag">Brief</b><span class="ask">${briefText(b)}</span><span class="got">${b.kind === 'clean' ? '' : `${b.got} of ${b.need} · `}${Math.ceil(b.left)}s</span><span class="left"><i></i></span>` : end?.html ?? '';
+    if (said !== shownBrief) { shownBrief = said; card.innerHTML = said; card.className = b ? '' : end?.cls ?? ''; }
+    if (b) card.querySelector<HTMLElement>('.left i')!.style.transform = `scaleX(${Math.max(0.004, b.left / b.time)})`;
+    card.classList.toggle('idle', (!b && !end) || r.over);
   }
   /** Which level is in play, and the scores that keep pace. */
   function drawLevels(): void {

@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.38', date: '5 December 2026', title: 'Briefs you can see',
+    notes: [
+      'A brief now shows in its own card under the score, with what it asks, how far you are, and a bar for the time it has left. The table leaves room for it, on a phone too, where briefs were not shown before.',
+      'When a brief ends, its card says so for a moment: met, with the points and seconds it paid, or missed.',
+      'Before the first painting with briefs, a picture lesson explains them, and the guide has a part on them.',
+      'A brief to make no mistakes no longer shows a count of 0 of 0.',
+    ],
+  },
+  {
     version: 'v0.37', date: '5 December 2026', title: 'Starts for two',
     notes: [
       'Two players can begin a campaign with a start too: choose it on the Two players card, under the difficulty. Its tools, supplies and rule are shared by both.',
