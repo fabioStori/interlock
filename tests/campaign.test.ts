@@ -340,6 +340,21 @@ describe('a campaign', () => {
     expect(c.run.curios).toContain(id);
     expect(c.gift).toEqual([]);
   });
+
+  it('never holds a tool twice: not from the prize and the shelf, nor from an older save', () => {
+    const c = new Campaign(2, art);
+    c.run.coins = 100;
+    c.gift = ['colour-eye'];
+    c.run.offers = [{ kind: 'curio', id: 'colour-eye', price: 7, sold: false }];
+    expect(c.take('colour-eye')).toBe(true);
+    expect(c.run.buy(c.run.offers[0]!)).toBe(false);
+    expect(c.run.coins).toBe(100);
+    c.gift = ['colour-eye'];
+    expect(c.take('colour-eye')).toBe(false);
+    expect(c.run.curios.filter((id) => id === 'colour-eye')).toHaveLength(1);
+    const back = Campaign.fromJSON({ ...c.toJSON(), curios: ['colour-eye', 'glue', 'colour-eye'] }, art)!;
+    expect(back.run.curios).toEqual(['colour-eye', 'glue']);
+  });
 });
 
 describe('custom games', () => {

@@ -96,6 +96,7 @@ export class Session {
       hand: (c) => this.handOf(c),
       turn: (tall) => this.wantTall(tall),
       say: (text, x, y) => hooks.view.note(text, x, y),
+      shared: !o.link,
     };
     this.tallHere = hooks.view.wantTall;
     if (o.link) {
@@ -140,6 +141,7 @@ export class Session {
     if (v.duo === this.table) v.duo = null;
     v.cursors.clear();
     v.noPreview = false;
+    v.hideHomes = false;
     this.keys = null;
   }
 
@@ -201,7 +203,7 @@ export class Session {
         if (!r.running && !r.over && !r.between) { r.running = true; this.hooks.started(); }
         if (r.spec.curios.includes('colour-eye')) {
           const cols = r.board.cols, far = (q: number) => Math.hypot(dx - (q % cols) - 0.5, dy - Math.floor(q / cols) - 0.5);
-          if (r.hold(c.members.reduce((a, q) => (far(q) < far(a) ? q : a)))) v.marksChanged();
+          if (r.hold(c.members.reduce((a, q) => (far(q) < far(a) ? q : a)), p)) v.marksChanged();
         }
         return true;
       }

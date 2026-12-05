@@ -92,6 +92,23 @@ describe('the challenges at the table', () => {
     expect(kind(put(r, ps[1]!, 0, 0, 1), 'slam')).toBeTruthy();
   });
 
+  it('Colour Eye: numbers count up through a level, and only a hand that places uses them up', () => {
+    const r = make({ curios: ['colour-eye'] }), ps = r.loose().map((c) => c.members[0]!);
+    expect(r.hold(ps[0]!)).toBe(true);
+    expect(r.numbers.get(ps[0]!)).toBe(1);
+    put(r, ps[0]!, 0, 0, 0); // placed: its number goes with it
+    expect(r.hold(ps[1]!)).toBe(true);
+    expect(r.numbers.get(ps[1]!)).toBe(2); // not 1 again
+    expect(r.hold(ps[1]!)).toBe(false); // holding it again costs nothing
+    expect(r.hold(ps[2]!)).toBe(true);
+    expect(r.hold(ps[3]!)).toBe(false); // three on the first level
+    const sorting = make({ curios: ['colour-eye'], duo: { sorter: 1 } }), q = sorting.loose()[0]!.members[0]!;
+    expect(sorting.hold(q, 1)).toBe(false); // the sorter only joins
+    expect(sorting.hold(q, 0)).toBe(true);
+    const pinning = make({ curios: ['colour-eye'], duo: { warden: 0 } });
+    expect(pinning.hold(pinning.loose()[0]!.members[0]!, 0)).toBe(false);
+  });
+
   it('Halves: your own corners pay double', () => {
     const owner = Array.from({ length: 12 }, (_, p) => (p < 6 ? 0 : 1));
     const mine = make({ duo: { owner } }), theirs = make({ duo: { owner } });

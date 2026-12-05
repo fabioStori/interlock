@@ -8,7 +8,7 @@ import { collection } from './core/collections';
 import { USUAL } from './core/difficulty';
 import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, challengesAt, creditLine, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, type Challenge } from './core/duo';
 import { lessonHtml, nameTag, newRules, tagged } from './duo-lessons';
-import { booster, curio, SHELVES, type ShelfId } from './core/items';
+import { booster, curio, SHELVES, type Boss, type ShelfId } from './core/items';
 import type { Commission } from './core/mix';
 import { Round, type LevelEnd, type RoundSpec } from './core/round';
 import type { TwistId } from './core/twists';
@@ -276,7 +276,7 @@ export class DuoUi {
     document.body.classList.add('title');
     this.readUp();
     if (this.fresh.length && !this.reads[s.me]) { this.lesson(); return; }
-    this.host.card(choiceHtml(c, pair, this.host.base));
+    this.host.card(choiceHtml(c, pair, this.host.base, this.bossAt()));
     pair.forEach((x, i) => { if (x.commission) $('card').querySelector(`[data-door="${i}"]`)?.insertAdjacentHTML('beforeend', commissionHtml(x.commission, this.host.art)); });
     const other = 1 - s.me, waiting = !this.readAll;
     $('card').querySelector('.doors')?.insertAdjacentHTML('beforebegin', `${this.planHtml()}${this.lessonsHtml()}<p class="${waiting ? 'lesson-wait' : ''}">${waiting ? `Waiting for ${nameTag(s.names, other)} to read the new rule` : 'Either of you can choose.'}</p>`);
@@ -344,6 +344,8 @@ export class DuoUi {
   }
   /** Both at one screen: nothing can be hidden from either. */
   private get one(): boolean { return !this.session?.link; }
+  /** A painting's boss, as it is at this screen. */
+  private bossAt(i?: number): Boss | null { const b = this.c?.boss(i) ?? null; return b && this.one && b.one ? { ...b, ...b.one } : b; }
   /** What this painting asks of the two, by name. */
   private planHtml(i = this.c!.index): string {
     return `<div class="duo-plan"><b class="kicker">${esc(challengeNames(i, this.one))}</b><ul>${this.planLines(i)}</ul></div>`;
@@ -430,7 +432,7 @@ export class DuoUi {
   }
 
   private play(spec: RoundSpec, picture: Picture, art: Art, title: string | null, tall: boolean): Round | null {
-    const s = this.session!, c = this.c!, { view } = this.host, boss = c.boss();
+    const s = this.session!, c = this.c!, { view } = this.host, boss = this.bossAt();
     let round: Round;
     try { round = new Round(spec); } catch (e) { console.error(e); this.broken(); return null; }
     this.round = round;
@@ -444,6 +446,7 @@ export class DuoUi {
     const blind = !!s.link && spec.duo?.eyes !== undefined && spec.duo.eyes !== s.me;
     document.body.classList.toggle('blind', blind);
     view.noPreview = blind;
+    view.hideHomes = blind;
     const levels = spec.levels!.length, act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
     this.host.begin({
       round, run: c.run, info: art, picture, title, boss: !!boss, sketch: blind ? 0 : [0.5, 0.45, 0.4][Math.min(act, 2)]!,
@@ -520,7 +523,7 @@ export class DuoUi {
     if (!c || !r || !s || !painted) return;
     const patron = o.met && this.asked && r.commission.size ? commissionResult(this.asked, r.commissionKept, r.spoiled) : '';
     const told = patron + (o.met ? wallLabel(painted, o.gold) : '') + this.creditsHtml(r);
-    const advice = o.met ? null : adviceFor(r, c.run), boss = c.boss();
+    const advice = o.met ? null : adviceFor(r, c.run), boss = this.bossAt();
     if (o.lost || o.won) { this.over(o, goal, told, advice); return; }
     this.host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, r), null, o.met && boss ? boss.name : null, advice, told));
     this.host.show(c.run, 'duo');
@@ -562,7 +565,7 @@ export class DuoUi {
       get rows() { return ui.bar(); },
       get button() { return ui.leaveText(); },
       next: () => {
-        const k = c(), i = k.nextIndex, b = k.boss(i);
+        const k = c(), i = k.nextIndex, b = ui.bossAt(i);
         return `${routeHtml(k)}<p>Next: <b>painting ${i + 1} of ${STANDARD.length}</b>, ${esc(challengeNames(i, ui.one))}${b ? `. Boss: <b>${esc(b.name)}</b>. ${esc(b.text)}` : ''}.</p>`;
       },
       counter: () => [

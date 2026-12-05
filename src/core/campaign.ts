@@ -260,7 +260,7 @@ export class Campaign {
   private get doorPay(): number { return this.run.curios.some((id) => curio(id).doors) ? DOOR_PAY[this.run.level(this.run.curios.find((id) => curio(id).doors)!) - 1] ?? 0 : 0; }
   /** Takes one of the passives on offer. */
   take(id: string): boolean {
-    if (!this.gift.includes(id) || this.run.curios.length >= this.run.toolSlots) return false;
+    if (!this.gift.includes(id) || this.run.curios.includes(id) || this.run.curios.length >= this.run.toolSlots) return false;
     this.run.curios.push(id);
     this.gift = [];
     return true;
@@ -321,7 +321,7 @@ export class Campaign {
       const bosses = (copy.bosses ?? []).map(bossOf);
       if (bosses.length === c.bosses.length && bosses.every(Boolean)) c.bosses = bosses as Boss[];
       // Cards that no longer exist are dropped, so an older save still opens.
-      copy.curios = copy.curios.filter((id) => curio(id));
+      copy.curios = [...new Set(copy.curios.filter((id) => curio(id)))]; // and a tool owned twice, once
       copy.boosters = copy.boosters.filter((id) => booster(id));
       copy.gift = copy.gift.filter((id) => curio(id));
       copy.offers = copy.offers.filter((o) => (o.kind === 'curio' ? curio(o.id) : booster(o.id)));

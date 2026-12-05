@@ -3,6 +3,18 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.20', date: '5 December 2026', title: 'The eyes, set right',
+    notes: [
+      'A tool you already have can no longer be bought again or taken as a prize. A second copy counted twice: two Colour Eyes numbered twice as many pieces. In the shop, a copy shows as Already yours. A save holding a tool twice keeps one.',
+      'Colour Eye’s numbers now count up through each level: 1, 2, 3 and on, instead of starting again at 1 after each piece is placed.',
+      'Two players: in Sort and fit and in Builder and Warden, only the hand that places uses up Colour Eye’s numbers. Picking a piece up to join or pin it no longer spends one.',
+      'A piece the magpies or the wind carry off gives its Colour Eye number back.',
+      'In the dark, the eyes’ rims glimmer faintly and the numbers on pieces can be read only where the light falls.',
+      'Eyes and Hands: the Hands no longer sees the places, numbers or matching colours on the canvas. The Eyes now sees where the piece the Hands holds would match.',
+      'At one computer, the first boss for two is The Dark Room, since there is no Eyes there. Both hands can see Colour Eye’s matches.',
+    ],
+  },
+  {
     version: 'v0.19', date: '5 December 2026', title: 'A kinder third painting for two',
     notes: [
       'Two players: the third painting, the first with Reach, asks for fewer points. Its usual goal falls from 12,600 to 10,400.',

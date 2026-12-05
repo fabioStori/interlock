@@ -64,6 +64,8 @@ export interface DuoHooks {
   turn: (tall: boolean) => void;
   /** Why a group cannot be taken. */
   say: (text: string, x: number, y: number) => void;
+  /** Both hands at one screen. */
+  shared?: boolean;
 }
 
 export class TableView {
@@ -150,6 +152,8 @@ export class TableView {
   wantTall = false;
   /** The finished painting is not shown first. */
   noPreview = false;
+  /** The Hands in Eyes and Hands: what the Eyes show on the canvas (lit places, numbers, Colour Eye's guesses) is for the Eyes to tell. */
+  hideHomes = false;
   /** Halves and Reach, drawn on the canvas. */
   private duoMarks: Graphics | null = null;
   /** The varnish line, pins and the other hands, drawn each frame. */
@@ -657,6 +661,7 @@ export class TableView {
     }
     this.boardLayer.addChild(weave.stroke({ width: 1, color: 0x6b5a38, alpha: 0.13 }));
     this.boardLayer.addChild((this.cover = new Graphics()), (this.places = new Graphics()), (this.guesses = new Graphics()), (this.numbers = new Container()));
+    for (const g of [this.places, this.guesses, this.numbers]) g.visible = !this.hideHomes;
     this.finished = add(this.picture.canvas, 0, this.world);
     this.ghost = new Graphics();
     this.world.addChild(this.ghost);
@@ -865,7 +870,7 @@ export class TableView {
   private syncGuesses(): void {
     const g = this.guesses, h = this.held, { cols } = this.cut;
     if (!g) return;
-    const at = h && this.lit.includes('colour') ? this.grabbed(h) : -1;
+    const at = this.guessFrom(h);
     if (at === this.guessing) return;
     this.guessing = at;
     g.clear();
@@ -875,7 +880,16 @@ export class TableView {
     g.fill({ color: EYE_COLORS.colour, alpha: 0.34 }).stroke({ width: 6, color: EYE_COLORS.colour });
   }
   /** The piece of a held cluster that lies under the pointer. */
-  private grabbed(h: Held): number {
+  /** The piece Colour Eye looks at: the one in this pointer's hand; else at one screen the keyboard hand's, and for the Eyes the Hands'. */
+  private guessFrom(h: Held | null): number {
+    if (!this.lit.includes('colour')) return -1;
+    if (h) return this.grabbed(h);
+    const d = this.duo;
+    if (!d || !(d.shared || this.round.spec.duo?.eyes === d.me)) return -1;
+    for (const c of this.round.holding) { const o = d.hand(c); if (o && o.p !== d.me) return this.grabbed({ cluster: c, dx: o.dx, dy: o.dy }); }
+    return -1;
+  }
+  private grabbed(h: { cluster: Cluster; dx: number; dy: number }): number {
     const { cols } = this.cut, far = (q: number) => Math.hypot(h.dx - (q % cols) - 0.5, h.dy - Math.floor(q / cols) - 0.5);
     return h.cluster.members.reduce((a, p) => (far(p) < far(a) ? p : a));
   }
@@ -1097,6 +1111,9 @@ export class TableView {
           piece.lum += (want - piece.lum) * Math.min(1, dt * (want > piece.lum ? 14 : 5));
           const g = Math.round(piece.lum * 255), tint = (g << 16) | (g << 8) | g;
           if (piece.sprite.tint !== tint) piece.sprite.tint = tint;
+          // An Eye's rim glimmers in the dark, so a lit piece can be found; its number reads only in the light.
+          if (piece.rim) piece.rim.alpha = 0.3 + 0.7 * piece.lum;
+          if (piece.tag) piece.tag.alpha = Math.max(0, Math.min(1, (piece.lum - 0.3) / 0.5));
         }
         if (piece.back) piece.back.visible = loose;
         piece.flip = !!rules.mirror && loose;

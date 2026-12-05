@@ -200,8 +200,11 @@ export class Round {
   /** Mistakes a supply has made free on this section. */
   private pardons = 0;
   private readonly eyes: Set<Eye>;
-  /** Pieces Colour Eye can still number on this section. */
+  /** Pieces Colour Eye can still number on this section, and the ones it has numbered that are still loose. */
   private toHold = 0;
+  private heldNumbers = new Set<number>();
+  /** The last number given on this section: numbers count up, and are not given twice. */
+  private counted = 0;
   private coolTimer = 0;
   private steps = 0;
   /** Single pieces placed by hand one after another on this level. */
@@ -345,6 +348,8 @@ export class Round {
     if (level) { this.clock = level.time + this.mods.time; this.slams = 0; this.pot = 0; this.frozen = 0; this.levelMistakes = 0; this.pardons = 0; this.heat = this.combo ? 1 : 0; this.singles = 0; }
     this.specials.clear();
     this.numbers.clear();
+    this.heldNumbers.clear();
+    this.counted = 0;
     this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
     this.primeSpares();
     this.box = [...this.active].filter((p) => !this.table.clusterOf(p).locked);
@@ -652,6 +657,7 @@ export class Round {
     this.table.move(c, 1000 + p * 50, 1000);
     this.box.push(p);
     this.numbers.delete(p);
+    if (this.heldNumbers.delete(p)) this.toHold++; // Colour Eye's number comes back with the piece taken
     const was = new Set(this.box);
     this.deal();
     return [{ type: 'taken', piece: p, x, y, dealt: [...was].filter((q) => !this.box.includes(q)) }];
@@ -788,14 +794,19 @@ export class Round {
     for (const e of this.eyes) if (e === 'edge' ? this.layout.isBorder(p) : e !== 'colour' && this.board.marks?.[e]?.includes(p)) return true;
     return false;
   }
-  /** Colour Eye numbers the first pieces that are held. */
-  hold(p: number): boolean {
-    if (this.toHold <= 0 || this.numbers.has(p) || !this.isLoose(p)) return false;
+  /** Colour Eye numbers the first pieces that are held by a hand that places them: not by one who only sorts or pins. */
+  hold(p: number, by = 0): boolean {
+    if (this.toHold <= 0 || this.numbers.has(p) || !this.isLoose(p) || this.passes(by)) return false;
     this.toHold--;
+    this.heldNumbers.add(p);
     this.number(p);
     return true;
   }
-  private number(p: number): void { if (!this.numbers.has(p)) this.numbers.set(p, Math.max(0, ...this.numbers.values()) + 1); }
+  private number(p: number): void {
+    if (this.numbers.has(p)) return;
+    this.counted = Math.max(this.counted, ...this.numbers.values()) + 1;
+    this.numbers.set(p, this.counted);
+  }
 
   // ---- scoring
 

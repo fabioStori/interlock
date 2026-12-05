@@ -246,6 +246,7 @@ export interface Boss {
   /** The painting it is named after, which hangs as the boss painting when it can. */ art?: string;
   /** Whether it comes first, second or last in a campaign. */ tier?: 1 | 2 | 3;
   /** What carries pieces away, or moves them. */ by?: 'crow' | 'wind' | 'hand' | 'wave' | 'dance';
+  /** Two players at one screen, where a part it names cannot be played: its name and text there. */ one?: { name: string; text: string };
 }
 export const BOSSES: Boss[] = [
   { id: 'miser', name: 'The Miser', text: 'Placing a single piece scores nothing', rules: { solo: 0 }, hard: true },
@@ -280,7 +281,8 @@ export const THEMED: Boss[] = [
 ];
 /** The bosses of the campaign for two, in order. */
 export const DUO_BOSSES: Boss[] = [
-  { id: 'eyes', name: 'Eyes and Hands', tier: 1, text: 'The room is dark. The Eyes carry the lamp and move nothing; the Hands move pieces only where the lamp shines', rules: { dark: 'lamp' } },
+  { id: 'eyes', name: 'Eyes and Hands', tier: 1, text: 'The room is dark. The Eyes carry the lamp and move nothing; the Hands move pieces only where the lamp shines', rules: { dark: 'lamp' },
+    one: { name: 'The Dark Room', text: 'The room is dark. Loose pieces are lit only near each hand' } },
   { id: 'magpies', name: 'The Magpies', tier: 2, by: 'crow', text: 'Every 5 seconds a magpie carries a loose piece back to the box. The Warden pins groups where no magpie can take them', rules: { thief: 5 } },
   { id: 'exhibition', name: 'The Summer Exhibition', tier: 3, text: 'A bigger, crowded canvas with a supply for every 5 placements and a bonus piece with each, while a varnish line crosses each level', rules: { grow: 1, chaos: 5, sweep: true } },
 ];

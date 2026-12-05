@@ -131,8 +131,8 @@ export function packHtml(p: Pack, owned: readonly string[], bosses: number): str
 /** The collection and the difficulty, in a line. */
 export const whichText = (c: Campaign): string => [c.collection === 'all' ? '' : collection(c.collection).name, difficultyOf(c.rules).name].filter(Boolean).map(esc).join(' · ');
 
-export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string): string {
-  const boss = c.boss(), needs = SUBJECTS.filter((s) => c.run.curios.some((id) => curio(id).subject === s));
+export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, boss = c.boss()): string {
+  const needs = SUBJECTS.filter((s) => c.run.curios.some((id) => curio(id).subject === s));
   const option = (x: Canvas, i: number) => {
     const l = c.layout(x), marks = needs.length ? c.marks(x) : {}, sizes = c.levelSizes(x);
     const eyes = needs.map((s) => { const n = marks[s]?.length ?? 0; return `<span class="${n ? 'has' : 'none'}">${tile(s)} ${n ? `${SUBJECT_NAMES[s]} on ${plural(n, 'piece')}` : `no ${SUBJECT_NAMES[s]} here`}</span>`; }).join('');
@@ -220,14 +220,15 @@ export function shopHtml(run: Run, v: ShopView): string {
   const room = run.curios.length < run.toolSlots, shown = Math.max(run.toolSlots, run.curios.length), bench = Math.max(run.supplyRoom, run.boosters.length);
   const offer = (id: string, attr: string, off: boolean, tag: string) =>
     `<button class="offer kind-${shelfOf(id)}" ${attr} ${off ? 'disabled' : ''}>${tile(id)}<b>${esc(item(id).name)}</b><span class="text">${textOf(item(id), v.campaign)}</span>${tag}</button>`;
-  const gift = v.gift.length ? `<section class="zone giftbox"><h3>Your prize <small>take one tool, free</small></h3><div class="row">${v.gift.map((id) => offer(id, `data-take="${id}"`, !room, `<span class="price">${room ? 'Free' : 'Sell one first'}</span>`)).join('')}</div></section>` : '';
+  const gift = v.gift.length ? `<section class="zone giftbox"><h3>Your prize <small>take one tool, free</small></h3><div class="row">${v.gift.map((id) => { const mine = run.curios.includes(id); return offer(id, `data-take="${id}"`, !room || mine, `<span class="price">${mine ? 'Already yours' : room ? 'Free' : 'Sell one first'}</span>`); }).join('')}</div></section>` : '';
   const shelf = (id: ShelfId) => {
     const s = SHELVES[id], prices = s.ids.map((x) => item(x).price), low = Math.min(...prices), high = Math.max(...prices);
     return `<button class="offer shelf kind-${id}" data-shelf="${id}">${shelfIcon(id)}<b>${s.name}</b><span class="text">${s.text}</span><span class="price">Up to ${SHELF_SIZE}, $${low}${high > low ? `⁠–⁠${high}` : ''}</span></button>`;
   };
   const offers = run.offers.map((o: Offer, i) => {
     if (o.sold) return `<div class="offer sold" role="img" aria-label="${esc(item(o.id).name)}, bought"><span class="hook">${tile(o.id, 1, false)}</span><b>Bought</b></div>`;
-    const full = o.kind === 'curio' ? !room : run.boosters.length >= run.supplyRoom;
+    const full = o.kind === 'curio' ? !room : run.boosters.length >= run.supplyRoom, mine = o.kind === 'curio' && run.curios.includes(o.id);
+    if (mine) return offer(o.id, `data-buy="${i}"`, true, '<span class="price">Already yours</span>');
     return offer(o.id, `data-buy="${i}"`, o.price > run.coins || full, full ? '<span class="price dear">No room</span>' : price(o.price, run.coins));
   }).join('');
   const head = run.shelves.length > 1 ? 'open one of two shelves, the other goes away' : run.shelves.length ? 'open the shelf' : run.shelf ? `${SHELVES[run.shelf].name}, ${run.shelf === 'boosters' ? 'one use each' : 'always on'}` : '';

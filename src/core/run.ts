@@ -94,6 +94,7 @@ export class Run {
   buy(o: Offer): boolean {
     const list = o.kind === 'curio' ? this.curios : this.boosters;
     if (o.sold || this.coins < o.price || list.length >= (o.kind === 'curio' ? this.toolSlots : this.supplyRoom)) return false;
+    if (o.kind === 'curio' && list.includes(o.id)) return false; // one of each tool: a second would count twice
     this.coins -= o.price;
     o.sold = true;
     list.push(o.id);
