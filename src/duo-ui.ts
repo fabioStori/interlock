@@ -10,7 +10,7 @@ import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, challengesAt, 
 import { lessonHtml, nameTag, newRules, tagged } from './duo-lessons';
 import { booster, curio, SHELVES, type Boss, type ShelfId } from './core/items';
 import type { Commission } from './core/mix';
-import { Round, type LevelEnd, type RoundSpec } from './core/round';
+import { HANDOVERS, Round, type LevelEnd, type RoundSpec } from './core/round';
 import type { TwistId } from './core/twists';
 import { KeyHand, packSpec, Session, unpackSpec } from './duo-play';
 import { bindKeys, keysHtml } from './keys';
@@ -465,7 +465,7 @@ export class DuoUi {
     this.host.begin({
       round, run: c.run, info: art, picture, title, boss: !!boss, sketch: blind ? 0 : [0.5, 0.45, 0.4][Math.min(act, 2)]!,
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
-      note: () => [`Level ${round.level + 1} of ${levels}`, challengeNames(c.index, this.one), boss?.text].filter(Boolean).join('\n'),
+      note: () => [`Level ${round.level + 1} of ${levels}`, challengeNames(c.index, this.one), spec.duo?.sorter !== undefined ? `Single pieces to hand over ${'●'.repeat(round.handovers)}${'○'.repeat(HANDOVERS - round.handovers)}` : '', boss?.text].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
     });
     return round;

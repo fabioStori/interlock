@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.22', date: '5 December 2026', title: 'Sorting that counts',
+    notes: [
+      'Two players, Sort and fit: picking a piece up and putting it back where it lay no longer hands it over. The sorter hands a group over by joining it to another or by carrying it two places or more.',
+      'The sorter can hand over three single pieces each level, and each join gives one back. Dots beside the painting show how many are left. A group of two or more always goes over when carried far enough.',
+      'A piece that was not handed over says why: carry it further, or join it to another.',
+    ],
+  },
+  {
     version: 'v0.21', date: '5 December 2026', title: 'What is playing, and how hard',
     notes: [
       'The music playing is named in small letters under the painting’s caption, and on the pause card. Hover over it for who plays it. On upright phones it shows when the painting is opened large.',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { awards, challengeLines, challengeNames, challengesAt, corners, creditLine, DUO_PLAN, duoRules, leadAt, roleLines } from '../src/core/duo';
 import { makeLayout } from '../src/core/layout';
-import { Round, type GameEvent, type RoundSpec } from '../src/core/round';
+import { HANDOVERS, Round, type GameEvent, type RoundSpec } from '../src/core/round';
 
 const make = (over: Partial<RoundSpec> = {}): Round => {
   const r = new Round({ board: { rows: 3, cols: 4, seed: 5 }, time: 60, target: 1e9, curios: [], boss: null, memo: {}, ...over });
@@ -80,6 +80,40 @@ describe('the challenges at the table', () => {
     const fit = kind(put(r, p, 0, 0, 1), 'slam')!;
     expect(fit).toBeTruthy();
     expect(fit.relay).toBe(true);
+  });
+
+  it('Sort and fit: picking a piece up and putting it back hands nothing over, and single pieces are rationed', () => {
+    const r = make({ duo: { sorter: 0 } }), ps = r.loose().map((c) => c.members[0]!);
+    const lift = (p: number, dx: number, dy: number) => { const c = r.table.clusterOf(p), from = { x: c.x, y: c.y }; r.table.move(c, c.x + dx, c.y + dy); return r.drop(c, 0, from); };
+    expect(kind(lift(ps[0]!, 0.3, 0), 'kept')?.why).toBe('near'); // a tap in place
+    expect(r.mayGrab(1, r.table.clusterOf(ps[0]!))).toBe(false);
+    expect(r.handovers).toBe(HANDOVERS);
+    for (let i = 0; i < HANDOVERS; i++) expect(kind(lift(ps[i]!, 0, 30), 'passed')).toBeTruthy();
+    expect(r.handovers).toBe(0);
+    expect(kind(lift(ps[HANDOVERS]!, 0, 30), 'kept')?.why).toBe('spent');
+    expect(r.mayGrab(1, r.table.clusterOf(ps[HANDOVERS]!))).toBe(false);
+    expect(lift(ps[0]!, 0.2, 0)).toEqual([]); // a lit piece nudged stays lit, and costs nothing
+    expect(r.mayGrab(1, r.table.clusterOf(ps[0]!))).toBe(true);
+  });
+
+  it('Sort and fit: a join hands the whole group over and gives a single hand-over back', () => {
+    const r = make({ board: { rows: 2, cols: 2, seed: 5 }, duo: { sorter: 0 } });
+    r.handovers = 0;
+    // 0 and 1 sit side by side in the picture: put 1 just right of 0, away from the canvas.
+    const a = r.table.clusterOf(0), b = r.table.clusterOf(1);
+    r.table.move(a, 40, 40);
+    const from = { x: b.x, y: b.y };
+    r.table.move(b, 40, 40);
+    const ev = r.drop(b, 0, from);
+    expect(kind(ev, 'kept')).toBeUndefined();
+    expect(r.table.clusterOf(0)).toBe(r.table.clusterOf(1));
+    expect(r.mayGrab(1, r.table.clusterOf(0))).toBe(true);
+    expect(r.handovers).toBe(1);
+    // A group of two carried far enough goes over without a hand-over of one.
+    const c = r.table.clusterOf(0), was = { x: c.x, y: c.y };
+    r.table.move(c, c.x, c.y + 5);
+    expect(kind(r.drop(c, 0, was), 'passed')).toBeTruthy();
+    expect(r.handovers).toBe(1);
   });
 
   it('Builder and Warden: the warden places nothing, and pins three groups at most', () => {

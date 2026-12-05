@@ -375,6 +375,7 @@ async function main(): Promise<void> {
     const heat = playing ? Math.round(Math.min(1, r.combo / 12) * 10) / 10 : 0;
     if (heat !== shownHeat) { shownHeat = heat; $('glow').style.setProperty('--heat', String(heat)); }
     const b = r.brief;
+    setText('round-note', noteOf());
     setText('brief', b ? `Brief: ${briefText(b)} · ${b.got} of ${b.need} · ${Math.ceil(b.left)}s` : '');
     $('brief').hidden = !b || r.over;
   }

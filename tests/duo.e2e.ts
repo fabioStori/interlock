@@ -196,3 +196,24 @@ test('two players choose a difficulty for a new campaign, and the pause names th
   expect(await page.locator('#card .track-line').textContent()).toBe(await page.locator('#track').textContent());
   expect(errors).toEqual([]);
 });
+
+test('Sort and fit: a piece put back where it lay is not handed over, and the side panel counts single hand-overs', async ({ page }) => {
+  const errors = await open(page, '?auto=duo&seed=7&painting=2');
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('.lesson .kicker').first().textContent()).toBe('Sort and fit');
+  await page.click('#lesson-ok');
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.locator('#round-note').textContent()).toContain('●●●');
+  const lift = (dy: number) => page.evaluate((dy) => {
+    const g = (window as any).__game, r = g.round, s = g.duo.session, c = r.loose().find((x: any) => x.members.length === 1 && !r.passed.has(x.members[0]));
+    s.act(['g', 1, c.id, 0.5, 0.5]);
+    s.act(['d', 1, c.x, c.y + dy]);
+    return r.passed.has(c.members[0]);
+  }, dy);
+  expect(await lift(0)).toBe(false);
+  await shot(page, 'duo-kept');
+  expect(await lift(3)).toBe(true);
+  await page.waitForFunction(() => document.getElementById('round-note')!.textContent!.includes('●●○'));
+  expect(errors).toEqual([]);
+});

@@ -57,7 +57,7 @@ export function challengeLines(i: number, names: readonly string[], oneScreen = 
   const a = names[leadAt(i)]!, b = names[1 - leadAt(i)]!;
   const lines: Record<Challenge, string> = {
     halves: `${names[0]} has the two blue corners, ${names[1]} the two orange ones. Pieces you place in your own corners pay up to double`,
-    relay: `${a} joins loose pieces beside the canvas but can’t place any. Each group ${a} puts down lights up in ${b}’s colour, and ${b} places only lit pieces. Placing one within 2 seconds adds flow`,
+    relay: `${a} joins loose pieces beside the canvas but can’t place any. A group lights up in ${b}’s colour once ${a} joins it or carries it two places, and ${b} places only lit pieces. Single pieces: three a level, one back for each join. Placing one within 2 seconds adds flow`,
     reach: `${names[0]} works the left side, outlined in blue, ${names[1]} the right, in orange. No hand crosses the middle line, so leave pieces near it for the other`,
     briefs: 'Now and then a side goal with its own short clock. Each one met pays points and 5 seconds; a missed one costs nothing',
     sweep: 'Part way through each level, a varnish line crosses the canvas from left to right. Empty places it passes go grey for good',

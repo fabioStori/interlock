@@ -57,7 +57,7 @@ function lesson(c: Challenge, i: number, who: Who): Lesson {
         [svg(canvas(84, 14, 64, 72, B) + piece(10, 30) + piece(36, 52, SAND) + hand(44, 60, A) + arrow(38, 48, 30, 40, A) + no(116, 50)),
           `${a} sorts: picks up loose pieces and joins them beside the canvas. ${a} can’t place pieces on the canvas.`],
         [svg(canvas(84, 14, 64, 72, B) + lit(18, 40, B) + lit(18, 56, B, SAND) + hand(48, 56, A) + arrow(46, 46, 38, 48, A)),
-          `Each group ${a} puts down lights up in ${b}’s colour. It has been handed over.`],
+          `A group lights up in ${b}’s colour once ${a} joins it to another or carries it two places or more: it has been handed over. ${a} can hand over three single pieces a level, and each join gives one back.`],
         [svg(canvas(84, 14, 64, 72, B) + lit(12, 22, B) + hand(20, 30, B) + arrow(32, 32, 98, 40, B) + piece(18, 66, SAND) + no(40, 74)),
           `${b} fits: places only lit pieces on the canvas, which is outlined in ${b}’s colour. Placing one within 2 seconds of the handover adds flow.`],
       ],

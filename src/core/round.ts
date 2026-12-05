@@ -44,6 +44,8 @@ export type GameEvent =
   | { type: 'stirred'; moves: { piece: number; x: number; y: number }[] }
   /** Two players: the sorter put pieces down for the fitter. */
   | { type: 'passed'; pieces: number[] }
+  /** Two players: the sorter put a piece down but it was not handed over: it moved too little, or no hand-overs of one piece are left. */
+  | { type: 'kept'; piece: number; why: 'near' | 'spent' }
   /** A side goal began, was met or ran out. */
   | { type: 'brief'; brief: Brief; state: 'new' | 'done' | 'failed'; points: number; seconds: number }
   /** A supply given for placing, at a crowded show. */
@@ -136,6 +138,10 @@ export function briefText(b: Brief): string {
 }
 /** Seconds after a pass in which placing it counts as a relay. */
 export const RELAY_SECONDS = 2;
+/** How far, in places, the sorter must move a group for it to count as handed over, unless it joins another. */
+export const PASS_REACH = 1.5;
+/** Single pieces the sorter may hand over each level; each join brings one back. */
+export const HANDOVERS = 3;
 /** Groups the warden can keep pinned at once. */
 export const PINS = 3;
 /** How far a hand reaches past the middle of the canvas, in cells. */
@@ -226,6 +232,8 @@ export class Round {
   private lastBy = -1;
   /** Pieces the sorter passed, and when. */
   readonly passed = new Map<number, number>();
+  /** Single pieces the sorter may still hand over this level. */
+  handovers = HANDOVERS;
   /** Pinned groups, oldest first: one piece of each. */
   pins: number[] = [];
   /** For the plaque, by player: pieces placed of each part and in all ('all'), the biggest group ('best') and mistakes ('slips'). */
@@ -364,6 +372,7 @@ export class Round {
     this.dried = 0;
     this.sweep = this.sweeping ? -1 : null;
     this.passed.clear();
+    this.handovers = HANDOVERS;
     this.pins = [];
     this.deal();
     const kinds: Special[] = ['bomb', 'prism', 'row'];
@@ -679,22 +688,35 @@ export class Round {
   /** Ends the round early once the target is met. */
   cashIn(): GameEvent[] { return this.targetHit && !this.over && !this.spec.levels ? [this.finish()] : []; }
 
-  /** `player` is whose hand let go, when two play. */
-  drop(cluster: Cluster, player = 0): GameEvent[] {
+  /** `player` is whose hand let go, when two play, and `from` where the group was picked up. */
+  drop(cluster: Cluster, player = 0, from?: { x: number; y: number }): GameEvent[] {
     this.by = player;
-    const touched = this.commission.size > 0 && cluster.members.some((p) => this.commission.has(p)), out = this.passes(player) ? this.pass(cluster) : this.dropping(cluster);
+    const touched = this.commission.size > 0 && cluster.members.some((p) => this.commission.has(p)), out = this.passes(player) ? this.pass(cluster, from) : this.dropping(cluster);
     if (touched && out.some((e) => e.type === 'mistake')) this.spoiled = true;
     if (this.failed) { out.push({ type: 'brief', brief: this.failed, state: 'failed', points: 0, seconds: 0 }); this.failed = null; }
     return out;
   }
   /** A sorter or warden puts a group down beside the canvas, and may join it to others there. Over the canvas it goes back. */
-  private pass(cluster: Cluster): GameEvent[] {
+  private pass(cluster: Cluster, from?: { x: number; y: number }): GameEvent[] {
     if (cluster.locked || this.over || this.between) return [];
     const { cols } = this.board;
     if (this.inBin(cluster) || cluster.members.some((p) => this.layout.inside(cluster.x + (p % cols) + 0.5, cluster.y + Math.floor(p / cols) + 0.5) >= 0)) return [{ type: 'back', piece: cluster.members[0]! }];
-    const result = this.table.release(cluster);
-    if (this.spec.duo?.sorter === this.by) for (const p of result.cluster.members) this.passed.set(p, this.elapsed);
-    return result.joined ? this.joined(result.cluster, result.joined) : this.spec.duo?.sorter === this.by ? [{ type: 'passed', pieces: [...result.cluster.members] }] : [];
+    const far = !from || Math.hypot(cluster.x - from.x, cluster.y - from.y) >= PASS_REACH;
+    const result = this.table.release(cluster), members = result.cluster.members;
+    if (this.spec.duo?.sorter !== this.by) return result.joined ? this.joined(result.cluster, result.joined) : [];
+    if (result.joined) { // a join is sorting done: the whole group goes over, and a single hand-over comes back
+      for (const p of members) this.passed.set(p, this.elapsed);
+      this.handovers = Math.min(HANDOVERS, this.handovers + 1);
+      return this.joined(result.cluster, result.joined);
+    }
+    const lit = members.some((p) => this.passed.has(p));
+    if (!far) return lit ? [] : [{ type: 'kept', piece: members[0]!, why: 'near' }];
+    if (members.length === 1 && !lit) {
+      if (this.handovers <= 0) return [{ type: 'kept', piece: members[0]!, why: 'spent' }];
+      this.handovers--;
+    }
+    for (const p of members) this.passed.set(p, this.elapsed);
+    return [{ type: 'passed', pieces: [...members] }];
   }
   private dropping(cluster: Cluster): GameEvent[] {
     if (cluster.locked) return [];

@@ -222,8 +222,10 @@ export class Session {
         if (r.over || r.between) { t.move(c, h.fromX, h.fromY); return true; }
         t.move(c, r.reachX(p, c, x), y);
         v.apply(() => {
-          const ev = r.drop(c, p);
+          const ev = r.drop(c, p, { x: h.fromX, y: h.fromY });
           if (ev.some((e) => e.type === 'mistake' || e.type === 'back')) t.move(c, h.fromX, h.fromY); // bounces back
+          const kept = ev.find((e) => e.type === 'kept');
+          if (kept && (!this.link || p === this.me)) v.note(kept.why === 'near' ? 'Move it further to hand it over' : 'No single hand-overs left: join it to another', c.x + (kept.piece % r.board.cols) + 0.5, c.y + Math.floor(kept.piece / r.board.cols) + 0.5);
           this.saw(ev);
           if (!ev.length || ev[0]!.type === 'back') sounds.drop();
           return ev;
