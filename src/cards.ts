@@ -8,7 +8,7 @@ import { DIFFICULTIES, difficultyOf, RULE_NAMES, rulesOf, STEPS, type Rules } fr
 import { BOOSTERS, booster, curio, fill, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
 import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
-import { budget, COINS_PER_POINT, cost, MOST_COINS, type Pack } from './core/paintbox';
+import { budget, COINS_PER_POINT, cost, levelOf, polishPoints, MOST_COINS, MOST_POINTS, POINTS, POLISH_POINTS, sources, type Pack, type Progress } from './core/paintbox';
 import type { Round } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Run } from './core/run';
 import { say } from './device';
@@ -107,24 +107,30 @@ function howHtml(c: Campaign): string {
 }
 
 /** What goes along on a campaign, bought with points. */
-export function packHtml(p: Pack, owned: readonly string[], bosses: number): string {
-  const all = budget(bosses), left = all - cost(p);
+export function packHtml(p: Pack, owned: readonly string[], progress: Progress, top: number): string {
+  const all = budget(progress), left = all - cost(p);
   const swap = p.boosters.reduce((a, id) => a + booster(id).price, 0); // the one packed makes way
   const card = (id: string, on: boolean, attr: string) => {
-    const x = item(id);
-    return `<button class="stock kind-${shelfOf(id)}" ${attr} aria-pressed="${on}" ${!on && x.price > left + (owned.includes(id) ? 0 : swap) ? 'disabled' : ''}>${tile(id)}<span><b>${esc(x.name)}</b><small>${textOf(x, true)}</small></span><i class="points">${x.price}</i></button>`;
+    const x = item(id), l = on && owned.includes(id) ? levelOf(p, id) : 1;
+    return `<button class="stock kind-${shelfOf(id)}" ${attr} aria-pressed="${on}" ${!on && x.price > left + (owned.includes(id) ? 0 : swap) ? 'disabled' : ''}>${tile(id, l)}<span><b>${esc(x.name)}</b><small>${textOf(x, true, l)}</small></span><i class="points">${x.price + polishPoints(l)}</i></button>`;
   };
+  const polish = (id: string) => {
+    const x = curio(id), l = levelOf(p, id), up = POLISH_POINTS[l - 1];
+    return `<div class="stock step">${tile(id, l)}<span><b>${esc(x.name)} ${pips(l)}</b><small>${textOf(x, true, l)}</small></span><button data-polish="${id},-1" ${l > 1 ? '' : 'disabled'} aria-label="Less polish">−</button><button data-polish="${id},1" ${l < top && up !== undefined && up <= left ? '' : 'disabled'} aria-label="Polish${up !== undefined && l < top ? ` for ${up} points` : ''}">+</button></div>`;
+  };
+  const from = sources(progress).filter((s) => s.count || s.points), next = sources(progress).filter((s) => s.next !== null && all < MOST_POINTS);
   const step = (id: string, icon: string, name: string, text: string, less: boolean, more: boolean) =>
     `<div class="stock step">${tile(icon)}<span><b>${name}</b><small>${text}</small></span><button data-step="${id},-1" ${less ? '' : 'disabled'} aria-label="Less">−</button><button data-step="${id},1" ${more ? '' : 'disabled'} aria-label="More">+</button></div>`;
   return `<h2>Pack your paintbox</h2>
     <p class="budget"><b>${left}</b> of ${all} points left <span class="dots" aria-hidden="true">${Array.from({ length: all }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span></p>
     <h3>Tools <small>yours for good</small></h3>
     ${owned.length ? `<div class="stocks">${owned.map((id) => card(id, p.curios.includes(id), `data-pack="${id}"`)).join('')}</div>` : '<p>Empty so far. Finish a campaign, won or lost, to keep tools here.</p>'}
+    ${p.curios.length && top > 1 ? `<h3>Polish <small>${POLISH_POINTS.slice(0, top - 1).map((n, i) => `level ${i + 2}: ${n} points more`).join(', ')}</small></h3><div class="stocks">${p.curios.map(polish).join('')}</div>` : ''}
     <h3>Supplies <small>one at most</small></h3>
     <div class="stocks">${BOOSTERS.map((b) => card(b.id, p.boosters.includes(b.id), `data-pack="${b.id}"`)).join('')}</div>
     <h3>Start with</h3>
     <div class="stocks">${step('coins', 'coin', `$${4 + p.coins * COINS_PER_POINT}`, `1 point for $${COINS_PER_POINT} more`, p.coins > 0, p.coins < MOST_COINS && left > 0)}</div>
-    <p>Each boss you beat, in any campaign, adds a point.</p>
+    <p class="sources"><b>Your points:</b> ${[`${POINTS} to begin`, ...from.map((s) => `${s.name} ${s.count}, +${s.points}`)].join(' · ')}${all >= MOST_POINTS ? `. That is the most, ${MOST_POINTS}.` : `. Next point: ${next.map((s) => `${s.next} more ${s.next === 1 ? s.one : s.name}`).join(', or ')}.`}</p>
     <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="none">Take nothing</button><button class="big-btn" id="go">Start</button></div>`;
 }
 

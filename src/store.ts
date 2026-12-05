@@ -5,6 +5,7 @@ import { readDaily, type DailyLog } from './core/daily';
 import { isDifficulty, type DifficultyId } from './core/difficulty';
 import { curio } from './core/items';
 import { readMuseum, type Museum } from './core/museum';
+import type { Progress } from './core/paintbox';
 import { readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
@@ -96,6 +97,12 @@ export function bossDown(): LookId | null {
   const w = wardrobe(), had = unlocked(w.bosses).length, now = unlocked(w.bosses + 1);
   store(LOOKS, { ...w, bosses: w.bosses + 1 });
   return now.length > had ? now[now.length - 1]! : null;
+}
+
+/** What counts toward the paintbox points: bosses beaten, paintings hung, and those hung in gold. */
+export function progress(): Progress {
+  const g = Object.values(gallery());
+  return { bosses: wardrobe().bosses, hung: g.length, gold: g.filter((f) => f === 'gold').length };
 }
 
 export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<object[]>(PAINTINGS, []).slice(-199), entry]);

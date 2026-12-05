@@ -6,14 +6,14 @@ import { collection } from './core/collections';
 import { Campaign, IDEA_FROM, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { rulesOf, STEPS, type DifficultyId, type Rules } from './core/difficulty';
 import { curio, practiceText, type ShelfId } from './core/items';
-import { EMPTY, keeps, readPack, type Pack } from './core/paintbox';
+import { budget, EMPTY, keeps, readPack, type Pack, type Progress } from './core/paintbox';
 import { Round, type LevelEnd } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, SITTING, SITTING_PRICE, type Run } from './core/run';
 import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bossDown, earnNote, gallery, hang, keep, nameMix, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, readMuseumStore, readSave, twists, wardrobe, writeSave } from './store';
+import { bossDown, earnNote, gallery, hang, keep, nameMix, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readMuseumStore, readSave, twists, wardrobe, writeSave } from './store';
 import { pickBorrow, commissioned, commissionHtml, commissionResult, extrasFor, forgeriesAt, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -85,8 +85,8 @@ export class CampaignUi {
 
   /** With `intro`, the rules of a campaign are told first, and nothing is saved until it starts. */
   fresh(seed: number, intro = false): void {
-    const owned = paintbox(), { bosses } = wardrobe(), asked = ask.curiosAsked(CURIO_SLOTS);
-    const packs = !asked && (owned.length > 0 || bosses > 0);
+    const owned = paintbox(), have = progress(), asked = ask.curiosAsked(CURIO_SLOTS);
+    const packs = !asked && (owned.length > 0 || have.bosses > 0 || have.hung > 0);
     let choice = lastChoice();
     const rules = () => rulesOf(choice.difficulty, choice.own);
     const start = (pack: Pack) => {
@@ -115,7 +115,7 @@ export class CampaignUi {
       $('card').querySelector<HTMLElement>(focus || '#go')?.focus();
       $('card').querySelector('details')!.ontoggle = (e) => { open = (e.target as HTMLDetailsElement).open; };
       $('home').onclick = () => { keepChoice(choice); this.host.title(); };
-      $('go').onclick = () => { keepChoice(choice); if (packs) this.pack(owned, bosses, rules(), start); else start(EMPTY); };
+      $('go').onclick = () => { keepChoice(choice); if (packs) this.pack(owned, have, rules(), start); else start(EMPTY); };
       const each = (name: string, act: (v: string) => void) => {
         for (const b of $('card').querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { const v = b.dataset[name]!; act(v); sounds.pick(); draw(`[data-${name}="${v}"]`); };
       };
@@ -132,10 +132,11 @@ export class CampaignUi {
   }
 
   /** Spends the points on tools, a supply and coins. */
-  private pack(owned: readonly string[], bosses: number, rules: Rules, start: (p: Pack) => void): void {
-    let p = readPack(lastPack(), owned, bosses, rules.tools), first = true;
+  private pack(owned: readonly string[], have: Progress, rules: Rules, start: (p: Pack) => void): void {
+    const points = budget(have);
+    let p = readPack(lastPack(), owned, points, rules.tools, rules.level), first = true;
     const draw = () => {
-      const html = packHtml(p, owned, bosses);
+      const html = packHtml(p, owned, have, rules.level);
       if (first) { this.host.card(html); $('go').focus(); } else $('card').innerHTML = html;
       first = false;
       $('home').onclick = () => { keepPack(p); this.host.title(); };
@@ -146,8 +147,15 @@ export class CampaignUi {
         const id = b.dataset.pack!, tool = owned.includes(id);
         const list = tool ? p.curios : p.boosters, most = tool ? rules.tools : 1;
         const now = list.includes(id) ? list.filter((x) => x !== id) : [...list.slice(list.length < most ? 0 : 1), id];
-        p = tool ? { ...p, curios: now } : { ...p, boosters: now };
+        p = tool ? { ...p, curios: now, polish: Object.fromEntries(Object.entries(p.polish ?? {}).filter(([x]) => now.includes(x))) } : { ...p, boosters: now };
         redraw(`[data-pack="${id}"]`);
+      };
+      for (const b of $('card').querySelectorAll<HTMLElement>('[data-polish]')) b.onclick = () => {
+        const [id, by] = b.dataset.polish!.split(',') as [string, string], l = Math.min(rules.level, Math.max(1, (p.polish?.[id] ?? 1) + Number(by)));
+        const polish = { ...p.polish, [id]: l };
+        if (l === 1) delete polish[id];
+        p = { ...p, polish };
+        redraw(`[data-polish="${id},${by}"]`);
       };
       for (const b of $('card').querySelectorAll<HTMLElement>('[data-step]')) b.onclick = () => {
         const [k, by] = b.dataset.step!.split(',') as ['coins', string];

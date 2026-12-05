@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.25', date: '5 December 2026', title: 'A paintbox that grows',
+    notes: [
+      'The points for packing your paintbox now grow with all you have done: 5 to begin, one for each boss beaten (up to 12), one for every 5 paintings hung, and one for every 5 hung in gold, up to 30 in all. The paintbox card shows where your points come from and what gives the next one.',
+      'Tools can be packed polished: level 2 costs 5 points more, level 3 another 8. One tool fully polished costs about as much as three plain ones, so you can start with one strong tool or a few different ones. Old Master still stops at level 2.',
+      'For one player for now. Campaigns for two start without a paintbox, as before.',
+    ],
+  },
+  {
     version: 'v0.24', date: '5 December 2026', title: 'Acts',
     notes: [
       'A campaign now runs in three acts: paintings 1 to 4, 5 to 7 and 8 to 10. The paintings of each act practise the rule of the boss at its end, gently at first and a little more each time.',

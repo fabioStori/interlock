@@ -37,9 +37,11 @@ export function paint(camp, canvas, sk, rng, curios, boosters) {
 const pc = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(a.length * p)], share = (a, f) => (Math.round(a.filter(f).length / a.length * 100) + '%').padStart(4);
 /** Tools a player who reads them would want: those that always pay. */
 const LIKED = ['glue', 'hot', 'solo', 'candle', 'gamble', 'stamp', 'clean', 'fine', 'splatter', 'swatches', 'chain', 'spark', 'thread', 'years', 'negative', 'missing', 'block', 'encore', 'primed', 'varnishing', 'pentimento', 'glaze', 'table', 'wheel', 'clock'];
+/** A paintbox packed before each whole campaign: PACK=glue:3,hot gives Glue polished to 3 and Hot. */
+const PACKED = process.env.PACK ? (() => { const e = process.env.PACK.split(',').map((x) => x.split(':')); return { curios: e.map(([id]) => id), boosters: [], coins: 0, polish: Object.fromEntries(e.filter(([, l]) => l).map(([id, l]) => [id, +l])) }; })() : undefined;
 /** A whole campaign, with the shopping done in between. */
 export function whole(seed, sk, rules) {
-  const camp = new Campaign(seed, ART, undefined, rules), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
+  const camp = new Campaign(seed, ART, PACKED, rules), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
   const want = (o) => (o.kind === 'curio' ? (LIKED.includes(o.id) ? 2 : 1) : 0);
   for (let g = 0; camp.phase !== 'done' && g < 40; g++) {
     if (camp.phase === 'choice') { const two = camp.choices(); camp.choose(two.find((c) => !c.special) ?? two[0]); }

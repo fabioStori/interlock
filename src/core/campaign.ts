@@ -147,6 +147,7 @@ export class Campaign {
     this.run.boosters = [...START_BOOSTERS];
     if (pack) {
       this.run.curios = pack.curios.slice(0, rules.tools);
+      this.run.polish = Object.fromEntries(Object.entries(pack.polish ?? {}).filter(([id, l]) => this.run.curios.includes(id) && l > 1).map(([id, l]) => [id, Math.min(rules.level, l)]));
       this.run.boosters.push(...pack.boosters);
       this.run.coins += pack.coins * COINS_PER_POINT;
     }

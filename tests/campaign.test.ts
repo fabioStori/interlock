@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Campaign, STANDARD, type Art, type Canvas, type Save } from '../src/core/campaign';
+import { PRESETS } from '../src/core/difficulty';
 import { ALL_BOSSES, BOARDS, boardLayout, boardName, customLevels, fromQuery, PLAIN, SPLITS, toQuery, type Custom } from '../src/core/custom';
 import { guideHtml } from '../src/guide';
 import { makeCut } from '../src/core/cut';
@@ -9,7 +10,7 @@ import { MASKS, makeLayout, shapeLayout, type Layout, type Shape } from '../src/
 import { markedPieces } from '../src/core/marks';
 import { Round, SECOND_POINTS, type GameEvent, type RoundSpec } from '../src/core/round';
 import { connected, fittedSections, islands, levelSizes, outsideIn } from '../src/core/sections';
-import { EMPTY, allowed, budget, readPack } from '../src/core/paintbox';
+import { EMPTY, allowed, budget, cost, readPack, sources } from '../src/core/paintbox';
 import { firstMine, FRAMES, isMine, LOOK_ORDER, resolve, unlocked } from '../src/view/looks';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
@@ -436,18 +437,37 @@ it('keeps a look of your own only when it is whole, and dresses it in its frame'
 describe('the paintbox', () => {
   const owned = ['glue', 'hot'];
   it('packs what the points allow', () => {
-    expect(allowed(EMPTY, [], 0)).toBe(true);
-    expect(allowed({ ...EMPTY, curios: ['glue'] }, owned, 0)).toBe(true); // 5 of 5
-    expect(allowed({ ...EMPTY, curios: ['hot'] }, owned, 0)).toBe(false); // 7 of 5
-    expect(allowed({ ...EMPTY, curios: ['hot'] }, owned, 2)).toBe(true); // 7 of 7
-    expect(allowed({ ...EMPTY, curios: ['solo'] }, owned, 9)).toBe(false); // not owned
-    expect(allowed({ ...EMPTY, boosters: ['ice', 'ice'] }, owned, 9)).toBe(false);
-    expect(budget(100)).toBe(budget(13));
+    expect(allowed(EMPTY, [], 5)).toBe(true);
+    expect(allowed({ ...EMPTY, curios: ['glue'] }, owned, 5)).toBe(true); // 5 of 5
+    expect(allowed({ ...EMPTY, curios: ['hot'] }, owned, 5)).toBe(false); // 7 of 5
+    expect(allowed({ ...EMPTY, curios: ['hot'] }, owned, 7)).toBe(true); // 7 of 7
+    expect(allowed({ ...EMPTY, curios: ['solo'] }, owned, 20)).toBe(false); // not owned
+    expect(allowed({ ...EMPTY, boosters: ['ice', 'ice'] }, owned, 20)).toBe(false);
+  });
+  it('grows with bosses, paintings hung and paintings in gold, up to 30', () => {
+    expect(budget({ bosses: 0, hung: 0, gold: 0 })).toBe(5);
+    expect(budget({ bosses: 3, hung: 12, gold: 5 })).toBe(5 + 3 + 2 + 1);
+    expect(budget({ bosses: 40, hung: 0, gold: 0 })).toBe(5 + 12); // bosses count up to 12
+    expect(budget({ bosses: 99, hung: 999, gold: 999 })).toBe(30);
+    const [boss, hung, gold] = sources({ bosses: 3, hung: 12, gold: 5 });
+    expect([boss!.next, hung!.next, gold!.next]).toEqual([1, 3, 5]);
+    expect(sources({ bosses: 12, hung: 0, gold: 0 })[0]!.next).toBeNull();
+  });
+  it('polishes a packed tool for 5 points, then 8 more, within the highest level', () => {
+    expect(cost({ ...EMPTY, curios: ['glue'], polish: { glue: 3 } })).toBe(5 + 5 + 8);
+    expect(allowed({ ...EMPTY, curios: ['glue'], polish: { glue: 3 } }, owned, 18)).toBe(true);
+    expect(allowed({ ...EMPTY, curios: ['glue'], polish: { glue: 3 } }, owned, 17)).toBe(false);
+    expect(allowed({ ...EMPTY, curios: ['glue'], polish: { glue: 3 } }, owned, 30, 5, 2)).toBe(false); // Old Master stops at 2
+    expect(allowed({ ...EMPTY, curios: ['glue'], polish: { hot: 2 } }, owned, 30)).toBe(false); // not packed
+    const c = new Campaign(3, art, { ...EMPTY, curios: ['glue'], polish: { glue: 3 } }, PRESETS.master);
+    expect(c.run.polish).toEqual({ glue: 2 });
   });
   it('is read back only if it still fits', () => {
-    const p = { curios: ['glue'], boosters: [], coins: 0 };
-    expect(readPack(p, owned, 0)).toEqual(p);
-    expect(readPack(p, [], 0)).toEqual(EMPTY);
-    for (const x of [null, 3, {}, { curios: 'glue', coins: 'x' }, { coins: -1 }, { coins: 1e9 }]) expect(readPack(x, owned, 0)).toEqual(EMPTY);
+    const p = { curios: ['glue'], boosters: [], coins: 0, polish: { glue: 2 } };
+    expect(readPack(p, owned, 10)).toEqual(p);
+    expect(readPack(p, owned, 9)).toEqual(EMPTY);
+    expect(readPack(p, [], 10)).toEqual(EMPTY);
+    expect(readPack({ ...p, polish: { glue: 3 } }, owned, 30, 5, 2)).toEqual(p); // brought down to the highest level
+    for (const x of [null, 3, {}, { curios: 'glue', coins: 'x' }, { coins: -1 }, { coins: 1e9 }]) expect(readPack(x, owned, 5)).toEqual(EMPTY);
   });
 });
