@@ -69,8 +69,8 @@ body.phone .chip.eye::after { width: 9px; height: 9px; }
 body.phone .chip .tip { position: fixed; left: 10px; right: 10px; width: auto; transform: none; bottom: calc(var(--low, 110px) + 6px); font-size: 15px; padding: 10px 14px; text-transform: none; z-index: 8; }
 body.phone .tip .who { display: block; font-size: 16px; }
 body.phone.title :is(#reference, #tools) { pointer-events: none; }
-/* Words over the table */
-body.phone #tipbox { top: calc(var(--bar, 104px) + 6px); left: 8px; right: 8px; width: auto; max-width: none; translate: none; font-size: 14px; }
+/* Words over the table. Hints and score breakdowns never cover the pieces: hints go over the bar above the table, breakdowns over the bar below it. */
+body.phone #tipbox { top: calc(env(safe-area-inset-top) + 4px); left: 8px; right: 8px; width: auto; max-width: none; max-height: calc(var(--bar, 104px) - env(safe-area-inset-top) - 6px); overflow: hidden; translate: none; padding: 5px 12px; font-size: 13.5px; line-height: 1.25; text-wrap: balance; }
 body.phone #banner { width: 100%; padding: 0 10px; font-size: 40px; -webkit-text-stroke-width: 6px; }
 body.phone #banner small { white-space: pre-line; font-size: 18px; margin-top: 5px; }
 body.phone #banner.aside { top: calc(var(--bar, 104px) + 12px); transform: translate(-50%, 0); font-size: 28px; }
@@ -200,5 +200,7 @@ body.short #guide { width: 100vw; height: 100dvh; max-height: none; border-radiu
 body.short #guide h2 { font-size: 24px; }
 body.short #guide nav { flex-wrap: nowrap; overflow-x: auto; top: -8px; margin-bottom: 6px; scrollbar-width: none; }
 body.short #guide nav button { flex: none; }
-body.phone #breakdown { top: auto; bottom: calc(100% + 8px); font-size: 12px; max-width: min(300px, calc(100vw - 20px)); }
+body.phone #breakdown { position: fixed; top: auto; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 6px); width: auto; height: calc(var(--low, 115px) - env(safe-area-inset-bottom) - 10px); overflow: hidden; display: flex; flex-direction: column; justify-content: center; padding: 4px 10px; font-size: 12px; line-height: 1.22; pointer-events: auto; cursor: pointer; }
+body.phone #breakdown p { margin: 0 0 1px; }
+body.phone #breakdown .total { margin: 2px 0 0; font-size: 13px; }
 body.phone .door .commission { font-size: 12px; padding: 3px 5px; }

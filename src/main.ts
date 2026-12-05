@@ -286,8 +286,15 @@ async function main(): Promise<void> {
   let tipTimer = 0;
   function tip(id: string, html: string): void {
     if (coach || !playing || !$('tipbox').hidden || !firstTip(id)) return;
-    $('tipbox').innerHTML = html;
-    $('tipbox').hidden = false;
+    const box = $('tipbox');
+    box.innerHTML = html;
+    // Never over the pieces: upright phones put it over the bar above the table (in CSS); elsewhere it covers the reference painting in the side column.
+    if (phone()) box.removeAttribute('style');
+    else {
+      const col = $('ticket').getBoundingClientRect(), ref = $('reference').getBoundingClientRect();
+      Object.assign(box.style, { left: `${col.left}px`, width: `${col.width}px`, top: `${ref.height ? ref.top : 8}px`, translate: 'none', maxWidth: 'none' });
+    }
+    box.hidden = false;
     tipTimer = window.setTimeout(hideTip, 7000);
   }
   function hideTip(): void { clearTimeout(tipTimer); $('tipbox').hidden = true; }

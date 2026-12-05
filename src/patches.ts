@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.16', date: '5 December 2026', title: 'Nothing over the pieces',
+    notes: [
+      'On phones, the breakdown of each score now shows over the bar below the table instead of over the bottom pieces. Tap it to close it.',
+      'Hints no longer cover the table: on upright phones they show over the bar above it, and elsewhere over the painting in the side column.',
+      'On computers and sideways phones, the score breakdown stays inside the side column.',
+    ],
+  },
+  {
     version: 'v0.15', date: '5 December 2026', title: 'Two players',
     notes: [
       'A campaign for two, from Two players on the main menu: at one computer, one with the mouse and one with the keyboard, or on two devices joined with a four-letter code or a QR code.',
