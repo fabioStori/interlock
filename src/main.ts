@@ -22,8 +22,8 @@ import { briefText, Round, type BoardSpec, type GameEvent, type Parts } from './
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
 import { VERSION } from './patches';
-import { rulesHtml } from './lessons';
-import { bindSettings, settingsHtml, startSettings } from './settings';
+import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
+import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
 import { BEST, dailyLog, firstTip, gallery, keepLook, keepMine, LOG, mixes, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
 import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
@@ -185,6 +185,18 @@ async function main(): Promise<void> {
     if (practice) { coach = new Coach(view, r, { done: () => { store(TAUGHT, true); halt(); view.after(1.5, ready); }, redeal: () => void nextBoard() }); fit(); }
     else banner(name, boss ? `${boss.text}\nReach ${num(r.spec.target)}` : `Reach ${num(r.spec.target)}\nThe clock starts with your first piece`, 2.4, true);
   });
+
+  /** Arcade: a boss with rules of its own comes after them in pictures, while picture lessons are on. */
+  function bossLesson(): void {
+    const boss = run.boss(), topics = boss ? topicsOf(boss.rules) : [];
+    if (!boss || !topics.length || !lessonsOn()) { startRound(); return; }
+    const at = { rules: boss.rules, by: boss.by, helper: 0, gift: 0, alike: 0 };
+    document.body.classList.add('title');
+    card(`<h2>${esc(boss.name)}</h2><p>${esc(boss.text)}.</p>${topics.map((t) => lessonHtml(t, at)).join('')}<p class="small">These pictures come before each boss. Turn them off in Settings: <b>Picture lessons</b>.</p><div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
+    const ok = $('lesson-ok');
+    ok.focus();
+    ok.onclick = () => { markSeen(topics); sounds.pick(); startRound(); };
+  }
 
   async function nextBoard(): Promise<void> {
     const r = round!, got = await takeBoard();
@@ -693,7 +705,7 @@ async function main(): Promise<void> {
       next: () => `<p>Next: <b>${boss ? `${boss.name}. ${boss.text}` : `Round ${run.index + 2}`}</b>. Goal ${num(plan.target)}, ${plan.rows * plan.cols} pieces, ${plan.time + run.extra}s</p>`,
       counter: () => [sitting(run, 'in the next round')], serve: () => run.buySitting(),
       gift: () => [], rerollCost: () => run.rerollCost, open: (id) => run.open(id), reroll: () => { run.reroll(); },
-      leave: () => { run.index++; startRound(); },
+      leave: () => { run.index++; bossLesson(); },
     });
   }
 

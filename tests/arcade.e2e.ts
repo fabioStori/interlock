@@ -250,6 +250,25 @@ test('cashing in the last round wins the run, and endless goes on from the shop'
   expect(errors).toEqual([]);
 });
 
+test('a boss with rules of its own comes after them in pictures, and Got it starts it', async ({ page }) => {
+  const errors = await open(page, '?seed=5&auto=1&round=2&target=10');
+  await started(page);
+  for (let i = 0; i < 4 && !(await state(page)).won; i++) await slam(page, (await state(page)).loose[0]!.p);
+  await page.keyboard.press('Space');
+  await expect(page.locator('#card h2')).toContainText('Shop', { timeout: 5000 });
+  const boss = await page.evaluate(() => (window as any).__game.run.boss(2).name as string);
+  await page.click('#go');
+  await expect(page.locator('#card h2')).toHaveText(boss);
+  expect(await page.locator('#card .lesson').count()).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  await shot(page, '35-boss-lesson');
+  await page.click('#lesson-ok');
+  await started(page);
+  expect(await page.evaluate(() => [(window as any).__game.run.index, !!(window as any).__game.round.spec.boss])).toEqual([2, true]);
+  expect(await page.evaluate(() => localStorage.getItem('interlock.lessons'))).toBeTruthy();
+  expect(errors).toEqual([]);
+});
+
 test('the tutorial runs on a first visit, follows what the player does, and leads into round 1', async ({ page }) => {
   const errors = await open(page, '');
   await page.click('#go');

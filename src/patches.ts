@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.36', date: '5 December 2026', title: 'Arcade bosses in pictures',
+    notes: [
+      'In arcade, a boss with rules of its own now comes after a card that shows them in pictures, as campaign paintings do.',
+      'Picture lessons in Settings turns these cards off too. During the round, Pause still shows the rules.',
+    ],
+  },
+  {
     version: 'v0.35', date: '5 December 2026', title: 'Supplies that grow',
     notes: [
       'Buy a supply you already hold, or win one as a prize, and it goes a level higher instead of taking more room, up to level 3.',

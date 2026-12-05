@@ -40,7 +40,7 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 export const settingsHtml = (): string => `<div class="settings">${SLIDERS.map(([k, name]) =>
   `<label class="slider"><span>${name}</span><input type="range" min="0" max="100" step="5" value="${Math.round(now[k] * 100)}" data-set="${k}"><output>${percent(now[k])}</output></label>`).join('')}
   <label class="check"><input type="checkbox" data-set="still" ${now.still ? 'checked' : ''}><span><b>Less motion</b><small>Fewer sparks, and no shaking, bouncing or swaying</small></span></label>
-  <label class="check"><input type="checkbox" data-set="lessons" ${now.lessons ? 'checked' : ''}><span><b>Picture lessons</b><small>Before each painting, its rules in pictures</small></span></label></div>`;
+  <label class="check"><input type="checkbox" data-set="lessons" ${now.lessons ? 'checked' : ''}><span><b>Picture lessons</b><small>Before each painting or boss, its rules in pictures</small></span></label></div>`;
 
 /** Makes the controls of settingsHtml work. */
 export function bindSettings(root: HTMLElement): void {
