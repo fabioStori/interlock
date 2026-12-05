@@ -28,10 +28,16 @@ export interface ShopOptions {
   reroll: () => void; leave: () => void; take?: (id: string) => boolean; quit?: () => void;
   /** After anything was bought, sold or moved. */
   changed?: () => void;
+  /** A shared shop: clicks are asked for here instead of done. */
+  ask?: (what: ShopAsk, value: string) => void;
+  /** After the shop was drawn. */
+  drawn?: () => void;
 }
 /** A longer sitting, which every shop sells. */
 export const sitting = (run: Run, next: string): Service => ({ id: 'sitting', name: 'Longer sitting', text: `+${SITTING}s ${next}`, price: SITTING_PRICE, done: run.extra ? 'Bought' : null });
-export type Mode = 'arcade' | 'campaign' | 'custom' | 'practice';
+export type Mode = 'arcade' | 'campaign' | 'custom' | 'practice' | 'duo';
+/** What a click in the shop asks for, when the shop is shared. */
+export type ShopAsk = 'buy' | 'shelf' | 'take' | 'sell' | 'polish' | 'counter' | 'reroll' | 'move';
 export interface Begin {
   round: Round; run: Run; info: Art; picture: Picture; sketch: number; name: string; boss: boolean;
   /** The lines under the name, which follow the levels. */
@@ -51,7 +57,8 @@ export interface Host {
   begin: (b: Begin) => void;
   /** Takes the table away from the player; the painting stays in view. */
   stop: () => void;
-  shop: (o: ShopOptions) => void;
+  /** Opens the shop; returns what draws it again. */
+  shop: (o: ShopOptions) => () => void;
   /** Shows this run's coins and cards. */
   show: (run: Run, mode: Mode) => void;
   drawLevels: () => void;

@@ -23,7 +23,7 @@ const toBin = (r: Round, p: number) => { const c = r.table.clusterOf(p); r.table
 describe('twists', () => {
   it('reads what is stored and what the address asks for', () => {
     expect([...readTwists(['living', 'nope'])]).toEqual(['living']);
-    expect(readTwists([], '?try=all').size).toBe(6);
+    expect(readTwists([], '?try=all').size).toBe(7);
     expect([...readTwists(null, '?try=borrowed,commission,zzz')]).toEqual(['borrowed', 'commission']);
   });
 });

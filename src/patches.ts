@@ -3,6 +3,18 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.15', date: '5 December 2026', title: 'Two players',
+    notes: [
+      'A campaign for two, from Two players on the main menu: at one computer, one with the mouse and one with the keyboard, or on two devices joined with a four-letter code or a QR code.',
+      'Each painting sets the pair a challenge. Halves: two corners each, and your own pieces pay up to double. Sort and fit: one joins pieces beside the canvas, the other places them. Reach: a side of the canvas each. Eyes and Hands, on two devices: only the Eyes sees the painting and points with a lamp, while the Hands moves the pieces. At one computer this painting asks for Reach and Varnishing instead. Builder and Warden: one pins groups out of the magpies’ reach, the other builds. The parts swap every painting. The bosses bring the hardest challenges, and some paintings between them ask for two at once.',
+      'Supplies need both of you: each presses their key within about a second of the other.',
+      'Briefs, a new idea: side goals against the clock, each paying points and 5 seconds. Varnishing: a line crosses the canvas each level, and places it passes go grey.',
+      'One purse in the shop. Each of you may buy one thing per visit, and once a campaign either of you can veto the other’s buy.',
+      'The plaque says who painted what, with small honours for the busiest brush, the biggest group and the steadiest hand.',
+      'A pause on one device pauses both. The second player’s keys can be changed in Settings.',
+    ],
+  },
+  {
     version: 'v0.14', date: '4 December 2026', title: 'Patch notes',
     notes: [
       'These patch notes, opened from the main menu.',

@@ -13,11 +13,26 @@ interface Stage {
   drawLevels: () => void;
 }
 
-/** A level is over: says how it went, patches the holes and deals the next one. */
-export function levelOver({ view, banner, drawLevels }: Stage, r: Round, e: LevelEnd, opening: () => string): void {
+/** The steps between levels that change the game. While two play, the host takes them and sends them on. */
+export type Step = 'patch' | 'next' | 'run';
+/** Patches the holes, deals the next level, or starts its clock. */
+export function step({ view, banner, drawLevels }: Stage, r: Round, s: Step, opening: () => string): void {
+  if (view.round !== r || r.over) return;
+  if (s === 'patch') view.apply(() => r.patch());
+  else if (s === 'next') {
+    view.apply(() => r.nextLevel());
+    drawLevels();
+    view.blocked = false;
+    banner(`Level ${r.level + 1} of ${r.spec.levels!.length}`, opening(), 1.6, true);
+  } else if (!r.between) r.running = true;
+}
+
+/** A level is over: says how it went, patches the holes and deals the next one. `go` takes each step. */
+export function levelOver(stage: Stage, r: Round, e: LevelEnd, opening: () => string, go: (s: Step) => void = (s) => step(stage, r, s, opening)): void {
+  const { view, banner } = stage;
   view.blocked = true;
-  view.release();
-  const same = () => view.round === r && !r.over, goal = r.spec.target;
+  if (view.duo) view.letGo(); else view.release(); // two players' hands are let go of by the game itself
+  const goal = r.spec.target;
   const notes = [
     e.missing ? `${e.missing} ${e.missing === 1 ? 'piece' : 'pieces'} left grey` : `Level +${num(e.bonus)}`,
     ...(e.paid ? [`${e.seconds} seconds left +${num(e.paid)}`] : []),
@@ -29,15 +44,9 @@ export function levelOver({ view, banner, drawLevels }: Stage, r: Round, e: Leve
     banner(e.missing ? 'Time!' : e.flawless ? 'Flawless!' : r.spec.levels!.length > 1 ? `Level ${e.index + 1} done!` : 'Finished!', notes.join('\n'), e.last ? 1.5 : 1.9);
   });
   if (e.last) return;
-  view.after(1.1, () => { if (same()) view.apply(() => r.patch()); });
-  view.after(2.4, () => {
-    if (!same()) return;
-    view.apply(() => r.nextLevel());
-    drawLevels();
-    view.blocked = false;
-    banner(`Level ${r.level + 1} of ${r.spec.levels!.length}`, opening(), 1.6, true);
-  });
-  view.after(3, () => { if (same() && !r.between) r.running = true; });
+  view.after(1.1, () => go('patch'));
+  view.after(2.4, () => go('next'));
+  view.after(3, () => go('run'));
 }
 
 /** The painting is over: the holes are patched, a painting that is won is varnished, then the result may be told. */

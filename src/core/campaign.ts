@@ -3,7 +3,8 @@ import { collection, paintingsIn } from './collections.ts';
 import type { Borrow, Commission } from './mix.ts';
 import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { USUAL, readRules, type Rules } from './difficulty.ts';
-import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, PAIRS, SHELVES, booster, curio, BOOSTERS, bossesFor, type Boss, type Curio, type ShelfId } from './items.ts';
+import { CHAIN_CAP, CURIOS, CURIO_SHELVES, DUO_BOSSES, EYES, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, type Boss, type Curio, type ShelfId } from './items.ts';
+import { DUO_PLAN } from './duo.ts';
 import { TWISTS, type TwistId } from './twists.ts';
 import { makeLayout, MASKS, shapeLayout, type Layout, type Shape } from './layout.ts';
 import { LEAST, markedPieces, partsOn, SUBJECTS, type Marks, type Parts, type Subject } from './marks.ts';
@@ -22,7 +23,7 @@ export const STANDARD: PaintingPlan[] = [
   plan(6, 8, 70, 70, 90, 34000), plan(6, 9, 80, 80, 95, 39500), plan(7, 10, 105, 105, 125, 41500, true),
 ];
 /** Ideas on trial that make a painting easier ask for this much more, each. */
-export const HELPFUL: Partial<Record<TwistId, number>> = { living: 0.08, borrowed: 0.08, museum: 0.05 };
+export const HELPFUL: Partial<Record<TwistId, number>> = { living: 0.08, borrowed: 0.08, museum: 0.05, briefs: 0.05 };
 /** What lifting the cloths off the next canvases costs. */
 export const LIFT_PRICE = 4;
 export const START_BOOSTERS = ['knife', 'hourglass'];
@@ -39,7 +40,7 @@ export const SHELF_FROM: Record<ShelfId, number> = { mosaic: 0, singles: 0, flow
 /** The painting after which pairings can be on a shelf. */
 export const PAIRS_FROM = 4;
 /** The first painting of each idea on trial, if it is switched on. */
-export const IDEA_FROM: Record<TwistId, number> = { museum: 0, living: 1, commission: 2, borrowed: 4, forgeries: 5, abyme: 9 };
+export const IDEA_FROM: Record<TwistId, number> = { museum: 0, living: 1, commission: 2, briefs: 2, borrowed: 4, forgeries: 5, abyme: 9 };
 /** Supplies a covered canvas can hold before Swatches come in. */
 const SIMPLE_SUPPLIES = ['hourglass', 'ice', 'knife', 'turps'];
 /** The paintings that can be a canvas of another shape: after the second boss's teaching, none on a boss. */
@@ -60,10 +61,20 @@ export interface Save {
   gallery: Hung[]; used: number[]; won: boolean; gift: string[];
   polish?: Record<string, number>; extra?: number; guard?: number; lifted?: boolean;
   rules?: Rules; collection?: string;
+  /** The bosses it meets, so a change to the list of bosses leaves a campaign under way alone. */
+  bosses?: string[];
+  /** The campaign for two. */
+  duo?: boolean;
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; total: number }
 export interface Outcome { met: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number;
   /** The goal was reached before the end, so the rest placed itself. */ settled: boolean; /** The prize was a supply, with no room for it. */ noRoom: boolean }
+
+/** A bigger canvas, with clocks and goal to match. */
+function grown(p: PaintingPlan, g: number): PaintingPlan {
+  const rows = p.rows + g, cols = p.cols + g, ratio = (rows * cols) / (p.rows * p.cols);
+  return { ...p, rows, cols, secs: p.secs.map((s) => Math.round((s * ratio) / 5) * 5) as unknown as [number, number, number], goal: Math.round((p.goal * ratio) / 500) * 500 };
+}
 
 /** Dollars for each painting at tool levels 1 to 3. */
 const DOOR_PAY = [0, 1, 3];
@@ -109,11 +120,14 @@ export class Campaign {
   guard = 0;
   private used: number[] = [];
   private rerolls = 0;
-  private readonly bosses: Boss[];
+  private bosses: Boss[];
+  /** The campaign for two. */
+  readonly duo: boolean;
   private readonly specials: Map<number, Exclude<Shape, 'rect'> | 'outside'>;
 
-  constructor(seed: number, art: readonly Art[], pack?: Pack, rules: Rules = USUAL, collection = 'all') {
+  constructor(seed: number, art: readonly Art[], pack?: Pack, rules: Rules = USUAL, collection = 'all', duo = false) {
     this.seed = seed;
+    this.duo = duo;
     this.art = art;
     this.rules = rules;
     this.collection = collection;
@@ -131,18 +145,20 @@ export class Campaign {
     const rng = makeRng(mix(seed, 1));
     const ids = new Set(this.deck.map((i) => art[i]!.id));
     this.bosses = bossesFor((id) => ids.has(id), rng);
+    if (duo) this.bosses = [...DUO_BOSSES];
     const spots = shuffled(ODD_SPOTS, rng).slice(0, SPECIALS);
     const kinds = shuffled([...(Object.keys(MASKS) as Exclude<Shape, 'rect'>[]), 'outside' as const], rng);
     this.specials = new Map(spots.map((s, i) => [s, kinds[i]!]));
   }
 
   plan(i = this.index): PaintingPlan {
-    const p = STANDARD[Math.min(i, STANDARD.length - 1)]!, { goal, clock } = this.rules;
+    const at = Math.min(i, STANDARD.length - 1), grow = this.boss(i)?.rules.grow ?? 0, p = grow ? grown(STANDARD[at]!, grow) : STANDARD[at]!, { clock } = this.rules;
+    const goal = this.rules.goal * (this.duo ? DUO_PLAN[at]!.goal : 1);
     return { ...p, goal: Math.round((p.goal * goal) / 10000) * 100, secs: p.secs.map((s) => Math.round((s * clock) / 500) * 5) as unknown as [number, number, number] };
   }
   boss(i = this.index): Boss | null {
-    const n = STANDARD.slice(0, i + 1).filter((p) => p.boss).length;
-    return this.plan(i).boss ? this.bosses[n - 1]! : null;
+    const at = Math.min(i, STANDARD.length - 1), n = STANDARD.slice(0, at + 1).filter((p) => p.boss).length;
+    return STANDARD[at]!.boss ? this.bosses[n - 1]! : null;
   }
   get last(): boolean { return this.index === STANDARD.length - 1; }
 
@@ -213,7 +229,7 @@ export class Campaign {
     ];
   }
   /** The first boss leaves the flow alone. */
-  get chainCap(): number | undefined { return this.plan().boss && STANDARD.slice(0, this.index).some((p) => p.boss) ? CHAIN_CAP : undefined; }
+  get chainCap(): number | undefined { return !this.duo && this.plan().boss && STANDARD.slice(0, this.index).some((p) => p.boss) ? CHAIN_CAP : undefined; }
 
   /** The painting is over: pays, hangs it, and says what comes next. A missed goal ends the campaign. */
   finish(r: Round): Outcome {
@@ -290,7 +306,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true } : {}), rules: this.rules, collection: this.collection, polish: run.polish, extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -301,7 +317,9 @@ export class Campaign {
       const old = s as { retry?: boolean; tries?: number };
       if (old.retry || old.tries) return null;
       if (s.canvas && !art[s.canvas.art]) return null;
-      const c = new Campaign(s.seed, art, undefined, readRules(s.rules), collection(s.collection).id), copy = structuredClone(s);
+      const c = new Campaign(s.seed, art, undefined, readRules(s.rules), collection(s.collection).id, !!s.duo), copy = structuredClone(s);
+      const bosses = (copy.bosses ?? []).map(bossOf);
+      if (bosses.length === c.bosses.length && bosses.every(Boolean)) c.bosses = bosses as Boss[];
       // Cards that no longer exist are dropped, so an older save still opens.
       copy.curios = copy.curios.filter((id) => curio(id));
       copy.boosters = copy.boosters.filter((id) => booster(id));

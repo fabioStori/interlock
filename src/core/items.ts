@@ -234,6 +234,12 @@ export interface BossRules {
   fog?: boolean;
   /** The reference is broken into blocks of colour. */
   planes?: boolean;
+  /** A varnish line crosses each level; empty places it passes go grey and count as missing. */
+  sweep?: boolean;
+  /** A crowded show: a supply for every so many placements, and a bonus piece with each one. */
+  chaos?: number;
+  /** A bigger canvas: this many more rows and columns. */
+  grow?: number;
 }
 export interface Boss {
   id: string; name: string; text: string; rules: BossRules; /** Too much for a first boss. */ hard?: boolean;
@@ -269,6 +275,14 @@ export const THEMED: Boss[] = [
   { id: 'gulf', name: 'The Gulf Stream', art: 'gulf-stream', tier: 1, by: 'wave', text: 'Every 10 seconds a wave washes the loose pieces to new places', rules: { shuffle: 10 } },
   { id: 'northeaster', name: 'Northeaster', art: 'northeaster', tier: 2, by: 'wind', text: 'Every 8 seconds the gale blows a loose piece back into the box', rules: { thief: 8 } },
   { id: 'crossing', name: 'The Night Crossing', art: 'delaware', tier: 3, by: 'wave', text: 'Loose pieces lie in the dark, lit only near your hand, and every 9 seconds the ice moves them', rules: { dark: 'lamp', shuffle: 9 } },
+  { id: 'varnishing', name: 'Varnishing Day', art: 'salisbury', tier: 2, text: 'A varnish line crosses the canvas each level, left to right. Places it passes before you fill them go grey', rules: { sweep: true } },
+  { id: 'salon', name: 'The Salon', art: 'horse-fair', tier: 3, by: 'hand', text: 'A bigger, crowded canvas: a supply for every 6 placements and a bonus piece with each, but every 8 seconds the crowd jostles the loose pieces', rules: { grow: 1, chaos: 6, shuffle: 8 } },
+];
+/** The bosses of the campaign for two, in order. */
+export const DUO_BOSSES: Boss[] = [
+  { id: 'eyes', name: 'Eyes and Hands', tier: 1, text: 'The room is dark. The Eyes carry the lamp and move nothing; the Hands move pieces only where the lamp shines', rules: { dark: 'lamp' } },
+  { id: 'magpies', name: 'The Magpies', tier: 2, by: 'crow', text: 'Every 5 seconds a magpie carries a loose piece back to the box. The Warden pins groups where no magpie can take them', rules: { thief: 5 } },
+  { id: 'exhibition', name: 'The Summer Exhibition', tier: 3, text: 'A bigger, crowded canvas with a supply for every 5 placements and a bonus piece with each, while a varnish line crosses each level', rules: { grow: 1, chaos: 5, sweep: true } },
 ];
 /** Bosses of the arcade and of your own rules, from before. All but the first also stop the flow at ×3 on the last level. */
 export const VILLAINS: Boss[] = [...BOSSES.filter((b) => b.id !== 'draft'), { id: 'hoarder', name: 'The Hoarder', text: 'You can hold only 5 pieces', rules: { capacity: -3 } },
@@ -291,7 +305,7 @@ export function gentleFirst(list: readonly Boss[]): Boss[] {
 }
 
 export const curio = (id: string): Curio => (CURIOS.find((c) => c.id === id) ?? EYES.find((c) => c.id === id) ?? PAIRS.find((c) => c.id === id))!;
-export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? THEMED.find((b) => b.id === id) ?? null;
+export const bossOf = (id: string | null): Boss | null => VILLAINS.find((b) => b.id === id) ?? BOSSES.find((b) => b.id === id) ?? THEMED.find((b) => b.id === id) ?? DUO_BOSSES.find((b) => b.id === id) ?? null;
 export const booster = (id: string): Booster => (BOOSTERS.find((b) => b.id === id) ?? TRIAL_SUPPLIES.find((b) => b.id === id))!;
 export function modsFor(ids: readonly string[], polish: Record<string, number> = {}): Mods {
   const m = baseMods();

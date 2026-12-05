@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; media-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://0.peerjs.com wss://0.peerjs.com; media-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'";
 
 /** The licence text of everything shipped, gathered from package-lock.json. */
 function notices(): string {
@@ -24,4 +24,5 @@ const publish: Plugin = {
 };
 
 // Relative paths, so the build works from any folder.
-export default defineConfig({ base: './', plugins: [publish] });
+// The two-player libraries load only when asked for; listed here so the dev server does not reload the page when it first meets them.
+export default defineConfig({ base: './', plugins: [publish], optimizeDeps: { include: ['peerjs', 'qrcode-generator'] } });

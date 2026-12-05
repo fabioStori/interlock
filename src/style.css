@@ -132,6 +132,7 @@ body.tight .tip .who { display: block; }
 .word.huge { color: var(--w-huge); font-size: 66px; }
 .word.oops { color: #ff6a55; font-size: 28px; animation-name: jolt; }
 .word.notice { color: var(--w-special); font-size: 24px; animation-duration: 2s; }
+.word.say { font-size: 18px; animation-duration: 1.3s; }
 .word.special { color: var(--w-special); font-size: 28px; }
 #banner { position: fixed; left: calc((var(--l) + 100vw - var(--r)) / 2); top: 42%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; font-family: var(--display, var(--font)); font-size: 54px; line-height: 1.05; -webkit-text-stroke: 8px var(--stroke); paint-order: stroke fill; color: var(--w-brilliant); animation: slam .3s cubic-bezier(.2,1.6,.4,1); white-space: pre-line; }
 #banner.aside { top: 16%; font-size: 34px; -webkit-text-stroke-width: 6px; }

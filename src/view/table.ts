@@ -2,7 +2,8 @@ import { Application, ColorMatrixFilter, Container, Graphics, RendererType, Spri
 import { insidePolygon, makeCut, type Cut } from '../core/cut';
 import type { Cluster } from '../core/clusters';
 import { bossOf, curio, valueOf, type Eye } from '../core/items';
-import { sideOf, type GameEvent, type Round, type Special, type Work } from '../core/round';
+import { RELAY_SECONDS, sideOf, type GameEvent, type Round, type Special, type Work } from '../core/round';
+import { PLAYER_COLOURS } from '../core/duo';
 import { ALIVE, type Kind } from '../core/living';
 import { LOOKS, type TableLook } from './looks';
 import { sounds, unlockAudio } from '../audio/sounds';
@@ -41,11 +42,29 @@ interface PieceView {
   glide: Glide | null;
 }
 interface Glide { x: number; y: number; bend: number; t: number; seconds: number; fades: boolean; landed: () => void }
-interface ClusterView { root: Container; shadows: Container; pieces: Container; lift: number; tilt: number }
-interface Held { cluster: Cluster; dx: number; dy: number; lastX: number; fromX: number; fromY: number; /** How far above the finger it may rise, in cells, and where the finger came down. */ rise: number; risen: number; downX: number; downY: number; /** When it was picked up, in ms. */ at: number }
+interface ClusterView { root: Container; shadows: Container; pieces: Container; lift: number; tilt: number; /** Where it was last frame, for the tilt of a held group. */ lastX: number }
+interface Held { cluster: Cluster; dx: number; dy: number; fromX: number; fromY: number; /** How far above the finger it may rise, in cells, and where the finger came down. */ rise: number; risen: number; downX: number; downY: number; /** When it was picked up, in ms. */ at: number }
 
 const SPECIAL_NAMES: Record<Special, string> = { row: 'Stroke!', col: 'Stroke!', bomb: 'Splash!', prism: 'Swatch!' };
 const BLAST_COLORS: Record<Special, number> = { row: 0xffe14a, col: 0xffe14a, bomb: 0xff5a36, prism: 0xe86bff };
+
+/** A move of a hand while two play: pick up (with where the group lay, filled in by whoever decides), move, put down, put back, pin, point. */
+export type HandOp = ['g', number, number, number, number, number?, number?] | ['m', number, number, number] | ['d', number, number, number] | ['r', number] | ['pin', number, number] | ['dab', number, number, number];
+/** Two players at one table. */
+export interface DuoHooks {
+  /** The player of this pointer. */
+  me: number;
+  /** The guest asks, and the host decides. */
+  guest: boolean;
+  names: readonly string[];
+  act: (op: HandOp) => void;
+  /** Whose hand a group is in, and the spot it was taken by. */
+  hand: (c: Cluster) => { p: number; dx: number; dy: number } | null;
+  /** The screen asks for the other layout. Only the host changes it, for both tables. */
+  turn: (tall: boolean) => void;
+  /** Why a group cannot be taken. */
+  say: (text: string, x: number, y: number) => void;
+}
 
 export class TableView {
   insets = { left: 0, right: 0, top: 0, bottom: 0 };
@@ -123,6 +142,22 @@ export class TableView {
   private ghostKey = '';
   private textures: Texture[] = [];
   private held: Held | null = null;
+  /** Two players at this table, or one. */
+  duo: DuoHooks | null = null;
+  /** The other hands' pointers, in cells, by player: over the network, or the keys of this computer. */
+  readonly cursors = new Map<number, { x: number; y: number }>();
+  /** The layout the screen asks for. */
+  wantTall = false;
+  /** The finished painting is not shown first. */
+  noPreview = false;
+  /** Halves and Reach, drawn on the canvas. */
+  private duoMarks: Graphics | null = null;
+  /** The varnish line, pins and the other hands, drawn each frame. */
+  private readonly overlay = new Graphics();
+  private readonly hands = new Container();
+  private readonly tags = new Map<number, Container>();
+  /** Where light comes from this frame. */
+  private lights: ({ x: number; y: number } | null)[] = [];
   private pointerId: number | null = null;
   private timers: { at: number; run: () => void }[] = [];
   private time = 0;
@@ -143,7 +178,7 @@ export class TableView {
   constructor(app: Application, fx: Fx) {
     this.app = app;
     this.fx = fx;
-    this.world.addChild(this.boardLayer, this.lockedLayer, this.looseLayer, fx.layer);
+    this.world.addChild(this.boardLayer, this.lockedLayer, this.looseLayer, this.overlay, this.hands, fx.layer);
     app.stage.addChild(this.world);
     app.stage.eventMode = 'none';
     const el = app.canvas;
@@ -166,8 +201,9 @@ export class TableView {
     this.drawBoard(sketch);
     if (round.spec.forgeries) this.boardLayer.addChild((this.binView = new Container()));
     this.world.addChildAt((this.regions = new Container()), this.world.getChildIndex(this.looseLayer));
-    this.preview = true;
-    this.finished!.alpha = 1;
+    this.preview = !this.noPreview;
+    this.finished!.alpha = this.preview ? 1 : 0;
+    this.drawDuo();
     for (const p of round.layout.cells) {
       const make = (t: Texture, res: number) => { const s = new Sprite(t); s.scale.set(CELL / res); return s; };
       const shadow = make(this.atlas.shadows[p]!, Math.round(this.atlas.scale / 4)), flash = make(this.atlas.pieces[p]!, this.atlas.scale);
@@ -201,25 +237,44 @@ export class TableView {
     const { width, height } = this.app.screen, { rows, cols } = this.cut, i = this.insets, aw = width - i.left - i.right, ah = height - i.top - i.bottom;
     const room = Math.ceil(this.round.mods.capacity / 2) * 1.2 + 0.4; // what a line of slots takes
     const need = this.round.spec.forgeries ? (this.tall ? 3.35 : 1.3) : 0; // room for the bin
+    const duo = !!this.duo; // two tables keep one shape, so that what lies where is the same on both
     this.side = this.tall ? Math.max(0.35, (room - cols) / 2) : sideOf(cols);
-    this.top = Math.max(need, this.tall ? 1.75 : Math.max(this.tight ? 0.4 : 0.75, (room + 0.2 - rows) / 2));
+    this.top = Math.max(need, this.tall ? 1.75 : Math.max(this.tight && !duo ? 0.4 : 0.75, (room + 0.2 - rows) / 2));
     const s = Math.min(aw / ((cols + this.side * 2) * CELL), ah / ((rows + this.top * 2) * CELL));
-    if (this.tall) { this.side = (aw / (s * CELL) - cols) / 2; this.top = Math.max(need, Math.min(3, (ah / (s * CELL) - rows) / 2)); } // what is left over is table too
+    if (this.tall && !duo) { this.side = (aw / (s * CELL) - cols) / 2; this.top = Math.max(need, Math.min(3, (ah / (s * CELL) - rows) / 2)); } // what is left over is table too
     this.drawTrays();
     this.drawBin();
     this.world.scale.set((this.scale0 = s));
     this.origin = { x: i.left + (aw - this.cut.cols * CELL * s) / 2, y: i.top + (ah - this.cut.rows * CELL * s) / 2 };
     this.world.position.set(this.origin.x, this.origin.y);
-    for (const c of this.round.loose()) if (c !== this.held?.cluster) this.keepOnTable(c); // the table may have shrunk
+    if (!duo) for (const c of this.round.loose()) if (c !== this.held?.cluster) this.keepOnTable(c); // the table may have shrunk
   }
 
   /** Follows the shape of the screen. Pieces already out are laid out to suit. */
   shape(tall: boolean, tight: boolean): void {
+    this.wantTall = tall;
+    if (this.duo) { // the host turns both tables; the guest's screen only moves its camera
+      this.tight = tight;
+      if (this.round && this.atlas) this.duo.turn(tall); // the game decides whether both tables turn
+      this.resetCamera();
+      return;
+    }
     const turned = tall !== this.tall;
     this.tall = tall;
     this.tight = tight;
     if (!this.round || !this.atlas) return;
     if (turned) { this.release(); this.round.arrange(tall); for (const v of this.pieces) if (v) v.ox = v.oy = v.wait = 0; }
+    this.resetCamera();
+  }
+
+  /** Two players: the layout both tables use, set before a board is shown. */
+  useTall(tall: boolean): void { this.tall = tall; }
+  /** Two players: both tables turn together. Groups in a hand stay where they are. */
+  turn(tall: boolean): void {
+    this.tall = tall;
+    if (!this.round || !this.atlas) return;
+    if (this.round.tall !== tall) this.round.arrange(tall);
+    for (const v of this.pieces) if (v) v.ox = v.oy = v.wait = 0;
     this.resetCamera();
   }
 
@@ -232,9 +287,9 @@ export class TableView {
     });
     const events = act();
     if (!events) return null;
-    for (const c of this.round.loose()) if (c !== this.held?.cluster) this.keepOnTable(c);
+    for (const c of this.round.loose()) if (this.duo ? !this.round.holding.has(c) : c !== this.held?.cluster) this.keepOnTable(c);
     const h = this.held?.cluster;
-    if (h && (h.locked || !this.round.table.clusters.has(h.id) || this.round.hidden(h.members[0]!))) this.release();
+    if (h && (h.locked || !this.round.table.clusters.has(h.id) || this.round.hidden(h.members[0]!))) { if (this.duo) this.letGo(); else this.release(); }
     const { rows, cols } = this.round.board, fresh: number[] = [], boxed: boolean[] = [];
     this.pieces.forEach((v, p) => {
       const c = this.round.table.clusterOf(p), b = before[p]!;
@@ -266,11 +321,45 @@ export class TableView {
 
   /** Lets go of whatever is held, without judging it. */
   release(): void {
+    const h = this.held;
+    this.letGo();
+    if (!h || !this.round) return;
+    if (this.duo) this.duo.act(['r', this.duo.me]); // put back on both tables
+    else this.round.holding.delete(h.cluster);
+  }
+  /** Forgets the hand here, and nothing else. */
+  letGo(): void {
     this.held = null;
-    if (this.round) this.round.holding = null;
     this.pointerId = null;
     this.app.canvas.style.cursor = 'default';
   }
+  /** Two players: another hand took this group first. */
+  lose(c: Cluster): void { if (this.held?.cluster.id === c.id) this.letGo(); }
+  /** Two players: a hand took a group, here or on the other table. */
+  took(c: Cluster): void {
+    for (const p of c.members) { const v = this.pieces[p]; if (v) v.ox = v.oy = v.wait = 0; }
+    const v = this.views.get(c.id);
+    if (v) this.looseLayer.addChild(v.root);
+    this.endPreview();
+  }
+  /** Two players: the Eyes point at a spot. */
+  dab(p: number, x: number, y: number): void {
+    const color = PLAYER_COLOURS[p] ?? GOLD;
+    this.fx.ring(x * CELL, y * CELL, 60, color);
+    this.after(0.14, () => this.fx.ring(x * CELL, y * CELL, 110, color));
+  }
+  /** What this pointer holds, and where it was taken from. */
+  get grasp(): { cluster: Cluster; fromX: number; fromY: number } | null { return this.held; }
+  /** The marks and numbers drawn again, after a change made outside apply. */
+  marksChanged(): void { if (this.round && this.pieces.length) this.syncMarks(); }
+  /** A short word at a spot on the table, in cells. */
+  note(text: string, x: number, y: number): void { if (!this.cut) return; const s = this.toScreen(x, y); this.fx.word(text, s.x, s.y, 'say'); }
+  /** The pointer here, in cells. */
+  get pointer(): { x: number; y: number } | null { return this.hand && { x: this.hand.x / CELL, y: this.hand.y / CELL }; }
+  /** Where groups may lie, in cells. */
+  get bounds(): { x0: number; x1: number; y0: number; y1: number } { const { rows, cols } = this.cut; return { x0: -this.side, x1: cols + this.side, y0: -this.top, y1: rows + this.top }; }
+  /** The loose group at a spot, in cells. */
+  at(x: number, y: number, reach?: number): Cluster | null { return this.round && this.cut ? this.hit(x * CELL, y * CELL, reach) : null; }
 
   after(seconds: number, run: () => void): void { this.timers.push({ at: this.time + seconds, run }); }
 
@@ -628,7 +717,7 @@ export class TableView {
   private attach(cluster: Cluster, p: number): void {
     let v = this.views.get(cluster.id);
     if (!v) {
-      v = { root: new Container(), shadows: new Container(), pieces: new Container(), lift: 0, tilt: 0 };
+      v = { root: new Container(), shadows: new Container(), pieces: new Container(), lift: 0, tilt: 0, lastX: 0 };
       v.root.addChild(v.shadows, v.pieces);
       (cluster.locked ? this.lockedLayer : this.looseLayer).addChild(v.root);
       this.views.set(cluster.id, v);
@@ -818,20 +907,36 @@ export class TableView {
   private down(e: PointerEvent): void {
     unlockAudio();
     if (!this.round || this.pointerId !== null || e.button !== 0 || this.blocked || this.round.over) return;
-    const w = this.toWorld(e), cluster = this.hit(w.x, w.y, e.pointerType === 'touch' ? 0.8 : undefined);
+    const w = this.toWorld(e), cluster = this.hit(w.x, w.y, e.pointerType === 'touch' ? 0.8 : undefined), duo = this.duo;
+    if (duo) {
+      this.hand = w;
+      if (!cluster || !this.round.mayGrab(duo.me, cluster)) { this.refused(cluster, w); return; }
+    }
     if (!cluster) return;
     this.pointerId = e.pointerId;
     this.app.canvas.setPointerCapture(e.pointerId);
     for (const p of cluster.members) { const v = this.pieces[p]!; v.ox = v.oy = v.wait = 0; }
     this.hand = w;
-    this.round.holding = cluster;
-    this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, lastX: cluster.x * CELL, fromX: cluster.x, fromY: cluster.y, rise: e.pointerType === 'touch' ? FINGER / this.cellPx : 0, risen: 0, downX: e.clientX, downY: e.clientY, at: performance.now() };
+    if (!duo) this.round.holding.add(cluster);
+    this.held = { cluster, dx: w.x / CELL - cluster.x, dy: w.y / CELL - cluster.y, fromX: cluster.x, fromY: cluster.y, rise: e.pointerType === 'touch' ? FINGER / this.cellPx : 0, risen: 0, downX: e.clientX, downY: e.clientY, at: performance.now() };
     this.looseLayer.addChild(this.views.get(cluster.id)!.root); // bring to front
-    if (this.lit.includes('colour') && this.round.hold(this.grabbed(this.held))) this.syncMarks();
     this.app.canvas.style.cursor = 'grabbing';
     sounds.pick();
     this.endPreview();
+    if (duo) { duo.act(['g', duo.me, cluster.id, this.held.dx, this.held.dy]); return; }
+    if (this.lit.includes('colour') && this.round.hold(this.grabbed(this.held))) this.syncMarks();
     this.onGrab();
+  }
+
+  /** Two players: a tap that takes nothing. The Eyes point with it; anyone else hears why not. */
+  private refused(c: Cluster | null, w: { x: number; y: number }): void {
+    const d = this.round.spec.duo, duo = this.duo!, me = duo.me, x = w.x / CELL, y = w.y / CELL;
+    if (d?.eyes === me) { duo.act(['dab', me, x, y]); return; }
+    if (!c || c.locked) return;
+    const other = duo.hand(c);
+    if (other) duo.say((duo.names[other.p] ?? 'The other hand') + ' has it', x, y);
+    else if (d?.sorter !== undefined && d.sorter !== me) duo.say('Wait for a pass', x, y);
+    else if (d?.reach) duo.say('Out of reach', x, y);
   }
 
   private moved(e: PointerEvent): void {
@@ -845,13 +950,24 @@ export class TableView {
     const { cluster, dx, dy, rise, downX, downY } = this.held;
     // A finger hides what it holds, so the piece rises above it over the first stretch of a drag.
     this.held.risen = Math.max(this.held.risen, Math.min(1, Math.max(0, Math.hypot(e.clientX - downX, e.clientY - downY) - 6) / 34));
-    this.round.table.move(cluster, w.x / CELL - dx, w.y / CELL - dy - rise * this.held.risen);
+    const d = this.duo, x = d ? this.round.reachX(d.me, cluster, w.x / CELL - dx) : w.x / CELL - dx, y = w.y / CELL - dy - rise * this.held.risen;
+    this.round.table.move(cluster, x, y);
+    d?.act(['m', d.me, x, y]);
     this.place(cluster); // position is exact and immediate; only tilt, lift and shadow are sprung
   }
 
   private up(e: PointerEvent): void {
     if (e.pointerId !== this.pointerId) return;
     const held = this.held;
+    if (this.duo) { // judged where the game is kept, the same on both tables
+      const d = this.duo;
+      this.letGo();
+      if (!held) return;
+      const tap = Math.hypot(e.clientX - held.downX, e.clientY - held.downY) < 8 && performance.now() - held.at < 320;
+      if (tap && this.round.spec.duo?.warden === d.me) { d.act(['r', d.me]); d.act(['pin', d.me, held.cluster.id]); }
+      else d.act(['d', d.me, held.cluster.x, held.cluster.y]);
+      return;
+    }
     this.release();
     if (!held || this.round.over || this.blocked) return;
     const { cluster, fromX, fromY } = held;
@@ -868,7 +984,7 @@ export class TableView {
     if (e.pointerId !== this.pointerId) return;
     const held = this.held;
     this.release();
-    if (held && !this.round.over) this.round.table.move(held.cluster, held.fromX, held.fromY);
+    if (held && !this.round.over && !this.duo) this.round.table.move(held.cluster, held.fromX, held.fromY);
   }
 
   /** Joins and drops may reach past the table edge; the whole cluster is brought back in. */
@@ -881,9 +997,9 @@ export class TableView {
   // ---- frame
 
   private place(cluster: Cluster): void {
-    const v = this.views.get(cluster.id)!, held = this.held?.cluster === cluster;
+    const v = this.views.get(cluster.id)!, grip = this.grip(cluster), held = !!grip;
     // Scale and tilt about the pointer so the grabbed spot stays under it.
-    const px = held ? this.held!.dx * CELL : 0, py = held ? this.held!.dy * CELL : 0;
+    const px = grip ? grip.dx * CELL : 0, py = grip ? grip.dy * CELL : 0;
     v.root.pivot.set(px, py);
     v.root.position.set(cluster.x * CELL + px, cluster.y * CELL + py);
     const depth = cluster.locked ? 1 : 4 + v.lift * 10;
@@ -914,6 +1030,11 @@ export class TableView {
     }
   }
 
+  /** The spot a hand holds a group by: this pointer's, or while two play, any hand's. */
+  private grip(c: Cluster): { dx: number; dy: number } | null {
+    return this.held?.cluster === c ? this.held : (this.duo?.hand(c) ?? null);
+  }
+
   update(dt: number): void {
     if (this.ending) { this.endingFor += dt; if (this.hurried) dt *= 4; }
     this.time += dt;
@@ -929,19 +1050,21 @@ export class TableView {
     const boxed = new Set([...this.round.box, ...this.round.waiting]), r = this.round, rules = r.rules, quiet = r.settled || this.ending || r.over;
     const lamps = !!(rules.dark || rules.dusk), warn = (rules.thief || rules.shuffle) && r.running && r.frozen <= 0 && !quiet && r.mischief < 0.9 && !this.fx.reduced ? 1 - r.mischief / 0.9 : 0;
     this.weather(dt, quiet);
+    const passed = r.spec.duo?.sorter !== undefined && r.passed.size > 0;
+    this.lights = this.lightSources();
     for (const c of this.round.table.clusters.values()) {
       const v = this.views.get(c.id);
       if (!v) continue;
       v.root.visible = !boxed.has(c.members[0]!);
       if (!v.root.visible) continue;
-      const held = this.held?.cluster === c;
+      const held = !!this.grip(c);
       v.lift += ((held ? 1 : 0) - v.lift) * ease;
       if (held) {
-        const x = c.x * CELL, speed = (x - this.held!.lastX) / Math.max(dt, 0.001);
-        this.held!.lastX = x;
+        const x = c.x * CELL, speed = (x - v.lastX) / Math.max(dt, 0.001);
+        v.lastX = x;
         const target = this.fx.reduced ? 0 : Math.max(-0.12, Math.min(0.12, speed * 0.00008));
         v.tilt += (target - v.tilt) * ease;
-      } else v.tilt = 0;
+      } else { v.tilt = 0; v.lastX = c.x * CELL; }
       for (const p of c.members) {
         const piece = this.pieces[p]!;
         if (piece.wait > 0) piece.wait -= dt;
@@ -951,6 +1074,7 @@ export class TableView {
           piece.oy = Math.abs(piece.oy) < 0.05 ? 0 : piece.oy * decay;
         }
         piece.glow = Math.max(0, piece.glow - dt * 3.2);
+        if (passed && !held && !c.locked) { const t = r.passed.get(p); if (t !== undefined) piece.glow = Math.max(piece.glow, r.elapsed - t <= RELAY_SECONDS ? 0.45 : 0.2); } // passed: the fitter may take it
         if (!held && this.hint.includes(p)) {
           piece.glow = Math.max(piece.glow, this.fx.reduced ? 0.5 : 0.36 + Math.sin(this.time * 9) * 0.14);
           if (!this.fx.reduced && Math.abs(piece.oy) < 12) piece.oy = -Math.abs(Math.sin(this.time * 4.5)) * 11; // a hop shows on any painting
@@ -975,6 +1099,7 @@ export class TableView {
     this.syncAhead();
     this.syncGuesses();
     this.clearView(ease);
+    this.drawOverlay();
     if (this.round.settled && this.cover) this.cover.alpha = this.fx.reduced ? 0 : Math.max(0, this.cover.alpha - dt * 1.6); // the parts still to come open up
     if (this.round.settled && this.trays) this.trays.alpha = Math.max(0, this.trays.alpha - dt * 0.6);
     if (this.varnish?.update(dt)) this.rest();
@@ -1005,7 +1130,7 @@ export class TableView {
     if (!this.ahead) { this.ahead = new Container(); this.world.addChild(this.ahead); this.aheadAt = 0; }
     if (this.time >= this.aheadAt) { // the speed bonus drains, so the number is worked out again a few times a second
       this.aheadAt = this.time + 0.12;
-      this.forecast = r.forecast(cluster);
+      this.forecast = !this.duo ? r.forecast(cluster) : r.passes(this.duo.me) ? null : r.forecast(cluster, this.duo.me);
       const partners = r.partners(cluster), pay = r.joinPay, key = `${this.forecast?.gained}:${pay}:${partners.map((c) => c.id).join()}`;
       if (key !== this.aheadKey) {
         this.aheadKey = key;
@@ -1073,7 +1198,11 @@ export class TableView {
   }
 
   private clear(): void {
-    this.release();
+    this.letGo();
+    this.overlay.clear();
+    for (const t of this.tags.values()) t.visible = false;
+    this.duoMarks?.destroy();
+    this.duoMarks = null;
     this.varnish?.mesh.destroy({ children: true });
     this.varnish = this.unveiled = this.heart = this.flourish = this.flourished = null;
     this.finale?.destroy();
@@ -1116,6 +1245,73 @@ export class TableView {
     this.flyers = [];
   }
 
+  // ---- two players
+
+  /** Where light comes from: the pointer, or while two play, both hands, or only the Eyes'. */
+  private lightSources(): ({ x: number; y: number } | null)[] {
+    const d = this.duo;
+    if (!d) return [this.hand];
+    const at = (p: number) => { if (p === d.me) return this.hand; const c = this.cursors.get(p); return c ? { x: c.x * CELL, y: c.y * CELL } : null; };
+    const eyes = this.round.spec.duo?.eyes;
+    return eyes !== undefined ? [at(eyes)] : [at(0), at(1)];
+  }
+
+  /** Halves: each player's corners, outlined in their colour. Reach: the middle of the canvas, dashed. */
+  private drawDuo(): void {
+    const d = this.round.spec.duo;
+    if (!d || (!d.owner && !d.reach)) return;
+    const g = (this.duoMarks = new Graphics()), { rows, cols } = this.cut, layout = this.round.layout, owner = d.owner;
+    const inward = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const, inset = 7;
+    if (owner) for (const who of [0, 1]) {
+      for (const p of layout.cells) {
+        if (owner[p] !== who) continue;
+        const r = Math.floor(p / cols), c = p % cols, next = [p - cols, p + 1, p + cols, p - 1];
+        EDGES.forEach(([x1, y1, x2, y2], i) => {
+          const q = next[i]!, out = (i === 1 && c === cols - 1) || (i === 3 && c === 0) || !layout.has(q);
+          if (!out && owner[q] === who) return;
+          const [nx, ny] = inward[i]!;
+          g.moveTo((c + x1) * CELL + nx * inset, (r + y1) * CELL + ny * inset).lineTo((c + x2) * CELL + nx * inset, (r + y2) * CELL + ny * inset);
+        });
+      }
+      g.stroke({ width: 7, color: PLAYER_COLOURS[who] ?? GOLD, alpha: 0.8, cap: 'round' });
+    }
+    if (d.reach) {
+      const x = (cols / 2) * CELL;
+      for (let y = -2 * CELL; y < (rows + 2) * CELL; y += 44) g.moveTo(x, y).lineTo(x, y + 24);
+      g.stroke({ width: 5, color: 0xffffff, alpha: 0.45 });
+    }
+    this.world.addChildAt(g, this.world.getChildIndex(this.looseLayer));
+  }
+
+  /** Drawn each frame: the varnish line, the warden's pins, and the other hands with their names. */
+  private drawOverlay(): void {
+    const g = this.overlay, r = this.round, { rows, cols } = this.cut;
+    g.clear();
+    if (r.sweep !== null && r.sweep >= 0 && !r.over && !r.settled && !this.ending) {
+      const x = r.sweep * CELL;
+      g.rect(x - 14, -10, 28, rows * CELL + 20).fill({ color: 0xffd36b, alpha: 0.16 });
+      g.moveTo(x, -10).lineTo(x, rows * CELL + 10).stroke({ width: 6, color: 0xffd36b, alpha: 0.9 });
+    }
+    const warden = r.spec.duo?.warden;
+    if (warden !== undefined) for (const p of r.pins) {
+      const c = r.table.clusterOf(p);
+      if (c.locked || r.hidden(p)) continue;
+      const x = (c.x + (p % cols) + 0.5) * CELL, y = (c.y + Math.floor(p / cols) + 0.3) * CELL;
+      g.moveTo(x, y).lineTo(x, y + 30).stroke({ width: 6, color: 0x14101f });
+      g.circle(x, y, 15).fill(PLAYER_COLOURS[warden] ?? GOLD).stroke({ width: 4, color: 0x14101f });
+    }
+    for (const [p, at] of this.cursors) {
+      const x = at.x * CELL, y = at.y * CELL, color = PLAYER_COLOURS[p] ?? GOLD, name = this.duo?.names[p] ?? '';
+      g.circle(x, y, 22).stroke({ width: 9, color: 0x14101f, alpha: 0.55 });
+      g.circle(x, y, 22).stroke({ width: 5, color });
+      let tag = this.tags.get(p);
+      if (tag && tag.label !== name) { tag.destroy({ children: true }); tag = undefined; }
+      if (!tag) { tag = regionTag(name, '', color); tag.label = name; this.hands.addChild(tag); this.tags.set(p, tag); }
+      tag.position.set(x, y + 54);
+    }
+    for (const [p, tag] of this.tags) tag.visible = this.cursors.has(p);
+  }
+
   // ---- bosses
 
   /** How lit a loose piece is at this spot, by the boss's darkness and the lights against it. */
@@ -1125,9 +1321,10 @@ export class TableView {
       const t = Math.max(0, Math.min(1, (1 - Math.hypot(x - at.x, y - at.y) / (radius * CELL)) * 1.8));
       return t * t * (3 - 2 * t);
     };
+    const hands = (radius: number) => this.lights.reduce((m, at) => Math.max(m, near(at, radius)), 0);
     let b = 1;
-    if (rules.dark) b = Math.max(rules.dark === 'storm' ? 0.06 : 0.09, near(this.hand, rules.dark === 'spot' ? 1.2 : 1.8), rules.dark === 'spot' ? near(this.spot, 2.1) : 0, rules.dark === 'storm' ? this.flashLevel : 0);
-    if (rules.dusk) b = Math.min(b, Math.max(this.duskLevel, near(this.hand, 1.3)));
+    if (rules.dark) b = Math.max(rules.dark === 'storm' ? 0.06 : 0.09, hands(rules.dark === 'spot' ? 1.2 : 1.8), rules.dark === 'spot' ? near(this.spot, 2.1) : 0, rules.dark === 'storm' ? this.flashLevel : 0);
+    if (rules.dusk) b = Math.min(b, Math.max(this.duskLevel, hands(1.3)));
     return b;
   }
   /** Lightning lights everything for a moment, flickering. */

@@ -6,6 +6,8 @@ import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions
 import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, patchesHtml, payRows, plural, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { Coach } from './coach';
 import { CustomUi } from './custom-ui';
+import { DuoUi } from './duo-ui';
+import { bindKeys, keysHtml } from './keys';
 import { fromQuery } from './core/custom';
 import { settling } from './levels';
 import { sortable } from './drag';
@@ -15,7 +17,7 @@ import { guideHtml, readyHtml, turnTo, type Page } from './guide';
 import { STANDARD, type Art } from './core/campaign';
 import { dayKey, dayNumber } from './core/daily';
 import { booster, curio, type BossRules, type Eye, type ShelfId } from './core/items';
-import { Round, type BoardSpec, type GameEvent, type Parts } from './core/round';
+import { briefText, Round, type BoardSpec, type GameEvent, type Parts } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
 import { VERSION } from './patches';
@@ -197,7 +199,7 @@ async function main(): Promise<void> {
       .onfinish = () => { img.remove(); replay(lid, 'landed'); };
   };
   $('ticket').onclick = () => { if (!lastParts) return; if ($('breakdown').hidden) showBreakdown(lastParts); else hideBreakdown(); };
-  view.onGrab = () => { if (round && !round.running && !round.over && !round.between && !view.blocked) { round.running = true; $('banner').hidden = true; } };
+  view.onGrab = () => { if (view.duo) return; if (round && !round.running && !round.over && !round.between && !view.blocked) { round.running = true; $('banner').hidden = true; } };
   view.onEvents = (events) => {
     const closing = events.some((e) => e.type === 'level' || e.type === 'end');
     for (const e of events) {
@@ -219,8 +221,18 @@ async function main(): Promise<void> {
       }
       else if (e.type === 'painting') finishPainting(e);
       else if (e.type === 'settled') settling(host, e);
-      else if (e.type === 'level') (mode === 'custom' ? own : camp).onLevel(e);
-      else if (e.type === 'end') { if (mode === 'custom') own.onEnd(); else if (mode === 'campaign') camp.onEnd(); else endRound(e.won); }
+      else if (e.type === 'level') { if (mode === 'duo') duo.onLevel(e); else (mode === 'custom' ? own : camp).onLevel(e); }
+      else if (e.type === 'end') { if (mode === 'custom') own.onEnd(); else if (mode === 'campaign') camp.onEnd(); else if (mode === 'duo') duo.onEnd(); else endRound(e.won); }
+      else if (e.type === 'gift') {
+        if (run.boosters.length >= run.supplyRoom) continue;
+        run.boosters.push(e.id);
+        drawCards();
+        replay(document.querySelector(`#boosters [data-slot="${run.boosters.length - 1}"]`), 'pop');
+        tip('gift', 'A <b>free supply</b> turned up. Use it before it is lost with the painting.');
+      } else if (e.type === 'brief') {
+        if (e.state === 'done') { sounds.special(); banner('Brief met!', `+${num(e.points)} points, +${e.seconds} seconds`, 1.6, true); }
+        else if (e.state === 'new') tip('brief', 'A <b>brief</b>: a side goal against its own clock, shown under the score. Meet it for points and time.');
+      } else if (e.type === 'patch' && e.swept) tip('sweep', 'The <b>varnish line</b> dries what it passes: places still empty behind it go grey.');
     }
     coach?.see(events);
   };
@@ -300,7 +312,7 @@ async function main(): Promise<void> {
     const el = $('breakdown');
     el.innerHTML = `<p><b>${num(Math.max(0, paint))} paint:</b> ${esc(list([[p.palette, 'from the palette'], [p.pieces, 'from pieces'], [p.edges, 'from edges'], [p.speed, 'from speed'], [p.borrowed, 'from borrowed pieces'], [p.gold, 'from gold leaf'], [p.leaves, 'from the greenery'], [p.tools, 'from tools']]))}</p>
       <p><b>× ${fmtMult(times)}:</b> ${esc(list([[p.flow, 'from the flow'], [p.group, `for a group of ${b.size}`], [p.bonus, 'for bonus pieces'], [p.figures, 'from the figures'], [p.toolsMult, 'from tools']]))}</p>
-      ${p.solo !== 1 ? `<p><b>× ${fmtMult(p.solo)}</b> for a single piece, by the boss’s rule</p>` : ''}<p class="total">= <b>${num(b.gained)}</b> points</p>`;
+      ${p.solo !== 1 ? `<p><b>× ${fmtMult(p.solo)}</b> for a single piece, by the boss’s rule</p>` : ''}${p.own && p.own !== 1 ? `<p><b>× ${fmtMult(p.own)}</b> for your own corners</p>` : ''}<p class="total">= <b>${num(b.gained)}</b> points</p>`;
     el.hidden = false;
     replay(el, 'on');
     clearTimeout(breakdownTimer);
@@ -348,6 +360,9 @@ async function main(): Promise<void> {
     setText('coins', String(run.coins));
     const heat = playing ? Math.round(Math.min(1, r.combo / 12) * 10) / 10 : 0;
     if (heat !== shownHeat) { shownHeat = heat; $('glow').style.setProperty('--heat', String(heat)); }
+    const b = r.brief;
+    setText('brief', b ? `Brief: ${briefText(b)} · ${b.got} of ${b.need} · ${Math.ceil(b.left)}s` : '');
+    $('brief').hidden = !b || r.over;
   }
   /** Which level is in play, and the scores that keep pace. */
   function drawLevels(): void {
@@ -373,6 +388,7 @@ async function main(): Promise<void> {
       const b = booster(id);
       return `<button class="chip" data-slot="${i}"><span class="icon">${tile(b.id)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)}</b>${textOf(b, mode !== 'arcade')}</span></button>`;
     }).join('');
+    if (mode === 'duo') duo.session?.decorate();
     squeeze();
   }
   /** Names make way when the tools would run under the supplies. */
@@ -398,6 +414,12 @@ async function main(): Promise<void> {
     const id = run.boosters[i];
     if (!id || !round || !playing || paused || view.blocked) return;
     unlockAudio();
+    const s = mode === 'duo' ? duo.session : null;
+    if (s) { // a supply takes both hands: the same one, pressed by each within about a second
+      s.act(['u', s.me, id]);
+      tip('duet', `Supplies take <b>both of you</b>: ${esc(s.names[1 - s.me]!)} presses the same one within about a second.`);
+      return;
+    }
     run.boosters.splice(i, 1); // before the effect, since it may end the round
     if (view.apply(() => round!.use(id))) sounds.boost();
     else { run.boosters.splice(i, 0, id); sounds.deny(); }
@@ -453,6 +475,7 @@ async function main(): Promise<void> {
     show: (r, m) => { mode = m; run = r; drawCards(); fit(); },
   };
   const camp = new CampaignUi(host), own = new CustomUi(host);
+  const duo = new DuoUi({ ...host, drawCards, pause: (on) => (on ? pause(true) : resume(true)) });
 
   /** Where the tutorial leads. */
   let onward: 'title' | 'campaign' | 'arcade' = 'title';
@@ -502,6 +525,7 @@ async function main(): Promise<void> {
   function newCampaign(): void { unlockAudio(); mode = 'campaign'; camp.fresh(randomSeed(), true); }
   function title(): void {
     const best = stored(BEST, 0), save = camp.saved(), played = dailyLog(dayKey(new Date()));
+    duo.end();
     halt();
     mode = 'arcade';
     document.body.classList.add('title');
@@ -511,7 +535,8 @@ async function main(): Promise<void> {
       <div class="row modes"><button class="mode main" id="campaign">${save ? `<b>Continue</b><span>Painting ${save.nextUp + 1} of ${STANDARD.length}</span>` : `<b>Campaign</b><span>${STANDARD.length} paintings, 3 bosses, saved as you go</span>`}</button>
         <button class="mode" id="go"><b>Arcade</b><span>${ROUNDS.length} quick rounds. One miss ends it</span></button>
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
-        <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
+        <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button>
+        <button class="mode" id="duo"><b>Two players</b><span>A campaign for two, on one computer or two devices</span></button></div>
       <div class="row">${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="quiet" id="learn">Tutorial</button><button class="quiet" data-guide>Guide</button><button class="quiet" id="hall">Gallery</button><button class="quiet" id="looks">Looks</button><button class="quiet" id="prefs">Settings</button><button class="quiet" id="ideas">New ideas</button>${twists().has('museum') ? '<button class="quiet" id="museum">Museum</button>' : ''}</div>
       ${best ? `<p>Best arcade run: ${num(best)}</p>` : ''}
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p>`);
@@ -523,14 +548,16 @@ async function main(): Promise<void> {
     if (save) $('fresh').onclick = () => { if ($('fresh').dataset.sure) newCampaign(); else { $('fresh').dataset.sure = '1'; $('fresh').textContent = 'Give up the saved one?'; } };
     $('go').onclick = () => taught('arcade', newRun);
     $('custom').onclick = () => { unlockAudio(); own.form(); };
+    $('duo').onclick = () => { unlockAudio(); duo.setup(); };
     $('learn').onclick = () => practice('title');
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
     $('looks').onclick = () => looks();
     $('patches').onclick = () => { card(patchesHtml()); $('home').onclick = title; $('home').focus({ preventScroll: true }); };
     $('prefs').onclick = () => {
-      card(`<h2>Settings</h2>${settingsHtml()}<div class="row"><button class="big-btn" id="home">Back</button></div>`);
+      card(`<h2>Settings</h2>${settingsHtml()}<details class="how"><summary>Keys for the second player, in a game for two</summary>${keysHtml()}</details><div class="row"><button class="big-btn" id="home">Back</button></div>`);
       bindSettings($('card'));
+      bindKeys($('card'));
       $('home').onclick = title;
       $('card').querySelector('input')?.focus();
     };
@@ -589,16 +616,18 @@ async function main(): Promise<void> {
     else { b.textContent = 'On!'; (b as HTMLButtonElement).disabled = true; }
   });
 
-  function shop(o: ShopOptions): void {
+  function shop(o: ShopOptions): () => void {
     let first = true;
     const draw = () => {
+      if (!first && !document.getElementById('slots')) return; // the shop was left
       const html = shopHtml(run, { counter: o.counter(), title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign });
       if (first) { card(html); $('card').onclick = pick; } else $('card').innerHTML = html;
       first = false;
-      $('reroll').onclick = () => { o.reroll(); sounds.pick(); o.changed?.(); draw(); };
+      $('reroll').onclick = () => { if (o.ask) { o.ask('reroll', ''); return; } o.reroll(); sounds.pick(); o.changed?.(); draw(); };
       $('go').onclick = () => { if (!starting) o.leave(); };
       if (o.quit) $('quit').onclick = o.quit;
       sortable($('slots'), '[data-tool]', '.grab', (from, to, keys) => {
+        if (o.ask) { o.ask('move', `${from},${to}`); return; }
         run.moveCurio(from, to);
         sounds.pick();
         o.changed?.();
@@ -606,10 +635,16 @@ async function main(): Promise<void> {
         if (keys) document.querySelector<HTMLElement>(`[data-tool="${to}"]`)?.focus();
       });
       drawCards();
+      o.drawn?.();
     };
     const pick = (e: MouseEvent) => {
       const t = e.target as HTMLElement, get = (k: string) => t.closest<HTMLElement>(`[data-${k}]`)?.dataset[k];
       const buy = get('buy'), shelf = get('shelf') as ShelfId | undefined, sell = get('sell'), polish = get('polish'), take = get('take'), counter = get('counter') as Service['id'] | undefined;
+      if (o.ask) { // a shared shop: the one who keeps it decides
+        const asked = ([['buy', buy], ['shelf', shelf], ['take', take], ['sell', sell], ['polish', polish], ['counter', counter]] as const).find(([, v]) => v !== undefined);
+        if (asked) o.ask(asked[0], asked[1]!);
+        return;
+      }
       if (buy) { if (!run.buy(run.offers[+buy] as Offer)) return; sounds.cash(); }
       else if (shelf) { if (!o.open(shelf)) return; sounds.pick(); }
       else if (take) { if (!o.take?.(take)) return; sounds.special(); }
@@ -622,6 +657,7 @@ async function main(): Promise<void> {
       if (polish) replay(document.querySelector(`[data-tool="${run.curios.indexOf(polish)}"] .tile`), 'pop');
     };
     draw();
+    return draw;
   }
   function arcadeShop(r: Round): void {
     const pay = run.payout(r);
@@ -679,19 +715,29 @@ async function main(): Promise<void> {
   gear.onclick = () => showPanel(panel.hasAttribute('hidden'));
   addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target as Node) && !gear.contains(e.target as Node)) showPanel(false); }, true);
   panel.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') { showPanel(false); gear.focus(); } };
-  function pause(): void {
+  /** `quiet`: the other player paused, so it is not sent back. */
+  function pause(quiet = false): void {
     if (!playing || paused) return;
     paused = true;
     view.release();
-    card(`<h2>Paused</h2>${aimOf()}<div class="row"><button class="quiet" id="quit">${mode === 'campaign' ? 'Save and quit' : 'Quit'}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
-    $('go').onclick = resume;
-    $('quit').onclick = mode === 'campaign' ? camp.quit : title;
+    const s = mode === 'duo' ? duo.session : null;
+    if (s && !quiet) s.send({ t: 'pause', on: true });
+    const leave = mode === 'campaign' ? 'Save and quit' : s ? (s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit') : 'Quit';
+    card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${s ? duo.pauseHtml() : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
+    $('go').onclick = () => resume();
+    $('quit').onclick = mode === 'campaign' ? camp.quit : s ? () => duo.leave() : title;
     bindSettings($('card'));
+    if (s) duo.bindPause($('card'));
     $('go').focus();
   }
   /** On a small screen the column's settings are in the pause card. */
   const settings = () => (phone() || short() ? settingsHtml() : '');
-  function resume(): void { paused = false; closeCard(); }
+  function resume(quiet = false): void {
+    if (!paused) return;
+    paused = false;
+    closeCard();
+    if (mode === 'duo' && !quiet) duo.session?.send({ t: 'pause', on: false });
+  }
   $('pause').onclick = () => { $('pause').blur(); pause(); };
   // The guide stops the clock, and hides the table so that reading gives no free look.
   const guide = $<HTMLDialogElement>('guide');
@@ -699,9 +745,10 @@ async function main(): Promise<void> {
   let guideStopped = false;
   function openGuide(): void {
     if (starting || guide.open) return;
+    if (mode === 'duo') pause(); // two clocks: the game waits on the pause card for both
     guideStopped = playing && !paused;
     if (guideStopped) { paused = true; view.release(); }
-    const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics' };
+    const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics', duo: 'campaign' };
     turnTo(guide, document.querySelector('#card .form') ? 'custom' : document.body.classList.contains('title') && mode !== 'campaign' ? 'basics' : here[mode]);
     guide.showModal();
     music.hush(true);
@@ -723,6 +770,15 @@ async function main(): Promise<void> {
   $('card').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-guide]')) openGuide(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('keydown', (e) => {
+    const s = mode === 'duo' ? duo.session : null;
+    if (s) { // two players: the second hand's keys, Escape and the guide; the one-player keys rest
+      if ((e.target as HTMLElement).closest?.('input, select, textarea') && e.key !== 'Escape') return;
+      if (guide.open) return;
+      if (s.keys && !paused && $('overlay').hidden && s.keys.key(e.code, true, e.repeat)) { e.preventDefault(); return; }
+      if (e.repeat) return;
+      if (e.key === 'Escape') { if (paused) resume(); else pause(); } else if (e.key === 'g' || e.key === 'G') openGuide();
+      return;
+    }
     if (e.repeat || ((e.target as HTMLElement).closest?.('input, select') && e.key !== 'Escape')) return;
     if (e.key === 'g' || e.key === 'G') { if (guide.open) guide.close(); else openGuide(); return; }
     if (guide.open) return; // Escape closes it by itself
@@ -733,18 +789,21 @@ async function main(): Promise<void> {
     else if (e.key === ' ' && !$('cash').hidden && $('overlay').hidden) { e.preventDefault(); cashIn(); }
   });
 
+  addEventListener('keyup', (e) => { if (mode === 'duo') duo.session?.keys?.key(e.code, false); });
+
   app.ticker.add((t) => {
     const dt = t.deltaMS / 1000;
     clockTime += dt;
     if (!paused) {
-      if (round && playing) { const events = (clockless && (round.clock = 1), round.tick(dt)); if (events.length) { view.react(events); view.onEvents(events); } }
+      if (round && playing && !(mode === 'duo' && duo.session)) { const events = (clockless && (round.clock = 1), round.tick(dt)); if (events.length) { view.react(events); view.onEvents(events); } }
       view.update(dt);
     }
+    if (mode === 'duo') duo.session?.frame(paused ? 0 : dt, !paused && !!round && playing);
     hud(dt);
   });
 
   title();
-  Object.assign(window, { __game: { view, camp, own, get round() { return round; }, get run() { return run; } } });
+  Object.assign(window, { __game: { view, camp, own, duo, get round() { return round; }, get run() { return run; } } });
   const auto = ask.text('auto');
   if (ask.daily) {
     const asked = ask.text('day'), day = asked && dayNumber(asked) !== null ? asked : undefined;
@@ -752,6 +811,8 @@ async function main(): Promise<void> {
   } else if (auto === 'custom') own.play(fromQuery(ask.params));
   else if (ask.custom) own.form(fromQuery(ask.params));
   else if (auto === 'campaign') { unlockAudio(); camp.fresh(randomSeed()); }
+  else if (auto === 'duo') { unlockAudio(); duo.oneComputer(); }
+  else if (ask.has('join')) duo.joinCard(undefined, ask.text('join') ?? '');
   else if (ask.has('auto')) newRun();
 }
 

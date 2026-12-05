@@ -1,0 +1,141 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.describe.configure({ timeout: 150000 });
+const watch = (page: Page) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`); });
+  return errors;
+};
+const open = async (page: Page, query = '') => {
+  const errors = watch(page);
+  await page.addInitScript(() => localStorage.setItem('interlock.taught', 'true'));
+  await page.goto('/' + query);
+  await page.waitForFunction(() => '__game' in window);
+  return errors;
+};
+const started = async (page: Page) => { await page.waitForFunction(() => { const g = (window as any).__game; return g.round && g.view.round === g.round && !g.view.blocked && !g.round.over; }); await page.waitForTimeout(800); };
+/** Takes a loose group to its place with the mouse: the first player's hand. */
+const slam = async (page: Page) => {
+  const pt = await page.evaluate(() => { const { round: r, view: v } = (window as any).__game, c = r.loose()[0]; return c && !r.between && !r.over ? [v.screen(c.members[0], false), v.screen(c.members[0], true)] : null; });
+  if (!pt) return false;
+  await page.mouse.move(pt[0].x, pt[0].y);
+  await page.mouse.down();
+  await page.mouse.move((pt[0].x + pt[1].x) / 2, (pt[0].y + pt[1].y) / 2);
+  await page.mouse.move(pt[1].x, pt[1].y);
+  await page.mouse.up();
+  return true;
+};
+const score = (page: Page) => page.evaluate(() => (window as any).__game.round.score as number);
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/${name}.png` });
+
+test('two players at one computer: the plan, the second hand, a painting, the plaque and the shared shop', async ({ page }) => {
+  const errors = await open(page, '?auto=duo&seed=7&target=2500');
+  await page.waitForSelector('.duo-plan');
+  expect(await page.locator('.duo-plan .kicker').textContent()).toBe('Halves');
+  await shot(page, 'duo-doors');
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => (window as any).__game.duo.session.names)).toEqual(['Player 1', 'Player 2']);
+  // The one-player keys rest: 1 does not use a supply, and the second hand's keys move its cursor.
+  const before = await page.evaluate(() => (window as any).__game.run.boosters.length);
+  await page.keyboard.press('1');
+  expect(await page.evaluate(() => (window as any).__game.run.boosters.length)).toBe(before);
+  await page.keyboard.press('KeyD');
+  await page.keyboard.press('KeyS');
+  expect(await page.evaluate(() => (window as any).__game.view.cursors.has(1))).toBe(true);
+  await page.keyboard.press('KeyJ'); // takes a group, if one is under the cursor
+  await page.keyboard.press('KeyJ'); // and puts it down
+  await shot(page, 'duo-play');
+  // Escape pauses, with the plan and the keys.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#card h2:has-text("Paused")');
+  await page.waitForSelector('#card .duo-plan');
+  expect(await page.locator('#card .key-row').count()).toBeGreaterThan(5);
+  await page.click('#go');
+  for (let lvl = 0; lvl < 3; lvl++) {
+    for (let i = 0; i < 80 && await slam(page); i++);
+    if (await page.evaluate(() => (window as any).__game.round.over)) break;
+    const l = await page.evaluate(() => (window as any).__game.round.level);
+    await page.waitForFunction((x) => (window as any).__game.round.level > x || (window as any).__game.round.over, l);
+    if (await page.evaluate(() => (window as any).__game.round.over)) break;
+    await started(page);
+  }
+  await page.waitForSelector('#card .credits', { timeout: 30000 });
+  expect(await page.locator('#card .credits').textContent()).toContain('Player 1');
+  await shot(page, 'duo-result');
+  await page.click('#go');
+  await page.waitForSelector('.duo-bar');
+  await page.click('[data-turn="1"]');
+  expect(await page.locator('[data-turn="1"]').getAttribute('aria-pressed')).toBe('true');
+  await shot(page, 'duo-shop');
+  await page.click('#go'); // the next painting
+  await page.waitForSelector('.duo-plan');
+  expect(await page.locator('.duo-plan .kicker').textContent()).toBe('Sort and fit');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!));
+  expect(saved.camp.duo).toBe(true);
+  expect(saved.camp.index).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('two devices: the host opens a game, the guest joins with the code, and both play the same painting', async ({ context }) => {
+  const a = await context.newPage(), b = await context.newPage();
+  const errorsA = await open(a, '?duo=tab&seed=11&target=90000');
+  await a.click('#duo');
+  await a.fill('#me', 'Ana');
+  await a.click('#host-net');
+  await a.waitForSelector('#card .code');
+  const code = (await a.locator('#card .code').textContent())!.trim();
+  expect(code).toMatch(/^[A-Z0-9]{4}$/);
+  await a.bringToFront(); // the guest's page was opened on top
+  await a.waitForTimeout(500); // the card fades in
+  await shot(a, 'duo-host-code');
+  await b.addInitScript(() => localStorage.setItem('interlock.duo.names', JSON.stringify({ me: 'Ben', friend: 'x' })));
+  const errorsB = await open(b, `?duo=tab&join=${code}`);
+  await a.waitForSelector('.duo-plan');
+  await b.waitForSelector('.duo-plan');
+  expect(await b.evaluate(() => (window as any).__game.duo.session.names)).toEqual(['Ana', 'Ben']);
+  expect(await a.evaluate(() => (window as any).__game.duo.session.names)).toEqual(['Ana', 'Ben']);
+  await b.click('[data-door="1"]'); // the guest chooses; the host decides
+  await started(a);
+  await started(b);
+  expect(await b.evaluate(() => (window as any).__game.round.spec.board.seed)).toBe(await a.evaluate(() => (window as any).__game.round.spec.board.seed));
+  for (let i = 0; i < 4; i++) await slam(a);
+  await a.waitForTimeout(500);
+  expect(await score(a)).toBeGreaterThan(0);
+  await b.waitForFunction((s) => (window as any).__game.round.score === s, await score(a));
+  // The guest's hand: asked of the host, and done on both tables.
+  const was = await score(a);
+  for (let i = 0; i < 3; i++) await slam(b);
+  await a.waitForFunction((s) => (window as any).__game.round.score > s, was, { timeout: 10000 });
+  await a.waitForTimeout(500);
+  expect(await score(b)).toBe(await score(a));
+  await shot(b, 'duo-guest');
+  // A pause on one pauses both.
+  await b.keyboard.press('Escape');
+  await a.waitForSelector('#card h2:has-text("Paused")');
+  expect(await a.locator('#card').textContent()).toContain('Ben paused the game');
+  await a.click('#go');
+  await b.waitForSelector('#overlay', { state: 'hidden' });
+  expect(await b.evaluate(() => (window as any).__game.duo.session.desyncs)).toBe(0);
+  // The guest leaves: the host is told, and keeps the campaign.
+  await b.close();
+  await a.waitForSelector('#card h2:has-text("Ben left")', { timeout: 15000 });
+  expect(await a.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!).camp.duo)).toBe(true);
+  expect(errorsA).toEqual([]);
+  expect(errorsB).toEqual([]);
+});
+
+test('the main menu offers two players, and the second hand keys can be changed in Settings', async ({ page }) => {
+  const errors = await open(page);
+  expect(await page.locator('#duo').textContent()).toContain('Two players');
+  await page.click('#prefs');
+  await page.click('#card .how summary');
+  await page.click('[data-bind="grab"]');
+  await page.keyboard.press('KeyO');
+  expect(await page.locator('[data-bind="grab"]').textContent()).toBe('O');
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.keys')))!).grab).toBe('KeyO');
+  await page.click('[data-keys-reset]');
+  expect(await page.locator('[data-bind="grab"]').textContent()).toBe('J');
+  expect(errors).toEqual([]);
+});

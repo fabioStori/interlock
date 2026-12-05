@@ -11,7 +11,7 @@ import type { TwistId } from './core/twists';
 import { loadImage, measure, preparePicture, type Picture } from './view/picture';
 
 /** What the ideas on trial add: rules for the round, the picture that is played and hung, and its name if it changed. */
-export interface Extras { spec: Pick<RoundSpec, 'forgeries' | 'living' | 'borrowed' | 'commission'>; picture: Picture; title: string | null }
+export interface Extras { spec: Pick<RoundSpec, 'forgeries' | 'living' | 'borrowed' | 'commission' | 'briefs' | 'regions'>; picture: Picture; title: string | null }
 
 /** A painting about to be played: what it is, where its parts are, and how it is cut. */
 export interface Board { art: readonly Art[]; base: string; info: Art; picture: Picture; layout: Layout; parts: Parts; cutSeed: number; cut?: CutStyle | undefined }
@@ -48,7 +48,9 @@ function mixed(a: Picture, parts: readonly { picture: Picture; grafts: readonly 
 export async function extrasFor(on: ReadonlySet<TwistId>, o: Board & { forgeries: number; borrow?: Borrow | null | undefined; commission?: Commission | undefined }): Promise<Extras> {
   const { rows, cols } = o.layout, spec: Extras['spec'] = {};
   if (on.has('forgeries') && o.forgeries > 0) spec.forgeries = o.forgeries;
-  if (on.has('living')) spec.living = regionsOf(o.parts.cells, rows * cols);
+  spec.regions = regionsOf(o.parts.cells, rows * cols);
+  if (on.has('living')) spec.living = spec.regions;
+  if (on.has('briefs')) spec.briefs = true;
   const parts: { picture: Picture; grafts: Graft[] }[] = [], find = (id: string) => o.art.find((a) => a.id === id);
   let title: string | null = null, asked = new Set<number>();
   const graft = (kind: Part, a: Art) => graftsFor(kind, o.parts, partsOf(a, o.layout), o.layout)?.grafts ?? [];

@@ -14,7 +14,7 @@ export type Grade = 'masterstroke' | 'brilliant' | 'quick' | '';
 export interface Blast { piece: number; kind: Special; targets: number[] }
 export type GameEvent =
   | { type: 'join'; pieces: number[]; size: number; chips: number; grade: Grade }
-  | { type: 'slam'; pieces: number[]; size: number; chips: number; mult: number; gained: number; grade: Grade; pot: number; blasts: Blast[]; curios: string[]; /** How the score was made up. */ parts: Parts; /** What borrowed pieces added, and gold ones. */ borrowed?: number; gilt?: number }
+  | { type: 'slam'; pieces: number[]; size: number; chips: number; mult: number; gained: number; grade: Grade; pot: number; blasts: Blast[]; curios: string[]; /** How the score was made up. */ parts: Parts; /** What borrowed pieces added, and gold ones. */ borrowed?: number; gilt?: number; /** Two players: who placed it, and whether it came after the other one's placement or moments after a pass. */ by?: number; tandem?: boolean; relay?: boolean }
   | { type: 'mistake'; piece: number; seconds: number; potLost: number; forgiven: boolean; /** A fake was placed. */ forgery?: boolean }
   /** A fake went in the bin; the real piece comes back. */
   | { type: 'unmasked'; piece: number; chips: number; seconds: number }
@@ -31,7 +31,7 @@ export type GameEvent =
   | { type: 'painting'; bonus: number; flawless: boolean }
   | { type: 'back'; piece: number }
   | LevelEnd
-  | { type: 'patch'; pieces: number[] }
+  | { type: 'patch'; pieces: number[]; /** Dried by the varnish line before the level ended. */ swept?: boolean }
   /** Painted in before the start, the first of them because they look like others here. */
   | { type: 'primed'; pieces: number[]; alike: number; chips: number }
   /** Painted in by a supply. */
@@ -42,6 +42,12 @@ export type GameEvent =
   | { type: 'taken'; piece: number; x: number; y: number; dealt: number[] }
   /** A boss moved the loose pieces: where each lay before. */
   | { type: 'stirred'; moves: { piece: number; x: number; y: number }[] }
+  /** Two players: the sorter put pieces down for the fitter. */
+  | { type: 'passed'; pieces: number[] }
+  /** A side goal began, was met or ran out. */
+  | { type: 'brief'; brief: Brief; state: 'new' | 'done' | 'failed'; points: number; seconds: number }
+  /** A supply given for placing, at a crowded show. */
+  | { type: 'gift'; id: string }
   | { type: 'end'; won: boolean };
 /** `pieces` are the ones that place themselves. `bonus` is for the level, when it was finished whole. */
 export interface Settled { type: 'settled'; pieces: number[]; from: number; bonus: number; seconds: number; paid: number }
@@ -51,6 +57,8 @@ export interface Parts {
   flow: number; group: number; bonus: number; figures: number; toolsMult: number;
   /** A boss's share for a single piece. */
   solo: number;
+  /** Two players on a split canvas: up to double for placing your own pieces. */
+  own: number;
 }
 /** What placing some pieces now would do: worked out without changing anything. */
 export interface Work {
@@ -89,7 +97,55 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   commission?: readonly number[];
   /** Cells that pay more: gold paintings on a wall of them. */
   gilded?: readonly number[];
+  /** The part of the painting each cell shows, for briefs and for who painted what. */
+  regions?: readonly (Kind | null)[];
+  /** Two players, and who may do what. */
+  duo?: DuoSpec;
+  /** Side goals against the clock, one after another. */
+  briefs?: boolean;
+  /** A varnish line crosses each level; empty places it passes go grey. */
+  sweep?: boolean;
+  /** A crowded show: a supply every so many placements, and a bonus piece with every one. */
+  chaos?: number;
 }
+/** Two players at one painting, player 0 and player 1. */
+export interface DuoSpec {
+  /** A split canvas: whose each cell is. Placing your own pieces pays up to double. */
+  owner?: readonly number[];
+  /** Sorter and Fitter: this player sorts and passes; the other places only pieces that were passed. */
+  sorter?: number;
+  /** Builder and Warden: this player pins pieces where no boss can touch them, and places none. */
+  warden?: number;
+  /** Eyes and Hands: this player sees the painting and moves nothing. */
+  eyes?: number;
+  /** Each hand stays on its own side of the middle of the canvas. */
+  reach?: boolean;
+}
+/** A side goal against the clock. */
+export interface Brief { kind: 'place' | 'edge' | 'part' | 'group' | 'clean'; need: number; got: number; time: number; left: number; part?: Kind }
+export const PART_NAMES: Record<Kind, string> = { sky: 'the sky', water: 'the water', greenery: 'the greenery', figures: 'the figures' };
+/** What a brief asks, in a few words. */
+export function briefText(b: Brief): string {
+  switch (b.kind) {
+    case 'place': return `Place ${b.need} pieces`;
+    case 'edge': return `Place ${b.need} edge pieces`;
+    case 'part': return `Place ${b.need} pieces of ${PART_NAMES[b.part!]}`;
+    case 'group': return `Place a group of ${b.need} at once`;
+    case 'clean': return `No mistakes for ${b.time} seconds`;
+  }
+}
+/** Seconds after a pass in which placing it counts as a relay. */
+export const RELAY_SECONDS = 2;
+/** Groups the warden can keep pinned at once. */
+export const PINS = 3;
+/** How far a hand reaches past the middle of the canvas, in cells. */
+export const REACH = 0.75;
+/** Briefs: the wait before the first of a level and between them, and the seconds one gives. */
+export const BRIEF_FIRST = 8, BRIEF_GAP = 6, BRIEF_SECONDS = 5;
+/** The varnish line starts this far into a level and has crossed it by this far. */
+export const SWEEP_FROM = 0.25, SWEEP_TO = 0.95;
+/** What a crowded show gives. */
+export const GIFTS = ['hourglass', 'ice', 'knife', 'turps', 'gesso', 'clamp', 'wand', 'magnet'];
 /** Where fakes are torn up, in cells from the canvas corner. */
 export interface Bin { x: number; y: number; w: number; h: number }
 /** What tearing up a fake pays. */
@@ -157,8 +213,32 @@ export class Round {
   private trick: () => number;
   /** Seconds of play until the boss next carries off or moves pieces. */
   mischief = Infinity;
-  /** What the player holds, which no boss touches. */
-  holding: Cluster | null = null;
+  /** What the players hold, which no boss touches. */
+  readonly holding = new Set<Cluster>();
+  /** Seconds of play on this painting, and on this level. Only tick() moves them. */
+  elapsed = 0;
+  private levelTime = 0;
+  /** Two players: whose drop is being judged, and who placed last. */
+  private by = 0;
+  private lastBy = -1;
+  /** Pieces the sorter passed, and when. */
+  readonly passed = new Map<number, number>();
+  /** Pinned groups, oldest first: one piece of each. */
+  pins: number[] = [];
+  /** For the plaque, by player: pieces placed of each part and in all ('all'), the biggest group ('best') and mistakes ('slips'). */
+  readonly credits: Record<string, number>[] = [{}, {}];
+  /** The side goal in play, and the seconds until the next one. */
+  brief: Brief | null = null;
+  private briefWait = BRIEF_FIRST;
+  private failed: Brief | null = null;
+  /** The varnish line, in columns from the left of the canvas, while a level is swept. */
+  sweep: number | null = null;
+  /** Pieces the varnish dried on this level. */
+  private dried = 0;
+  private placements = 0;
+  /** Dice for briefs and gifts, so the deal stays as it would be without them. */
+  private briefRng: () => number;
+  private giftRng: () => number;
   /** Fakes among the pieces of this level. They never join. */
   forged = new Set<number>();
   /** Fakes the Loupe has shown, or that were placed. */
@@ -190,6 +270,8 @@ export class Round {
     this.clock = spec.time + this.mods.time;
     this.rng = makeRng(spec.board.seed ^ 0x2f6e);
     this.trick = makeRng(spec.board.seed ^ 0x7a11);
+    this.briefRng = makeRng(spec.board.seed ^ 0xb21e);
+    this.giftRng = makeRng(spec.board.seed ^ 0x6f17);
     this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
     this.gilded = new Set(spec.gilded ?? []);
     this.borrowed = new Set(spec.borrowed ?? []);
@@ -204,6 +286,40 @@ export class Round {
   /** Seconds before the chain cools; a longer chain is harder to keep. */
   get heatWindow(): number { return this.mods.heat * (1 - 0.028 * this.combo); }
   get pieces(): number { return this.active.size; }
+  /** A varnish line crosses each level. */
+  get sweeping(): boolean { return !!(this.rules.sweep || this.spec.sweep) && !!this.spec.levels; }
+  /** Placements between gifts at a crowded show; 0 when there are none. */
+  get chaos(): number { return this.rules.chaos ?? this.spec.chaos ?? 0; }
+  /** A piece is in a hand. */
+  inHand(p: number): boolean { return this.holding.has(this.table.clusterOf(p)); }
+  /** A group no boss may touch. */
+  pinned(c: Cluster): boolean { return this.pins.some((p) => c.members.includes(p)); }
+  private middle(c: Cluster, x: number): number { const { cols } = this.board; return x + c.members.reduce((a, p) => a + (p % cols) + 0.5, 0) / c.members.length; }
+  /** Where a player's hand may take a group across: past the middle of the canvas by a little at most. */
+  reachX(player: number, c: Cluster, x: number): number {
+    if (!this.spec.duo?.reach) return x;
+    const mid = this.board.cols / 2, m = this.middle(c, x) - x;
+    return player === 0 ? Math.min(x, mid + REACH - m) : Math.max(x, mid - REACH - m);
+  }
+  /** Whether a player may pick up a group: their part allowing, within reach, and in nobody's hand. */
+  mayGrab(player: number, c: Cluster): boolean {
+    const d = this.spec.duo;
+    if (c.locked || this.holding.has(c)) return false;
+    if (!d) return true;
+    if (d.eyes === player) return false;
+    if (d.sorter !== undefined && d.sorter !== player && !c.members.some((p) => this.passed.has(p))) return false;
+    return this.reachX(player, c, c.x) === c.x;
+  }
+  /** Players who sort or ward put pieces down, never on the canvas. */
+  passes(player: number): boolean { const d = this.spec.duo; return !!d && (d.sorter === player || d.warden === player); }
+  /** The warden pins a group where it lies, or unpins it. No boss touches a pinned group. */
+  pin(player: number, c: Cluster): boolean {
+    if (this.spec.duo?.warden !== player || c.locked || this.hidden(c.members[0]!)) return false;
+    const mine = this.pins.filter((p) => c.members.includes(p));
+    if (mine.length) this.pins = this.pins.filter((p) => !mine.includes(p));
+    else { this.pins.push(c.members[0]!); if (this.pins.length > PINS) this.pins.shift(); }
+    return true;
+  }
   get complete(): boolean { for (const p of this.active) if (!this.table.clusterOf(p).locked) return false; return true; }
   /** Not on the table: still in the box, or part of a later section. */
   hidden(p: number): boolean { return this.waiting.has(p) || this.box.includes(p); }
@@ -214,6 +330,7 @@ export class Round {
     // Boxed pieces wait far away, each at its own place, so they can never join anything.
     this.layout = board.layout ?? makeLayout(board.rows, board.cols);
     this.table = new ClusterTable(board.rows, board.cols, Array.from({ length: n }, (_, p): [number, number] => [1000 + p * 50, 1000]), 0.34, this.layout);
+    this.table.aloft = (p) => this.inHand(p);
     const levels = this.spec.levels;
     if (levels) for (const l of levels.slice(0, this.level)) for (const p of l.cells) this.lockHome(p);
     this.begin();
@@ -236,6 +353,13 @@ export class Round {
     this.twists();
     this.mistakesThisPainting = 0;
     this.sinceFit = 0;
+    this.brief = null;
+    this.briefWait = BRIEF_FIRST;
+    this.levelTime = 0;
+    this.dried = 0;
+    this.sweep = this.sweeping ? -1 : null;
+    this.passed.clear();
+    this.pins = [];
     this.deal();
     const kinds: Special[] = ['bomb', 'prism', 'row'];
     for (let i = 0; i < this.mods.startBonus; i++) {
@@ -358,7 +482,9 @@ export class Round {
   }
 
   private endLevel(): GameEvent[] {
-    const missing = [...this.active].filter((p) => !this.table.clusterOf(p).locked).length, done = missing === 0;
+    const missing = [...this.active].filter((p) => !this.table.clusterOf(p).locked).length + this.dried, done = missing === 0;
+    this.brief = null;
+    this.sweep = null;
     const flawless = this.mistakesThisPainting === 0, bonus = done ? Math.round(this.pieces * 10 * this.mult * (flawless ? 2 : 1)) : 0;
     const seconds = done ? Math.floor(this.clock) : 0, paid = seconds * SECOND_POINTS, mark = this.spec.levels![this.level]!.pace;
     this.score += bonus;
@@ -417,6 +543,8 @@ export class Round {
   tick(dt: number): GameEvent[] {
     if (this.over || !this.running) return [];
     if (this.frozen > 0) { this.frozen -= dt; return []; }
+    this.elapsed += dt;
+    this.levelTime += dt;
     this.sinceFit += dt;
     this.clock -= dt;
     this.heat = Math.max(0, this.heat - dt / this.heatWindow);
@@ -426,14 +554,96 @@ export class Round {
     }
     if (this.clock <= 0) { this.clock = 0; return this.spec.levels ? this.endLevel() : [this.finish()]; }
     if (this.settled || this.between) return [];
+    const out = [...this.briefTick(dt), ...this.sweepTick()];
+    if (this.over || this.between) return out;
     this.mischief -= dt;
-    if (this.mischief > 0) return [];
+    if (this.mischief > 0) return out;
     this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
-    return this.rules.thief ? this.steal() : this.stir();
+    out.push(...(this.rules.thief ? this.steal() : this.stir()));
+    return out;
+  }
+
+  // ---- briefs
+
+  /** Side goals come one after another while a level is played. */
+  private briefTick(dt: number): GameEvent[] {
+    if (!this.spec.briefs || !this.spec.levels) return [];
+    const b = this.brief;
+    if (!b) {
+      this.briefWait -= dt;
+      if (this.briefWait > 0) return [];
+      this.brief = this.newBrief();
+      if (!this.brief) { this.briefWait = BRIEF_GAP; return []; }
+      return [{ type: 'brief', brief: { ...this.brief }, state: 'new', points: 0, seconds: 0 }];
+    }
+    b.left -= dt;
+    if (b.left > 0) return [];
+    const out = this.briefEnd(b.kind === 'clean');
+    out.push(...this.checkTarget());
+    if (this.targetHit && this.spec.settle) out.push(...this.settle());
+    return out;
+  }
+  /** What a brief that is met pays. */
+  get briefPoints(): number { const t = this.spec.target; return Number.isFinite(t) ? Math.max(100, Math.round((t * 0.02) / 10) * 10) : 250; }
+  private briefEnd(done: boolean): GameEvent[] {
+    const b = this.brief!;
+    this.brief = null;
+    this.briefWait = BRIEF_GAP;
+    if (!done) return [{ type: 'brief', brief: b, state: 'failed', points: 0, seconds: 0 }];
+    const points = this.briefPoints;
+    this.score += points;
+    this.clock += BRIEF_SECONDS;
+    return [{ type: 'brief', brief: b, state: 'done', points, seconds: BRIEF_SECONDS }];
+  }
+  /** One of the briefs this level still allows. */
+  private newBrief(): Brief | null {
+    const left = [...this.active].filter((p) => !this.table.clusterOf(p).locked), rng = this.briefRng, regions = this.spec.regions;
+    if (left.length < 4) return null;
+    const make = (kind: Brief['kind'], need: number, time: number, part?: Kind): Brief => ({ kind, need, got: 0, time, left: time, ...(part ? { part } : {}) });
+    const n = Math.min(6, left.length - 2), edges = left.filter((p) => this.layout.isBorder(p)).length;
+    const options = [make('place', n, 10 + 3 * n), make('clean', 0, 25)];
+    if (edges >= 3) options.push(make('edge', Math.min(4, edges), 14 + 4 * Math.min(4, edges)));
+    if (left.length >= 8) options.push(make('group', 3, 30));
+    const parts = KINDS.map((k) => [k, left.filter((p) => regions?.[p] === k).length] as const).filter(([, c]) => c >= 3);
+    if (parts.length) { const [k, c] = parts[Math.floor(rng() * parts.length)]!, need = Math.min(4, c); options.push(make('part', need, 16 + 4 * need, k)); }
+    return options[Math.floor(rng() * options.length)]!;
+  }
+  /** Placed pieces count towards the brief in play. */
+  private briefProgress(placed: readonly number[], size: number): GameEvent[] {
+    const b = this.brief;
+    if (!b || b.kind === 'clean') return [];
+    if (b.kind === 'place') b.got += placed.length;
+    if (b.kind === 'edge') b.got += placed.filter((p) => this.layout.isBorder(p)).length;
+    if (b.kind === 'part') b.got += placed.filter((p) => this.spec.regions?.[p] === b.part).length;
+    if (b.kind === 'group' && size >= b.need) b.got = b.need;
+    b.got = Math.min(b.got, b.need);
+    return b.got >= b.need ? this.briefEnd(true) : [];
+  }
+
+  // ---- the varnish line
+
+  /** The line crosses the level in play; empty places it has passed go grey, with any loose group that holds one. */
+  private sweepTick(): GameEvent[] {
+    if (this.sweep === null) return [];
+    const level = this.spec.levels![this.level]!, total = level.time + this.mods.time, { cols } = this.board, act = [...this.active];
+    const lo = Math.min(...act.map((p) => p % cols)), hi = Math.max(...act.map((p) => p % cols)) + 1;
+    this.sweep = lo + ((this.levelTime - total * SWEEP_FROM) / (total * (SWEEP_TO - SWEEP_FROM))) * (hi - lo);
+    const dry = act.filter((p) => (p % cols) + 1 <= this.sweep! && !this.table.clusterOf(p).locked);
+    if (!dry.length) return [];
+    const pieces = [...new Set(dry.map((p) => this.table.clusterOf(p)))].flatMap((c) => c.members);
+    this.box = this.box.filter((p) => !pieces.includes(p));
+    for (const p of pieces) { this.forged.delete(p); this.lockHome(p); this.specials.delete(p); this.numbers.delete(p); this.passed.delete(p); }
+    this.patched.push(...pieces);
+    this.dried += pieces.length;
+    const out: GameEvent[] = [{ type: 'patch', pieces, swept: true }];
+    if (this.complete) { out.push(...this.endLevel()); return out; }
+    this.deal();
+    this.freshen(out);
+    return out;
   }
 
   /** Loose single pieces a boss may touch: not held, not fakes. */
-  private strays(): Cluster[] { return this.loose().filter((c) => c.members.length === 1 && c !== this.holding && !this.forged.has(c.members[0]!)); }
+  private strays(): Cluster[] { return this.loose().filter((c) => c.members.length === 1 && !this.holding.has(c) && !this.pinned(c) && !this.forged.has(c.members[0]!)); }
   /** Carries one loose piece back to the bottom of the box; the box deals in its place. */
   private steal(): GameEvent[] {
     const all = this.strays(), c = all[Math.floor(this.trick() * all.length)];
@@ -463,10 +673,22 @@ export class Round {
   /** Ends the round early once the target is met. */
   cashIn(): GameEvent[] { return this.targetHit && !this.over && !this.spec.levels ? [this.finish()] : []; }
 
-  drop(cluster: Cluster): GameEvent[] {
-    const touched = this.commission.size > 0 && cluster.members.some((p) => this.commission.has(p)), out = this.dropping(cluster);
+  /** `player` is whose hand let go, when two play. */
+  drop(cluster: Cluster, player = 0): GameEvent[] {
+    this.by = player;
+    const touched = this.commission.size > 0 && cluster.members.some((p) => this.commission.has(p)), out = this.passes(player) ? this.pass(cluster) : this.dropping(cluster);
     if (touched && out.some((e) => e.type === 'mistake')) this.spoiled = true;
+    if (this.failed) { out.push({ type: 'brief', brief: this.failed, state: 'failed', points: 0, seconds: 0 }); this.failed = null; }
     return out;
+  }
+  /** A sorter or warden puts a group down beside the canvas, and may join it to others there. Over the canvas it goes back. */
+  private pass(cluster: Cluster): GameEvent[] {
+    if (cluster.locked || this.over || this.between) return [];
+    const { cols } = this.board;
+    if (this.inBin(cluster) || cluster.members.some((p) => this.layout.inside(cluster.x + (p % cols) + 0.5, cluster.y + Math.floor(p / cols) + 0.5) >= 0)) return [{ type: 'back', piece: cluster.members[0]! }];
+    const result = this.table.release(cluster);
+    if (this.spec.duo?.sorter === this.by) for (const p of result.cluster.members) this.passed.set(p, this.elapsed);
+    return result.joined ? this.joined(result.cluster, result.joined) : this.spec.duo?.sorter === this.by ? [{ type: 'passed', pieces: [...result.cluster.members] }] : [];
   }
   private dropping(cluster: Cluster): GameEvent[] {
     if (cluster.locked) return [];
@@ -541,8 +763,9 @@ export class Round {
         for (const c of loose) {
           if (!this.table.clusters.has(c.id)) continue;
           for (;;) {
+            if (this.holding.has(c)) break;
             const other = c.members.flatMap((p) => this.table.neighbours(p)).map((q) => this.table.clusterOf(q))
-              .find((o) => o !== c && !o.locked && !this.hidden(o.members[0]!) && !this.fake(o));
+              .find((o) => o !== c && !o.locked && !this.hidden(o.members[0]!) && !this.fake(o) && !this.holding.has(o));
             if (!other) break;
             this.table.move(c, other.x, other.y);
             const r = this.table.release(c);
@@ -596,9 +819,25 @@ export class Round {
     return [...out];
   }
   /** What placing a held cluster now would score, worked out exactly as the placement will be. */
-  forecast(cluster: Cluster): Work | null {
+  forecast(cluster: Cluster, player = this.by): Work | null {
     if (this.over || this.between || cluster.locked || this.hidden(cluster.members[0]!)) return null; // a fake gets a number too, or the number would tell it apart
-    return this.workOut([cluster], true);
+    const by = this.by;
+    this.by = player;
+    const w = this.workOut([cluster], true);
+    this.by = by;
+    return w;
+  }
+  /** Two players: a step more flow for placing after the other one, and one for placing a piece moments after it was passed. */
+  private teamSteps(lead: readonly number[], byHand: boolean): { tandem: boolean; relay: boolean } {
+    if (!byHand || !this.spec.duo) return { tandem: false, relay: false };
+    return { tandem: this.lastBy >= 0 && this.lastBy !== this.by, relay: lead.some((p) => this.elapsed - (this.passed.get(p) ?? -Infinity) <= RELAY_SECONDS) };
+  }
+  /** Who placed what, for the plaque. */
+  private credit(lead: readonly number[], size: number): void {
+    const c = this.credits[this.by]!, regions = this.spec.regions;
+    c.all = (c.all ?? 0) + lead.length;
+    c.best = Math.max(c.best ?? 0, size);
+    for (const p of lead) { const k = regions?.[p]; if (k) c[k] = (c[k] ?? 0) + 1; }
   }
 
   private fit(steps: number): { grade: Grade; speed: number } {
@@ -660,14 +899,14 @@ export class Round {
     const auto = placed.length - lead.length, filled = new Set(this.filled);
     for (const p of placed.slice(lead.length)) filled.add(p);
     if (!byHand) for (const p of lead) filled.add(p);
-    const { grade, speed } = this.graded(), combo = Math.min(MAX_COMBO, this.combo + 1 + this.mods.chainCombo * auto + (grade === 'masterstroke' ? this.mods.masterFlow : 0));
+    const team = this.teamSteps(lead, byHand), { grade, speed } = this.graded(), combo = Math.min(MAX_COMBO, this.combo + 1 + Number(team.tandem) + Number(team.relay) + this.mods.chainCombo * auto + (grade === 'masterstroke' ? this.mods.masterFlow : 0));
     let seams = 0;
     for (const p of placed) for (const q of this.table.neighbours(p)) if (before.has(q)) seams++;
     const parts: Parts = {
       palette: this.pot, pieces: 10 * placed.length, edges: 4 * seams, speed, borrowed: BORROWED_PAINT * placed.filter((p) => this.borrowed.has(p)).length,
       gold: GOLD_LEAF * placed.filter((p) => this.gilded.has(p)).length, leaves: this.lush * placed.length,
       tools: this.mods.specialChips * auto + this.mods.fillPaint * (auto + (byHand ? 0 : lead.length)),
-      flow: comboMult(Math.min(combo, this.cap)), group: size - 1, bonus: 2 * blasts.length, figures: this.lively, toolsMult: 0, solo: 1,
+      flow: comboMult(Math.min(combo, this.cap)), group: size - 1, bonus: 2 * blasts.length, figures: this.lively, toolsMult: 0, solo: 1, own: 1,
     };
     const tally = { chips: Math.max(0, parts.palette + parts.pieces + parts.edges + parts.speed + parts.tools + parts.borrowed + parts.gold + parts.leaves), mult: parts.flow + parts.group + parts.bonus + parts.figures };
     const start = { ...tally }, memo = { ...this.spec.memo };
@@ -689,6 +928,8 @@ export class Round {
     parts.toolsMult = tally.mult - start.mult;
     let gained = Math.round(tally.chips * tally.mult);
     if (size === 1 && !blasts.length && this.rules.solo !== undefined) { parts.solo = this.rules.solo; gained = Math.round(gained * this.rules.solo); }
+    const owner = this.spec.duo?.owner;
+    if (owner && byHand && lead.length) { parts.own = 1 + lead.filter((p) => owner[p] === this.by).length / lead.length; gained = Math.round(gained * parts.own); }
     return { lead, placed, blasts, size, block, auto, grade, chips: tally.chips, mult: tally.mult, gained, fired, memo, parts };
   }
 
@@ -706,14 +947,19 @@ export class Round {
     for (const p of placed.slice(w.lead.length)) this.filled.add(p);
     if (!byHand) for (const p of w.lead) this.filled.add(p); // placed by a supply
     this.clock += this.mods.fillTime * auto;
-    const { grade } = this.fit(1 + this.mods.chainCombo * auto);
+    const team = this.teamSteps(w.lead, byHand), { grade } = this.fit(1 + this.mods.chainCombo * auto + Number(team.tandem) + Number(team.relay));
+    if (team.tandem || team.relay || (byHand && this.spec.duo)) { this.lastBy = this.by; this.credit(w.lead, size); }
+    for (const p of placed) this.passed.delete(p);
+    if (this.pins.length) this.pins = this.pins.filter((p) => !this.table.clusterOf(p).locked);
     this.slams++;
     if (byHand) this.singles = size === 1 ? this.singles + 1 : 0;
     this.pot = 0;
     Object.assign(this.spec.memo, w.memo);
     this.score += gained;
     this.bestSlam = Math.max(this.bestSlam, gained);
-    const out: GameEvent[] = [{ type: 'slam', pieces: placed, size, chips: Math.round(w.chips), mult: w.mult, gained, grade, pot, blasts, curios: w.fired, parts, ...(parts.borrowed ? { borrowed: parts.borrowed } : {}), ...(parts.gold ? { gilt: parts.gold } : {}) }];
+    const briefs = this.briefProgress(placed, size);
+    const out: GameEvent[] = [{ type: 'slam', pieces: placed, size, chips: Math.round(w.chips), mult: w.mult, gained, grade, pot, blasts, curios: w.fired, parts, ...(parts.borrowed ? { borrowed: parts.borrowed } : {}), ...(parts.gold ? { gilt: parts.gold } : {}),
+      ...(this.spec.duo && byHand ? { by: this.by } : {}), ...(team.tandem ? { tandem: true } : {}), ...(team.relay ? { relay: true } : {}) }, ...briefs];
     this.wake(out);
     if (this.complete && !this.spec.levels) {
       const flawless = this.mistakesThisPainting === 0;
@@ -736,6 +982,10 @@ export class Round {
     if (splashFrom && size >= splashFrom) for (let i = 0; i < splashes; i++) this.pushSpecial(out, 'bomb');
     else if (block && size < swatchFrom) this.pushSpecial(out, 'bomb');
     this.earn(out);
+    if (this.chaos && byHand) {
+      if (++this.placements % this.chaos === 0) out.push({ type: 'gift', id: GIFTS[Math.floor(this.giftRng() * GIFTS.length)]! });
+      this.pushSpecial(out, kinds[Math.floor(this.giftRng() * kinds.length)]!);
+    }
     if (wheelEvery) for (let i = 0; i < blasts.length; i++) if (++this.wheel % wheelEvery === 0) {
       this.shuffle(kinds);
       for (const k of kinds) if (this.pushSpecial(out, k)) break;
@@ -745,6 +995,8 @@ export class Round {
   }
 
   private mistake(piece: number, forgery = false): GameEvent {
+    if (this.spec.duo) { const c = this.credits[this.by]!; c.slips = (c.slips ?? 0) + 1; }
+    if (this.brief?.kind === 'clean') { this.failed = this.brief; this.brief = null; this.briefWait = BRIEF_GAP; }
     this.mistakes++;
     this.mistakesThisPainting++;
     this.levelMistakes++;
@@ -774,7 +1026,7 @@ export class Round {
   /** A kind of bonus piece not taught yet in a campaign is not made, unless a tool makes it. */
   private allows(kind: Special): boolean {
     const taught = this.spec.kinds, m = this.mods;
-    if (!taught) return true;
+    if (!taught || this.chaos) return true;
     if (kind === 'bomb') return taught.includes('bomb') || m.splashFrom > 0 || m.steadyEvery > 0 || m.bombReach > 1;
     if (kind === 'prism') return taught.includes('prism') || m.swatchFrom < 5 || m.swatches > 1;
     return true;
@@ -830,7 +1082,7 @@ export class Round {
   private misfit(p: number): boolean {
     const { cols } = this.board, own = this.table.clusterOf(p), x = own.x + (p % cols), y = own.y + Math.floor(p / cols);
     for (const c of this.loose())
-      if (c !== own)
+      if (c !== own && !(this.spec.duo && this.holding.has(c)))
         for (const q of c.members) {
           const dx = Math.abs(x - c.x - (q % cols)), dy = Math.abs(y - c.y - Math.floor(q / cols));
           if (Math.hypot(Math.max(dx, dy) - 1, Math.min(dx, dy)) < 0.2) return true;
@@ -847,7 +1099,7 @@ export class Round {
   /** For a screen turned round: lays the loose pieces out again. Joined ones stay together. */
   arrange(tall: boolean): void {
     this.tall = tall;
-    const { rows, cols } = this.board, loose = this.loose(), single = loose.filter((c) => c.members.length === 1);
+    const { rows, cols } = this.board, loose = this.loose().filter((c) => !this.holding.has(c)), single = loose.filter((c) => c.members.length === 1);
     for (const c of single) this.table.move(c, 1000, 1000);
     for (const c of loose) {
       if (c.members.length === 1) continue;
@@ -869,7 +1121,7 @@ export class Round {
   /** One column of slots on each side of the canvas (or a row above and below), with inner ones for when those are covered. */
   private slot(p: number): [number, number] {
     const { rows, cols } = this.board, side = sideOf(cols), taken: [number, number][] = [];
-    for (const c of this.loose()) for (const q of c.members) if (q !== p) taken.push([c.x + (q % cols), c.y + Math.floor(q / cols)]);
+    for (const c of this.loose()) if (!(this.spec.duo && this.holding.has(c))) for (const q of c.members) if (q !== p) taken.push([c.x + (q % cols), c.y + Math.floor(q / cols)]);
     const n = Math.ceil(this.mods.capacity / 2), along = (this.tall ? cols : rows) - 1, span = Math.max(1.2 * (n - 1), along);
     const lanes = this.tall ? [[-1.35, 0], [rows + 0.35, 0], [-2.4, 0.7], [rows + 1.4, 0.7]] as const : [[0.3 - side, 0], [cols + side - 1.3, 0], [-1.15, 0.7], [cols + 0.15, 0.7]] as const;
     let best: [number, number] = [0, 0], bestD = -9;
