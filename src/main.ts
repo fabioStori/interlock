@@ -161,10 +161,9 @@ async function main(): Promise<void> {
     music.play(b.info.music ?? b.info.id);
     if (round.primed.length && round.alike) view.after(1.2, () => tip('alike', 'Pieces that look alike were <b>painted in</b> for you, and fill the palette.'));
     const r0 = round;
-    if (r0.spec.forgeries) view.after(1.6, () => tip('forgeries', 'Some pieces are <b>fakes</b>, a little off in colour. They never join. Drop one in the <b>bin for fakes</b> for paint and time; placing one is a mistake.'));
+    if (r0.forgeries) view.after(1.6, () => tip('forgeries', 'Some pieces are <b>fakes</b>, a little off in colour. They never join. Drop one in the <b>bin for fakes</b> for paint and time; placing one is a mistake.'));
     else if (r0.sleeping.length) view.after(1.6, () => tip('living', 'While you hold a piece, parts of the painting show a coloured outline. Finish one and it <b>comes alive</b>, helping you for the rest of the level.'));
     else if (r0.commission.size) view.after(1.6, () => tip('commission', 'While you hold a piece, the <b>commission</b> shows a gold outline. Place all of it with no mistakes and nothing grey for the patron’s prize.'));
-    else if (r0.borrowed.size) view.after(1.6, () => tip('borrowed', 'The <b>borrowed</b> part fits this painting best. While you hold a piece, it shows a blue outline. Its pieces pay double paint: 20 a piece instead of 10.'));
     if (ownedEyes().length) view.after(3, () => tip('eyes', `An <b>Eye</b> lights up pieces and the places they go. ${say('Press <kbd>E</kbd>', 'Tap it')} to turn it off and on.`));
   }
   const startRound = (practice = false) => once(async () => {

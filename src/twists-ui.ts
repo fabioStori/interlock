@@ -5,13 +5,13 @@ import { makeCut, type CutStyle, type Path } from './core/cut';
 import type { Layout } from './core/layout';
 import { regionsOf } from './core/living';
 import type { Part, Parts } from './core/marks';
-import { areaOf, bestBorrow, COMMISSION_PRIZE, graftedCells, graftsFor, isPart, KIND_WORDS, mixTitle, type Borrow, type Commission, type Graft } from './core/mix';
+import { areaOf, COMMISSION_PRIZE, graftedCells, graftsFor, isPart, KIND_WORDS, type Commission, type Graft } from './core/mix';
 import type { RoundSpec } from './core/round';
 import type { TwistId } from './core/twists';
 import { loadImage, measure, preparePicture, type Picture } from './view/picture';
 
 /** What the ideas on trial add: rules for the round, the picture that is played and hung, and its name if it changed. */
-export interface Extras { spec: Pick<RoundSpec, 'forgeries' | 'living' | 'borrowed' | 'commission' | 'briefs' | 'regions'>; picture: Picture; title: string | null }
+export interface Extras { spec: Pick<RoundSpec, 'commission' | 'briefs' | 'regions'>; picture: Picture; title: string | null }
 
 /** A painting about to be played: what it is, where its parts are, and how it is cut. */
 export interface Board { art: readonly Art[]; base: string; info: Art; picture: Picture; layout: Layout; parts: Parts; cutSeed: number; cut?: CutStyle | undefined }
@@ -44,44 +44,27 @@ function mixed(a: Picture, parts: readonly { picture: Picture; grafts: readonly 
   return { canvas, sketch: draw(a.sketch, (p) => p.sketch), ...measure(canvas, rows, cols) };
 }
 
-/** Fakes, parts that come alive, a borrowed part and a commission, as asked. */
-export async function extrasFor(on: ReadonlySet<TwistId>, o: Board & { forgeries: number; borrow?: Borrow | null | undefined; commission?: Commission | undefined }): Promise<Extras> {
+/** A commission and briefs, as asked. */
+export async function extrasFor(on: ReadonlySet<TwistId>, o: Board & { commission?: Commission | undefined }): Promise<Extras> {
   const { rows, cols } = o.layout, spec: Extras['spec'] = {};
-  if (on.has('forgeries') && o.forgeries > 0) spec.forgeries = o.forgeries;
   spec.regions = regionsOf(o.parts.cells, rows * cols);
-  if (on.has('living')) spec.living = spec.regions;
   if (on.has('briefs')) spec.briefs = true;
   const parts: { picture: Picture; grafts: Graft[] }[] = [], find = (id: string) => o.art.find((a) => a.id === id);
-  let title: string | null = null, asked = new Set<number>();
+  const title: string | null = null;
   const graft = (kind: Part, a: Art) => graftsFor(kind, o.parts, partsOf(a, o.layout), o.layout)?.grafts ?? [];
   const patron = on.has('commission') && o.commission && isPart(o.commission.area) ? find(o.commission.from) : undefined;
   if (patron && o.commission) {
     const grafts = graft(o.commission.area, patron), cells = graftedCells(grafts);
-    if (cells.length) { spec.commission = cells; asked = new Set(cells); parts.push({ picture: await prepared(o.base, patron, rows, cols), grafts }); }
-  }
-  const lender = on.has('borrowed') && o.borrow && isPart(o.borrow.kind) ? find(o.borrow.from) : undefined;
-  if (lender && o.borrow) {
-    const grafts = graft(o.borrow.kind, lender).map((g) => ({ ...g, cells: g.cells.filter((p) => !asked.has(p)) })).filter((g) => g.cells.length); // the patron's part comes first
-    const cells = graftedCells(grafts);
-    if (cells.length) { spec.borrowed = cells; title = mixTitle(o.info.title, o.borrow, lender.artist); parts.push({ picture: await prepared(o.base, lender, rows, cols), grafts }); }
+    if (cells.length) { spec.commission = cells; parts.push({ picture: await prepared(o.base, patron, rows, cols), grafts }); }
   }
   return { spec, picture: parts.length ? mixed(o.picture, parts, polygons(o), rows, cols) : o.picture, title };
-}
-
-// ---- Borrowed parts
-
-/** The part of a hung painting (or, with none hung, of another painting) that fits this one best, borrowed without asking. */
-export function pickBorrow(o: Board & { hung: readonly string[]; seed: number }): Borrow | null {
-  const hung = o.art.filter((a) => a.id !== o.info.id && o.hung.includes(a.id)), from = hung.length ? hung : o.art.filter((a) => a.id !== o.info.id);
-  const pool: Art[] = [], left = [...from];
-  for (let i = 0; i < 20 && left.length; i++) pool.push(left.splice((Math.imul(o.seed + i, 0x9e3779b1) >>> 0) % left.length, 1)[0]!);
-  return bestBorrow(o.parts, o.layout, pool.map((a) => ({ id: a.id, parts: partsOf(a, o.layout) })));
 }
 
 // ---- Commissions
 
 /** One canvas of each choice carries a patron's request for a part both paintings have, unless it is an outlined one. */
 export function commissioned(pair: readonly Canvas[], art: readonly Art[], seed: number, layoutOf: (x: Canvas) => Layout): Canvas[] {
+  if (pair.length < 2) return [...pair]; // there is always a canvas without one
   const plain = pair.map((x, i) => (x.special ? -1 : i)).filter((i) => i >= 0);
   if (!plain.length) return [...pair];
   const at = pick(plain, seed);

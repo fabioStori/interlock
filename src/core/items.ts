@@ -246,6 +246,8 @@ export interface BossRules {
   sweep?: boolean | 'both';
   /** A crowded show: a supply for every so many placements, and a bonus piece with each one. */
   chaos?: number;
+  /** So many loose pieces on each level are fakes. */
+  forgeries?: number;
   /** A bigger canvas: this many more rows and columns. */
   grow?: number;
   /** How strong the rule is, from gentle (0.4) to the boss's own (1): a lighter dark, fewer pieces turned, a slower line. */
@@ -287,6 +289,7 @@ export const THEMED: Boss[] = [
   { id: 'northeaster', name: 'Northeaster', art: 'northeaster', tier: 2, by: 'wind', text: 'Every 8 seconds the gale blows a loose piece back into the box', rules: { thief: 8 } },
   { id: 'crossing', name: 'The Night Crossing', art: 'delaware', tier: 3, by: 'wave', text: 'Loose pieces lie in the dark, lit only near your hand, and every 9 seconds the ice moves them', rules: { dark: 'lamp', shuffle: 9 } },
   { id: 'varnishing', name: 'Varnishing Day', art: 'salisbury', tier: 2, text: 'A varnish line crosses the canvas each level, left to right. Places it passes before you fill them go grey', rules: { sweep: true } },
+  { id: 'forger', name: 'The Forger', art: 'maid-asleep', tier: 2, text: 'Two loose pieces on each level are fakes, a little off in colour. They never join. Drop them in the bin for fakes; placing one is a mistake', rules: { forgeries: 2 } },
   { id: 'salon', name: 'The Salon', art: 'horse-fair', tier: 3, by: 'hand', text: 'A bigger, crowded canvas: a supply for every 6 placements and a bonus piece with each, but every 8 seconds the crowd jostles the loose pieces', rules: { shuffle: 8, grow: 1, chaos: 6 } },
 ];
 /** The bosses of the campaign for two: each challenge made harder. What is only for two is in the challenge's own rules (src/core/duo.ts). */
@@ -330,6 +333,7 @@ export function gentle(b: Boss, s: number): BossRules {
     case 'palette': return { palette: Math.round((v as number) / s) };
     case 'heat': case 'solo': case 'stroke': return { [k]: toward(1) };
     case 'mistakeTime': case 'capacity': return { [k]: Math.round(toward(0)) };
+    case 'forgeries': return { forgeries: Math.max(1, Math.floor((v as number) * s)) };
     default: return { [k]: v, strength: s };
   }
 }
@@ -345,6 +349,7 @@ export function practiceText(b: Boss, r: BossRules): string {
   if (r.dark === 'spot') return 'The stage is dim. A spotlight wanders over the loose pieces';
   if (r.dark === 'storm') return 'The table is dim, and lightning lights it now and then';
   if (r.fog) return 'The reference is a little misty';
+  if (r.forgeries) return `${r.forgeries === 1 ? 'One loose piece on each level is a fake' : `${r.forgeries} loose pieces on each level are fakes`}, a little off in colour. Drop fakes in the bin`;
   if (r.planes) return 'The reference is broken into small blocks of colour';
   if (r.facedown) return `${some} loose pieces lie face down until you pick them up`;
   if (r.mirror) return `${some} loose pieces lie upside down until you pick them up`;

@@ -9,10 +9,10 @@ import { curio } from './core/items';
 import { SUBJECTS } from './core/marks';
 import { Round, type LevelEnd } from './core/round';
 import { BOOSTER_SLOTS, Run } from './core/run';
-import { extrasFor, pickBorrow } from './twists-ui';
+import { extrasFor } from './twists-ui';
 import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
-import { CUSTOM, dailyLog, gallery, keepDaily, store, stored, twists } from './store';
+import { CUSTOM, dailyLog, keepDaily, store, stored, twists } from './store';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -91,10 +91,9 @@ export class CustomUi {
     // Ideas on trial come to custom games, not to the daily challenge, which is the same for everyone.
     const on = this.day ? new Set<never>() : twists(), marks = marksOn(art, layout);
     const board = { art: host.art, base: host.base, info: art, picture: plain, layout, parts: partsOf(art, layout), cutSeed: seed, cut: c.cut };
-    const borrow = on.has('borrowed') ? pickBorrow({ ...board, hung: Object.keys(gallery()), seed: seed ^ 0xb0b }) : null;
-    const extra = await extrasFor(on, { ...board, forgeries: 2, borrow }), picture = extra.picture;
+    const extra = await extrasFor(on, board), picture = extra.picture;
     const levels = customLevels(c, layout, picture.colors, seed);
-    if (extra.spec.forgeries && run.boosters.length < BOOSTER_SLOTS && !run.boosters.includes('loupe')) run.boosters.push('loupe');
+    if (boss?.rules.forgeries && run.boosters.length < BOOSTER_SLOTS && !run.boosters.includes('loupe')) run.boosters.push('loupe');
     const round = new Round({
       board: { rows, cols, seed, looks: picture.looks, layout, marks, cut: c.cut }, ...extra.spec,
       time: 0, target: c.goal || Infinity, curios: run.curios, alike: c.alike, boss: boss?.id ?? null, memo: run.memo, levels,

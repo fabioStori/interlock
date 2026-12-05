@@ -39,7 +39,7 @@ export function daily(day: string, art: readonly Subjects[]): Custom {
   const painting = art[order[n % art.length]!]!;
   const odd = rng() < 0.4, board = odd ? pick(ODD) : pick(RECTS), pieces = boardLayout(board)!.cells.length;
   const roll = rng(), split: Split = roll < 0.15 ? '1' : !odd && roll < 0.35 ? 'outside' : '3';
-  const boss = rng() < 1 / 3 ? pick(ALL_BOSSES).id : null;
+  const boss = rng() < 1 / 3 ? pick(ALL_BOSSES.filter((b) => b.id !== 'forger')).id : null; // the days stay as they were before The Forger
   const suits = (id: string) => { const s = curio(id).subject; return !IDLE.includes(id) && (!s || !!painting.marks[s]?.length); };
   const tools = shuffled([...CURIOS, ...EYES].map((c) => c.id).filter(suits), rng).slice(0, 3);
   const supplies = shuffled(BOOSTERS.map((b) => b.id), rng).slice(0, 2);

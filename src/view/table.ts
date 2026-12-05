@@ -205,7 +205,7 @@ export class TableView {
     this.cut = makeCut(rows, cols, seed, round.layout, round.board.cut);
     this.atlas = buildAtlas(this.cut, picture.canvas);
     this.drawBoard(sketch);
-    if (round.spec.forgeries) this.boardLayer.addChild((this.binView = new Container()));
+    if (round.forgeries) this.boardLayer.addChild((this.binView = new Container()));
     this.world.addChildAt((this.regions = new Container()), this.world.getChildIndex(this.looseLayer));
     this.preview = !this.noPreview;
     this.finished!.alpha = this.preview ? 1 : 0;
@@ -242,7 +242,7 @@ export class TableView {
     if (!this.cut) return;
     const { width, height } = this.app.screen, { rows, cols } = this.cut, i = this.insets, aw = width - i.left - i.right, ah = height - i.top - i.bottom;
     const room = Math.ceil(this.round.mods.capacity / 2) * 1.2 + 0.4; // what a line of slots takes
-    const need = this.round.spec.forgeries ? (this.tall ? 3.35 : 1.3) : 0; // room for the bin
+    const need = this.round.forgeries ? (this.tall ? 3.35 : 1.3) : 0; // room for the bin
     const duo = !!this.duo; // two tables keep one shape, so that what lies where is the same on both
     this.side = this.tall ? Math.max(0.35, (room - cols) / 2) : sideOf(cols);
     this.top = Math.max(need, this.tall ? 1.75 : Math.max(this.tight && !duo ? 0.4 : 0.75, (room + 0.2 - rows) / 2));

@@ -328,6 +328,8 @@ export class Round {
   /** Where the middle line is under Reach, in columns. */
   get reachMid(): number { return this.board.cols * (this.spec.duo?.shift ? SHIFTS[this.level % 3]! : 0.5); }
   /** Placements between gifts at a crowded show; 0 when there are none. */
+  /** Fakes on each level, asked for or brought by a boss. */
+  get forgeries(): number { return this.spec.forgeries ?? this.rules.forgeries ?? 0; }
   get chaos(): number { return this.rules.chaos ?? this.spec.chaos ?? 0; }
   /** A piece is in a hand. */
   inHand(p: number): boolean { return this.holding.has(this.table.clusterOf(p)); }
@@ -417,7 +419,7 @@ export class Round {
     const seed = this.board.seed ^ (this.level * 7919), pool = [...this.box].sort((a, b) => a - b);
     this.forged = new Set();
     this.spotted = new Set();
-    const rng = makeRng(seed ^ 0xf07), n = Math.min(this.spec.forgeries ?? 0, Math.floor(pool.length / 4)), left = [...pool];
+    const rng = makeRng(seed ^ 0xf07), n = Math.min(this.forgeries, Math.floor(pool.length / 4)), left = [...pool];
     while (this.forged.size < n) this.forged.add(left.splice(Math.floor(rng() * left.length), 1)[0]!);
     this.table.apart = this.forged;
     this.sleeping = [];
@@ -1164,12 +1166,14 @@ export class Round {
 
   // ---- table
 
-  /** Dropped beside a piece as if it fitted, when it does not. */
+  /** Dropped beside a piece as if it fitted, when it does not. A fake that will not join is how it gives itself away, so no mistake. */
   private misfit(p: number): boolean {
+    if (this.forged.has(p)) return false;
     const { cols } = this.board, own = this.table.clusterOf(p), x = own.x + (p % cols), y = own.y + Math.floor(p / cols);
     for (const c of this.loose())
       if (c !== own && !(this.spec.duo && this.holding.has(c)))
         for (const q of c.members) {
+          if (this.forged.has(q)) continue;
           const dx = Math.abs(x - c.x - (q % cols)), dy = Math.abs(y - c.y - Math.floor(q / cols));
           if (Math.hypot(Math.max(dx, dy) - 1, Math.min(dx, dy)) < 0.2) return true;
         }

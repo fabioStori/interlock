@@ -3,7 +3,7 @@ import { sounds } from './audio/sounds';
 import { noParts } from './core/marks';
 import { adviceFor, choiceHtml, esc, noteHtml, num, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service } from './cards';
 import { collection } from './core/collections';
-import { Campaign, IDEA_FROM, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
+import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { rulesOf, STEPS, type DifficultyId, type Rules } from './core/difficulty';
 import { curio, practiceText, type ShelfId } from './core/items';
 import { budget, EMPTY, keeps, readPack, type Pack, type Progress } from './core/paintbox';
@@ -14,7 +14,7 @@ import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
 import { bossDown, earnNote, gallery, hang, keep, nameMix, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readMuseumStore, readSave, twists, wardrobe, writeSave } from './store';
-import { pickBorrow, commissioned, commissionHtml, commissionResult, extrasFor, forgeriesAt, wallOf } from './twists-ui';
+import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
 import type { LookId } from './view/looks';
@@ -187,7 +187,7 @@ export class CampaignUi {
   };
 
   private choose(): void {
-    const c = this.c!, pair = c.ideas(twists()).has('commission') ? commissioned(c.choices(twists()), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices(twists());
+    const c = this.c!, pair = c.ideas(twists()).has('commission') && !c.boss() ? commissioned(c.choices(twists()), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices(twists());
     for (const x of pair) void loadImage(this.host.base + c.art[x.art]!.file); // both are ready when one is picked
     document.body.classList.add('title'); // only the scene shows behind the doors
     this.host.card(choiceHtml(c, pair, this.host.base));
@@ -205,7 +205,8 @@ export class CampaignUi {
   private async paint(): Promise<void> {
     const c = this.c!, x = c.canvas!, layout = c.layout(x), { rows, cols } = layout, boss = c.boss(), on = c.ideas(twists()), rules = c.rulesAt(), ahead = c.ahead();
     const practice = ahead && rules && Object.keys(rules).length ? `Ahead of ${ahead.name}: ${practiceText(ahead, rules)}` : '';
-    if (on.has('forgeries') && !c.run.boosters.includes('loupe') && c.run.boosters.length < c.run.supplyRoom && !c.resume && c.index === IDEA_FROM.forgeries) { c.run.boosters = [...c.run.boosters, 'loupe']; this.save(); }
+    const fakes = (boss ? boss.rules.forgeries : rules?.forgeries) ?? 0, before = c.index > 0 && !c.boss(c.index - 1) ? (c.rulesAt(c.index - 1)?.forgeries ?? 0) : 0;
+    if (fakes && !before && !c.resume && !c.run.boosters.includes('loupe') && c.run.boosters.length < c.run.supplyRoom) { c.run.boosters = [...c.run.boosters, 'loupe']; this.save(); } // a Loupe with the first fakes
     const hungHere = c.gallery.filter((h, i, all) => all.findIndex((o) => o.id === h.id) === i).map((h) => ({ art: this.host.art.find((a) => a.id === h.id)!, gold: h.gold, met: h.met !== false })).filter((f) => f.art);
     const walled = on.has('abyme') && c.last && hungHere.length >= 2, real = c.art[x.art]!;
     const art: Art = walled ? { ...real, title: 'Mise en abyme', artist: 'Your campaign', date: '', facts: ['Every painting of this campaign, on one wall.'], music: real.music ?? real.id } : real;
@@ -213,11 +214,7 @@ export class CampaignUi {
     const made = walled ? await wallOf(hungHere, this.host.base, rows, cols) : null;
     const plain = preparePicture(made?.canvas ?? (await loadImage(this.host.base + art.file)), rows, cols), marks = walled ? {} : c.marks(x);
     const board = { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, parts: walled ? noParts() : c.parts(x), cutSeed: c.boardSeed, cut: x.cut };
-    if (on.has('borrowed') && x.borrow === undefined && !c.resume && !walled) { // chosen once, before the clock starts
-      x.borrow = pickBorrow({ ...board, hung: Object.keys(gallery()), seed: c.boardSeed ^ 0xb0b });
-      this.save();
-    }
-    const extra = await extrasFor(on, { ...board, forgeries: forgeriesAt(c.index, !!boss), borrow: x.borrow, commission: walled ? undefined : x.commission });
+    const extra = await extrasFor(on, { ...board, commission: walled ? undefined : x.commission });
     const picture = extra.picture;
     this.mixName = extra.title;
     const time = ask.whole('time', 1, 9999), levels = c.levels(x, picture.colors);

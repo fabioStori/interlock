@@ -37,7 +37,7 @@ export function drawActs(rng: () => number, oneScreen = false): Challenge[] {
   return [a, b, pick(later.filter((c) => c !== b))];
 }
 /** Ideas on trial in the campaign for two. The others ask too much of a pair at once, or need things a pair does not share. */
-export const DUO_TWISTS: readonly TwistId[] = ['living', 'commission'];
+export const DUO_TWISTS: readonly TwistId[] = ['commission'];
 export const PLAYER_COLOURS = [0x5aa9ff, 0xffa24a] as const;
 export const PLAYER_CSS = ['#5aa9ff', '#ffa24a'] as const;
 export const DEFAULT_NAMES = ['Player 1', 'Player 2'] as const;

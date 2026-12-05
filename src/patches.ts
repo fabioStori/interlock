@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.27', date: '5 December 2026', title: 'Ideas that stay',
+    notes: [
+      'Commissions are now part of every campaign, from painting 3: a patron may ask for a part of another painting on one of the two canvases, with coins if it is placed with no mistakes. There is always a canvas without one, and bosses are never commissioned, so a whole campaign can be played on the paintings as they are.',
+      'Mise en abyme is now part of every campaign too: the last painting hangs the paintings of your campaign on one wall.',
+      'Fakes now belong to a boss: The Forger, at A Maid Asleep, deals two fakes on each level. Its act practises with one, and you get a Loupe with your first fakes. A fake beside a piece it would fit no longer counts as a mistake: it does not join, and that is how it gives itself away. Placing one on the canvas is still a mistake.',
+      'Borrowed sky and The painting comes alive are gone for now, so there is less to read while you play.',
+      'The New ideas card now holds Your museum and Briefs, still on trial.',
+    ],
+  },
+  {
     version: 'v0.26', date: '5 December 2026', title: 'No tool carries alone',
     notes: [
       'Edge Eye, Face Eye and Tree Eye still light all their pieces and places, but now number only the first piece held on each level, then 3 at level 2 and 5 at level 3. A piece carried off gives its number back.',

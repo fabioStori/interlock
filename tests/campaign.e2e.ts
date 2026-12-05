@@ -420,3 +420,27 @@ test('every look leaves the table, the column and the cards apart, and the last 
     expect(errors).toEqual([]);
   }
 });
+
+test('new ideas: only the museum and briefs are on trial; commissions come on plain paintings, The Forger brings fakes and a Loupe', async ({ page }) => {
+  let errors = await open(page);
+  await page.click('#ideas');
+  expect(await page.locator('[data-idea]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.idea))).toEqual(['museum', 'briefs']);
+  await shot(page, 'c12-ideas');
+  errors = await open(page, '?seed=20&painting=5&target=3000&auto=campaign');
+  await page.waitForSelector('[data-door="1"]');
+  expect(await page.locator('.commission').count()).toBe(1);
+  await shot(page, 'c13-commission');
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => { const { round: r, run } = (window as any).__game; return [r.forgeries, r.forged.size, run.boosters.includes('loupe')]; })).toEqual([1, 1, true]);
+  await shot(page, 'c14-forger-practice');
+  await page.goto('/?seed=20&painting=7&target=3000&auto=campaign');
+  await page.waitForSelector('.villain');
+  expect(await page.locator('.villain').textContent()).toContain('The Forger');
+  expect(await page.locator('.commission').count()).toBe(0);
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => (window as any).__game.round.forged.size)).toBe(2);
+  await shot(page, 'c15-forger');
+  expect(errors).toEqual([]);
+});

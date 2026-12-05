@@ -288,7 +288,7 @@ export class DuoUi {
 
   private choose(): void {
     const c = this.c!, on = this.on(), list = c.choices(on);
-    this.pair = on.has('commission') ? commissioned(list, c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : list;
+    this.pair = on.has('commission') && !c.boss() ? commissioned(list, c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : list;
     this.session!.send({ t: 'doors', camp: this.snap(), pair: this.pair, names: this.session!.names, swap: this.swapped });
     this.doors();
   }
@@ -442,7 +442,7 @@ export class DuoUi {
     const img = await loadImage(this.host.base + art.file);
     if (!this.still(t)) return;
     const plain = preparePicture(img, rows, cols);
-    const extra = await extrasFor(this.on(), { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, parts: c.parts(x), cutSeed: c.boardSeed, cut: x.cut, forgeries: 0, commission: x.commission });
+    const extra = await extrasFor(this.on(), { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, parts: c.parts(x), cutSeed: c.boardSeed, cut: x.cut, commission: x.commission });
     if (!this.still(t)) return;
     const picture = extra.picture, levels = c.levels(x, picture.colors), time = ask.whole('time', 1, 9999);
     if (time) for (const l of levels) l.time = time;
@@ -487,7 +487,7 @@ export class DuoUi {
     const img = await loadImage(this.host.base + art.file);
     if (!this.still(t)) return;
     const plain = preparePicture(img, rows, cols);
-    const extra = await extrasFor(this.on(), { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, parts: c.parts(x), cutSeed: c.boardSeed, cut: x.cut, forgeries: 0, commission: x.commission });
+    const extra = await extrasFor(this.on(), { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, parts: c.parts(x), cutSeed: c.boardSeed, cut: x.cut, commission: x.commission });
     if (!this.still(t)) return;
     Object.assign(spec, { curios: c.run.curios, polish: c.run.polish, memo: c.run.memo });
     this.asked = x.commission;

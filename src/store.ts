@@ -6,7 +6,7 @@ import { isDifficulty, type DifficultyId } from './core/difficulty';
 import { curio } from './core/items';
 import { readMuseum, type Museum } from './core/museum';
 import type { Progress } from './core/paintbox';
-import { readTwists, type TwistId } from './core/twists';
+import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 /** A stored value that may be missing, blocked or malformed. */
@@ -108,10 +108,10 @@ export function progress(): Progress {
 export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<object[]>(PAINTINGS, []).slice(-199), entry]);
 
 const TWISTS = 'interlock.twists', MUSEUM = 'interlock.museum';
-/** Ideas on trial that are switched on. The address can add more with ?try=. */
-export const twists = (): Set<TwistId> => readTwists(stored<unknown>(TWISTS, []), typeof location === 'undefined' ? '' : location.search);
+/** Ideas on trial that are switched on, and those every campaign has. The address can add more with ?try=. */
+export const twists = (): Set<TwistId> => new Set([...readTwists(stored<unknown>(TWISTS, []), typeof location === 'undefined' ? '' : location.search), ...BUILT_IN]);
 export const trying = (id: TwistId): boolean => twists().has(id);
-export const keepTwists = (on: Iterable<TwistId>): void => store(TWISTS, [...on]);
+export const keepTwists = (on: Iterable<TwistId>): void => store(TWISTS, [...on].filter((id) => !BUILT_IN.includes(id)));
 /** Hours that have passed, as far as the museum knows: ?visitors=H pretends more have. */
 export const museumNow = (): number => Date.now() + (typeof location === 'undefined' ? 0 : Math.max(0, Number(new URLSearchParams(location.search).get('visitors')) || 0) * 3.6e6);
 export const readMuseumStore = (): Museum => readMuseum(stored<unknown>(MUSEUM, null), museumNow());

@@ -2,7 +2,7 @@
 // Whole campaigns, with shopping: node tools/campaign-check.mjs whole [runs]. The daily challenge: node tools/campaign-check.mjs daily [days]
 // Bots do not see pictures, so sections, Eyes and marks are not judged here, only scores and clocks.
 import { Round } from '../src/core/round.ts'; import { Campaign, SPECIAL_GOAL, STANDARD } from '../src/core/campaign.ts';
-import { CURIOS, BOOSTERS } from '../src/core/items.ts'; import { makeRng } from '../src/core/cut.ts'; import { PRESETS } from '../src/core/difficulty.ts';
+import { CURIOS, BOOSTERS, bossOf } from '../src/core/items.ts'; import { makeRng } from '../src/core/cut.ts'; import { PRESETS } from '../src/core/difficulty.ts';
 import { daily } from '../src/core/daily.ts'; import { boardLayout, customLevels } from '../src/core/custom.ts'; import { MASKS } from '../src/core/layout.ts';
 const MODE = ['whole', 'daily'].includes(process.argv[2]) ? process.argv[2] : 'each', N = +(process.argv[MODE === 'each' ? 2 : 3] ?? 100);
 export const SKILL = { novice: { pace: 3.4, see: .35, err: .12 }, average: { pace: 2.4, see: .5, err: .07 }, expert: { pace: 1.5, see: .75, err: .03 } };
@@ -12,16 +12,24 @@ export function bot(round, s, rng, boosters) {
   const gauss = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(6.283 * rng()), stop = () => round.over || round.between;
   const wait = (t) => { for (; t > 0 && !stop(); t -= .1) round.tick(.1); };
   round.running = true;
+  const known = new Set(), fakeIn = (c) => c.members.filter((p) => round.forged.has(p)); // fakes the bot has found out: one that would not join, or was placed
   for (let g = 0; !stop() && g < 3000; g++) {
     wait(s.pace * Math.exp(gauss() * .45)); if (stop()) break; const loose = round.loose();
     if (rng() < .08 && boosters.length) { if (round.use(boosters[0])) boosters.shift(); continue; }
     if (!loose.length) continue;
     if (rng() < s.err) { const c = loose[Math.floor(rng() * loose.length)], p = c.members[0], x = c.x, y = c.y, cols = round.board.cols, q = [...round.active].find((q) => q !== p && Math.abs(q - p) > 1 && Math.abs(q - p) !== cols) ?? 0;
       round.table.move(c, q % cols - p % cols, Math.floor(q / cols) - Math.floor(p / cols)); round.drop(c); if (!c.locked && round.table.clusters.has(c.id)) round.table.move(c, x, y); continue; }
+    const spotted = loose.find((c) => c.members.length === 1 && known.has(c.members[0]) && round.forged.has(c.members[0]));
+    if (spotted) { const p = spotted.members[0], cols = round.board.cols; round.bin ??= { x: -20, y: -20, w: 3, h: 3 }; round.table.move(spotted, round.bin.x + 1 - (p % cols), round.bin.y + 1 - Math.floor(p / cols)); round.drop(spotted); continue; }
     let j = false;
-    for (const c of loose) { if (c.members.length >= 4) continue; const o = c.members.flatMap((p) => round.table.neighbours(p)).map((q) => round.table.clusterOf(q)).find((o) => o !== c && !o.locked && !round.hidden(o.members[0])); if (o && rng() < s.see) { round.table.move(c, o.x, o.y); round.drop(c); j = true; break; } }
+    for (const c of loose) { if (c.members.length >= 4 || c.members.some((p) => known.has(p))) continue; const o = c.members.flatMap((p) => round.table.neighbours(p)).map((q) => round.table.clusterOf(q)).find((o) => o !== c && !o.locked && !round.hidden(o.members[0]) && !o.members.some((p) => known.has(p))); if (o && rng() < s.see) { const f = [...fakeIn(c), ...fakeIn(o)]; if (f.length && rng() < s.see) { for (const p of f) known.add(p); continue; } round.table.move(c, o.x, o.y); round.drop(c); for (const p of f) known.add(p); j = true; break; } }
     if (j || stop()) continue;
-    const c = round.loose().sort((a, b) => b.members.length - a.members.length)[0]; if (c) { round.table.move(c, 0, 0); round.drop(c); }
+    const c = round.loose().sort((a, b) => b.members.length - a.members.length)[0]; if (!c) continue;
+    const p = c.members[0], cols = round.board.cols;
+    if (c.members.length === 1 && round.forged.has(p) && (known.has(p) || rng() < s.see)) { // a fake, seen for what it is, goes in the bin
+      round.bin ??= { x: -20, y: -20, w: 3, h: 3 };
+      round.table.move(c, round.bin.x + 1 - (p % cols), round.bin.y + 1 - Math.floor(p / cols)); round.drop(c);
+    } else { for (const q of fakeIn(c)) known.add(q); round.table.move(c, 0, 0); round.drop(c); }
   }
 }
 /** Colours as a painting might have them: part of it is sky, the rest is all different. */
@@ -42,6 +50,7 @@ const PACKED = process.env.PACK ? (() => { const e = process.env.PACK.split(',')
 /** A whole campaign, with the shopping done in between. */
 export function whole(seed, sk, rules) {
   const camp = new Campaign(seed, ART, PACKED, rules), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
+  if (process.env.BOSS2) camp.bosses[1] = bossOf(process.env.BOSS2); // to try a second boss: BOSS2=forger
   const want = (o) => (o.kind === 'curio' ? (LIKED.includes(o.id) ? 2 : 1) : 0);
   for (let g = 0; camp.phase !== 'done' && g < 40; g++) {
     if (camp.phase === 'choice') { const two = camp.choices(); camp.choose(two.find((c) => !c.special) ?? two[0]); }

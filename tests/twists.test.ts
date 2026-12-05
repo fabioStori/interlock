@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Round, TORN_PAINT, TORN_SECONDS, type GameEvent, type RoundSpec } from '../src/core/round';
-import { readTwists } from '../src/core/twists';
+import { BUILT_IN, readTwists } from '../src/core/twists';
+import { bossOf, gentle, practiceText } from '../src/core/items';
+import { daily } from '../src/core/daily';
 import { regionsOf, SKY_SECONDS, type Kind } from '../src/core/living';
 import { areaOf, borrowable, graftedCells, graftsFor, mixTitle } from '../src/core/mix';
 import { markedPieces, partsOn, type Marks } from '../src/core/marks';
@@ -22,9 +24,37 @@ const toBin = (r: Round, p: number) => { const c = r.table.clusterOf(p); r.table
 
 describe('twists', () => {
   it('reads what is stored and what the address asks for', () => {
-    expect([...readTwists(['living', 'nope'])]).toEqual(['living']);
-    expect(readTwists([], '?try=all').size).toBe(7);
-    expect([...readTwists(null, '?try=borrowed,commission,zzz')]).toEqual(['borrowed', 'commission']);
+    expect([...readTwists(['museum', 'living', 'nope'])]).toEqual(['museum']);
+    expect([...readTwists([], '?try=all')].sort()).toEqual(['briefs', 'museum']);
+    expect([...readTwists(null, '?try=briefs,commission,zzz')]).toEqual(['briefs']);
+  });
+  it('commissions and the wall of paintings are part of every campaign, not ideas to turn on', () => {
+    expect([...BUILT_IN].sort()).toEqual(['abyme', 'commission']);
+    for (const id of BUILT_IN) expect(readTwists([id]).has(id)).toBe(false);
+  });
+});
+
+describe('The Forger', () => {
+  const forger = bossOf('forger')!;
+  it('deals its fakes on each level, and its act practises with one', () => {
+    expect(forger).toMatchObject({ tier: 2, art: 'maid-asleep', rules: { forgeries: 2 } });
+    expect(make({ rules: forger.rules }, 4, 5).forged.size).toBe(2);
+    expect([0.6, 0.8].map((s) => gentle(forger, s).forgeries)).toEqual([1, 1]);
+    expect(practiceText(forger, gentle(forger, 0.6))).toMatch(/^One loose piece on each level is a fake.*bin/);
+    expect(make({ rules: forger.rules, forgeries: 0 }, 4, 5).forged.size).toBe(0);
+  });
+  it('a fake that will not join gives itself away, with no mistake', () => {
+    const r = make({ forgeries: 2 });
+    unpack(r);
+    const f = [...r.forged][0]!, n = r.table.neighbours(f).find((q) => !r.forged.has(q))!;
+    const c = r.table.clusterOf(f), o = r.table.clusterOf(n);
+    expect(place(r, f, o.x, o.y).some((e) => e.type === 'mistake' || e.type === 'join')).toBe(false);
+    r.table.move(c, 60, 60);
+    expect(place(r, n, c.x, c.y).some((e) => e.type === 'mistake' || e.type === 'join')).toBe(false);
+  });
+  it('never comes as the boss of a daily challenge, so the days stay as they were', () => {
+    const art = Array.from({ length: 40 }, (_, i) => ({ id: 'a' + i, title: '', artist: '', date: '', subject: '', w: 1536, h: 1024, marks: {} }));
+    for (let i = 0; i < 300; i++) expect(daily(new Date((20700 + i) * 864e5).toISOString().slice(0, 10), art as never).boss).not.toBe('forger');
   });
 });
 
