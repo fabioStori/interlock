@@ -15,7 +15,7 @@ import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
 import { notesOf, type Choice, type Frame } from './store';
-import { NO_FEATS, STARTS, type Feats, type Start } from './core/starts';
+import { NO_FEATS, STARTS, type Feats, type Start, type StartId } from './core/starts';
 import { FRAME_ORDER, FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -101,18 +101,20 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
     <h3>Difficulty</h3><div class="stocks four">${DIFFICULTIES.map(level).join('')}</div>${own}
     <h3>Levels a painting <small>a trial: fewer levels join a painting's parts, and their clocks</small></h3><div class="stocks four">${LEVEL_CHOICES.map(([n, name, text]) => `<button class="stock level" data-levels="${n}" aria-pressed="${n === pick.levels}"><span><b>${name}</b><small>${text}</small></span></button>`).join('')}</div>
     <h3>How you begin <small>${pack ? 'its tools come first, and your paintbox fills the slots left' : 'tools and a rule of your own for the whole campaign'}</small></h3>
-    <div class="stocks starts">${startHtml(null, pick, feats)}${STARTS.map((s) => startHtml(s, pick, feats)).join('')}</div>
+    ${startsHtml(pick.start, feats)}
     <h3>Paintings <small>each boss beaten in a themed campaign tells you a little more about its subject</small></h3>
     ${kinds.map((k) => `<div class="themes" role="group" aria-label="${k}">${k === 'All' ? '' : `<h4>By ${k.toLowerCase()}</h4>`}<div class="stocks">${COLLECTIONS.filter((x) => x.kind === k).map(chip).join('')}</div></div>`).join('')}
     <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pack ? 'Pack your paintbox' : 'Start'}</button></div>`;
 }
 const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock; goals 35% lower']];
+/** The ways to begin, Bare canvas first; those not yet open say what opens them. */
+export const startsHtml = (chosen: StartId | null, feats: Feats): string => `<div class="stocks starts">${startHtml(null, chosen, feats)}${STARTS.map((s) => startHtml(s, chosen, feats)).join('')}</div>`;
 /** A way to begin: its tools, supplies and rule, or what opens it. */
-function startHtml(s: Start | null, pick: Choice, feats: Feats): string {
-  if (!s) return `<button class="stock start" data-start="none" aria-pressed="${pick.start === null}"><span><b>Bare canvas</b><small>No tools to begin with: buy them all in the shop</small></span></button>`;
+function startHtml(s: Start | null, chosen: StartId | null, feats: Feats): string {
+  if (!s) return `<button class="stock start" data-start="none" aria-pressed="${chosen === null}"><span><b>Bare canvas</b><small>No tools to begin with: buy them all in the shop</small></span></button>`;
   const open = s.open(feats), list = (names: string[]) => names.join(' and ');
   const what = [`${list(s.tools.map((id) => curio(id).name))}${s.polish ? ', polished' : ''}`, s.supplies ? `${list(s.supplies.map((id) => booster(id).name))} in the supplies` : '', s.rule ?? ''].filter(Boolean).join('. ');
-  return `<button class="stock start" data-start="${s.id}" aria-pressed="${pick.start === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : `Locked. ${esc(s.opens)} to open it`}</small><small class="count">${esc(s.suits)}</small></span></button>`;
+  return `<button class="stock start" data-start="${s.id}" aria-pressed="${chosen === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : `Locked. ${esc(s.opens)} to open it`}</small><small class="count">${esc(s.suits)}</small></span></button>`;
 }
 function howHtml(c: Campaign): string {
   const bosses = STANDARD.flatMap((p, i) => (p.boss ? [i + 1] : []));

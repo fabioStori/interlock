@@ -201,6 +201,25 @@ test('two players choose a difficulty for a new campaign, and the pause names th
   expect(errors).toEqual([]);
 });
 
+test('two players can begin with a start: its tools, supplies and rule come with the campaign, and locked ones say what opens them', async ({ page }) => {
+  const errors = await open(page, '?seed=7');
+  await page.click('#duo');
+  await page.waitForSelector('.duo-levels [data-start]');
+  expect(await page.locator('[data-start="none"]').getAttribute('aria-pressed')).toBe('true');
+  await expect(page.locator('[data-start="copyist"]')).toBeDisabled(); // opens with a campaign won
+  await page.click('[data-start="mosaicist"]');
+  expect(await page.locator('[data-start="mosaicist"]').getAttribute('aria-pressed')).toBe('true');
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo.start')))!)).toBe('mosaicist');
+  await page.locator('[data-start="mosaicist"]').scrollIntoViewIfNeeded();
+  await shot(page, 'duo-starts');
+  await page.click('#one-pc');
+  await page.click('#lesson-ok');
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => { const g = (window as any).__game; return [g.duo.c.start, g.run.curios, g.round.mods.joinPaint >= 10]; })).toEqual(['mosaicist', ['glue', 'block'], true]);
+  expect(errors).toEqual([]);
+});
+
 test('Sort and fit: a piece put back where it lay is not handed over, and the side panel counts single hand-overs', async ({ page }) => {
   const errors = await open(page, '?auto=duo&seed=7&painting=5&acts=halves,relay,sweep');
   await page.waitForSelector('#lesson-ok');

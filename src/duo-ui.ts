@@ -2,7 +2,7 @@
 // The host keeps the campaign and decides; the guest is shown it, and asks for what its player chooses.
 import { sounds } from './audio/sounds';
 import { sitting, type Host, type ShopAsk } from './campaign-ui';
-import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel } from './cards';
+import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standingHtml, startsHtml, tipHtml, wallLabel } from './cards';
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
 import { DIFFICULTIES, difficultyOf, isDifficulty, PRESETS, type DifficultyId } from './core/difficulty';
@@ -17,13 +17,14 @@ import { bindKeys, keysHtml } from './keys';
 import { levelOver, paintingOver, snapshot, step } from './levels';
 import { cleanCode, netHost, netJoin, newCode, qrSvg, tabHost, tabJoin, type Link, type Room } from './net';
 import * as ask from './params';
-import { hang, store, stored } from './store';
+import { feats, hang, store, stored } from './store';
+import { isStart, startOf, type StartId } from './core/starts';
 import { commissioned, commissionHtml, commissionResult, extrasFor } from './twists-ui';
 import { themeOf } from './view/finale';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 
 const $ = (id: string) => document.getElementById(id)!;
-const SAVE = 'interlock.duo', NAMES = 'interlock.duo.names', LEVEL = 'interlock.duo.level';
+const SAVE = 'interlock.duo', NAMES = 'interlock.duo.names', LEVEL = 'interlock.duo.level', START = 'interlock.duo.start';
 /** Seconds in which the other player can undo a buy. */
 const DUO_ON: ReadonlySet<TwistId> = new Set(DUO_TWISTS);
 const ASKS = new Set<string>(['buy', 'shelf', 'take', 'sell', 'polish', 'counter', 'reroll', 'move', 'undo', 'ready']);
@@ -105,7 +106,8 @@ export class DuoUi {
         <label>Second player <small>one computer only</small> <input id="friend" maxlength="16" value="${esc(n.friend)}" autocomplete="off" spellcheck="false"></label></div>
       ${saved ? `<label class="check"><input type="checkbox" id="saved" checked> Continue the saved campaign: painting ${saved.c.nextUp + 1} of ${STANDARD.length}</label>` : ''}
       <div class="duo-levels" ${saved ? 'hidden' : ''}><h3>Difficulty <small>for a new campaign; on two devices, the host’s</small></h3>
-        <div class="stocks four">${levels.map((d) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === level}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`).join('')}</div></div>
+        <div class="stocks four">${levels.map((d) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === level}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`).join('')}</div>
+        <h3>How you begin <small>tools and a rule for the whole campaign, shared by both; on two devices, the host’s</small></h3>${startsHtml(this.startPick(), feats())}</div>
       <div class="row modes duo-modes">
         <button class="mode main" id="one-pc"><b>One computer</b><span>One plays with the mouse, the other with W A S D and J K L</span></button>
         <button class="mode" id="host-net"><b>Two devices: host</b><span>Opens a game, with a code for the other device</span></button>
@@ -127,6 +129,11 @@ export class DuoUi {
       for (const o of row.querySelectorAll('[data-level]')) o.setAttribute('aria-pressed', String(o === b));
       sounds.pick();
     };
+    for (const b of row.querySelectorAll<HTMLElement>('[data-start]')) b.onclick = () => {
+      store(START, isStart(b.dataset.start) ? b.dataset.start : null);
+      for (const o of row.querySelectorAll('[data-start]')) o.setAttribute('aria-pressed', String(o === b));
+      sounds.pick();
+    };
     $('one-pc').onclick = () => { const g = read(); this.oneComputer(g.me, g.friend, resume()); };
     $('host-net').onclick = () => { const g = read(); void this.hostNet(g.me, resume()); };
     $('join-net').onclick = () => { const g = read(); this.joinCard(g.me); };
@@ -136,6 +143,8 @@ export class DuoUi {
 
   /** The difficulty chosen for a new campaign. */
   private level(): Exclude<DifficultyId, 'own'> { const v = stored<unknown>(LEVEL, 'studio'); return isDifficulty(v) && v !== 'own' ? v : 'studio'; }
+  /** The start chosen for a new campaign, if it is open to the host. */
+  private startPick(): StartId | null { const v = stored<unknown>(START, null); return isStart(v) && startOf(v)!.open(feats()) ? v : null; }
 
   /** Both at one computer: the mouse is the first player, the keys the second. */
   oneComputer(me = this.names().me, friend = this.names().friend, resume: DuoSave | null = null): void {
@@ -244,6 +253,8 @@ export class DuoUi {
       c = new Campaign(seed(), this.host.art, undefined, { ...PRESETS[this.level()] }, 'all', true, this.one);
       const acts = ask.actsAsked();
       if (acts) c.useActs(acts);
+      const begin = this.startPick();
+      if (begin) c.useStart(begin);
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
     }
     this.c = c;
@@ -449,7 +460,7 @@ export class DuoUi {
     const spec: RoundSpec = {
       board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks: c.marks(x), ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...extra.spec,
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo,
-      levels, settle: true, kinds: c.kinds(), ...duoRules(this.at(), layout), ...(c.resume ? { resume: c.resume } : {}),
+      levels, settle: true, kinds: c.kinds(), ...duoRules(this.at(), layout), ...(startOf(c.start)?.mods ? { start: startOf(c.start)!.mods } : {}), ...(c.resume ? { resume: c.resume } : {}),
     };
     // Both tables play the spec as it was sent; the run's own lists go in, as they do for one player.
     const packed = packSpec(spec), mine = unpackSpec(packed);

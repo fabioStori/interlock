@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.37', date: '5 December 2026', title: 'Starts for two',
+    notes: [
+      'Two players can begin a campaign with a start too: choose it on the Two players card, under the difficulty. Its tools, supplies and rule are shared by both.',
+      'On two devices the host chooses, from the starts open to the host.',
+      'The guide has a new part, How you begin.',
+    ],
+  },
+  {
     version: 'v0.36', date: '5 December 2026', title: 'Arcade bosses in pictures',
     notes: [
       'In arcade, a boss with rules of its own now comes after a card that shows them in pictures, as campaign paintings do.',
