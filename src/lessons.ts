@@ -5,7 +5,7 @@ import { IDEA_FROM, type Campaign } from './core/campaign';
 import { HELP_SPARES } from './core/difficulty';
 import type { Boss, BossRules } from './core/items';
 import type { TwistId } from './core/twists';
-import { arrow, bird, canvas, GREY, INK, LEAF, no, painting, piece, SAND, side, SKY, svg, word } from './duo-lessons';
+import { arrow, bird, canvas, GREY, hand as pointer, INK, LEAF, no, painting, piece, SAND, shape, side, SKY, svg, word } from './duo-lessons';
 import { store, stored } from './store';
 
 /** What a lesson is about: a bonus piece, a kind rule, an idea, or a rule of a boss. */
@@ -55,22 +55,27 @@ const prism = (x: number, y: number, r = 7) => ['#ff4b3a', '#ffc21a', '#1fc98b',
   const p = (n: number) => `${(x + r * Math.cos((n * 2 * Math.PI) / 5)).toFixed(1)} ${(y + r * Math.sin((n * 2 * Math.PI) / 5)).toFixed(1)}`;
   return `<path d="M${x} ${y}L${p(k)}A${r} ${r} 0 0 1 ${p(k + 1)}Z" fill="${col}"/>`;
 }).join('') + `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width="1.5"/>`;
-const hand = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${INK}" stroke-width="6" opacity=".5"/><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${HAND}" stroke-width="3.5"/>`;
+const hand = (x: number, y: number) => pointer(x, y, HAND);
 const glow = (x: number, y: number, w = 16, h = 16) => `<rect x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="5" fill="#fff3a8" opacity=".85"/>`;
 const box = (x: number, y: number) => `<path d="M${x} ${y + 6} h34 v22 h-34 z" fill="#b98a55" stroke="${INK}" stroke-width="2"/><path d="M${x} ${y + 6} l6 -6 h22 l6 6" fill="#d6a86c" stroke="${INK}" stroke-width="2"/>`;
 const bin = (x: number, y: number) => `<path d="M${x} ${y} h26 l-3 30 h-20 z" fill="#8a8590" stroke="${INK}" stroke-width="2"/><line x1="${x - 3}" y1="${y}" x2="${x + 29}" y2="${y}" stroke="${INK}" stroke-width="3"/>`;
-const back = (x: number, y: number) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="#9c7b5b" stroke="${INK}" stroke-width="1.5"/><path d="M${x + 3} ${y + 3}l10 10M${x + 13} ${y + 3}l-10 10" stroke="#0003" stroke-width="2"/>`;
+const back = (x: number, y: number) => `${shape(x, y, `fill="#9c7b5b" stroke="${INK}" stroke-width="1.5"`)}<path d="M${x + 3} ${y + 3}l10 10M${x + 13} ${y + 3}l-10 10" stroke="#0003" stroke-width="2"/>`;
 const tick = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#2f9e5b" stroke-width="3"/><path d="M${x - 4} ${y}l3 3 5 -6" fill="none" stroke="#2f9e5b" stroke-width="3"/>`;
 const row = (x: number, y: number, n: number, fill = SKY) => Array.from({ length: n }, (_, k) => piece(x + 16 * k, y, fill)).join('');
 const bar = (x: number, y: number, w: number, full: number, colour = GOLD) => `<rect x="${x}" y="${y}" width="${w}" height="10" rx="5" fill="#0002"/><rect x="${x}" y="${y}" width="${w * full}" height="10" rx="5" fill="${colour}"/>`;
 const varnish = (x: number, top: number, bottom: number) => `<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" stroke="${GOLD}" stroke-width="5"/>`;
-const outline = (x: number, y: number) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="none" stroke="${HAND}" stroke-width="2.5" stroke-dasharray="4 2"/>`;
+const outline = (x: number, y: number) => shape(x, y, `fill="${HAND}" fill-opacity=".12" stroke="${HAND}" stroke-width="2.2" stroke-dasharray="3 2"`);
+/** Light to dark, left to right, in strips: no gradient, which needs an id that two pictures on a page could share. */
+const dusk = () => '<rect x="10" y="20" width="20" height="60" rx="8" fill="#f4ecd8"/>' + Array.from({ length: 12 }, (_, k) => {
+  const t = (k + 1) / 13, c = (a: number, b: number) => Math.round(a + (b - a) * t).toString(16).padStart(2, '0');
+  return `<rect x="${20 + 10 * k}" y="20" width="10.5" height="60" fill="#${c(0xf4, 0x2a)}${c(0xec, 0x21)}${c(0xd8, 0x40)}"/>`;
+}).join('') + '<path d="M140 20h2a8 8 0 0 1 8 8v44a8 8 0 0 1 -8 8h-2z" fill="#2a2140"/>';
 const lower = (x: number) => row(x, 42, 6, SAND) + row(x, 58, 6, SAND) + row(x, 74, 6, SAND);
 const AGENTS: Record<NonNullable<Boss['by']>, string> = { crow: 'a crow', wind: 'the wind', hand: 'a hand', wave: 'a wave', dance: 'a dancer' };
 const gust = (x: number, y: number, w = 50) => `<path d="M${x} ${y} q${w / 2} -10 ${w} 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".45"/>`;
 /** For one player, what the crows or the wind do to the piece in your hand. */
 const fromHand = (by: Boss['by'], keep: string): [string, string] | null =>
-  by === 'crow' ? [svg(canvas(30, 10, 84, 80) + piece(48, 26) + piece(64, 26) + '<rect x="40" y="36" width="70" height="26" rx="13" fill="#15121a" opacity=".8"/>' + bird(54, 40) + bird(76, 48) + bird(96, 40) + piece(126, 64) + hand(134, 72) + arrow(126, 40, 132, 58, '#15121a')),
+  by === 'crow' ? [svg(canvas(30, 10, 84, 80) + piece(48, 26) + piece(64, 26) + piece(48, 58) + `<g opacity=".72">${[[62, 46, 26, 13], [86, 40, 20, 11], [92, 55, 17, 10], [46, 54, 13, 9]].map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#15121a"/>`).join('')}</g>` + bird(58, 46, '#fff') + bird(80, 39, '#fff') + bird(92, 55, '#fff') + bird(122, 28) + arrow(124, 34, 131, 59, '#15121a') + piece(126, 64) + hand(134, 72)),
     `Crows fly over the canvas first, and hide part of it. If you still hold a single piece when they come, a crow takes it from your hand, so put it down. ${keep}`]
     : by === 'wind' ? [svg(canvas(40, 14, 72, 72) + gust(4, 30, 60) + gust(16, 56, 70) + gust(2, 80, 50) + piece(70, 30) + hand(78, 38) + arrow(92, 46, 128, 66) + piece(132, 66)),
       `Wind lines blow across first. When the wind comes, it knocks the piece you hold from your hand, even a group, and it lands beside the canvas. ${keep}`]
@@ -139,7 +144,7 @@ function lesson(t: Topic, at: At): Lesson {
         steps: [
           [svg(card(INK) + word(30, 40, 'BRIEF', HAND, 10) + word(122, 40, '1 of 4', INK, 11) + word(80, 57, 'Place 4 edge pieces', INK, 12) + bar(20, 64, 120, 0.6)),
             'Now and then a <b>brief</b> appears in a card under the score: a small side goal, like placing 4 edge pieces. Its bar is the time it has left.'],
-          [svg(canvas(84, 12, 66, 76) + piece(84, 12) + piece(100, 12) + piece(116, 12) + glow(132, 12) + piece(132, 12) + word(43, 44, '+ points', '#2f9e5b', 15) + word(43, 68, '+5 seconds', '#2f9e5b', 13)),
+          [svg(canvas(84, 12, 66, 76) + piece(84, 12) + piece(100, 12) + piece(116, 12) + glow(132, 12) + piece(132, 12) + word(40, 44, '+ points', '#2f9e5b', 15) + word(40, 68, '+5 seconds', '#2f9e5b', 12)),
             'Meet it before the bar runs out: points on the score, and 5 more seconds on the clock.'],
           [svg(card(GREY, '6 4') + word(80, 46, 'Brief missed', GREY, 13) + word(80, 64, 'It cost nothing', GREY, 11)),
             'Miss one and it goes away, at no cost. Keep painting: another comes a few seconds later.'],
@@ -177,7 +182,7 @@ function lesson(t: Topic, at: At): Lesson {
       ],
     };
     case 'dark': {
-      const night = `<rect width="160" height="100" rx="8" fill="#15102b"/>`, dim = (x: number, y: number) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="#333"/>`;
+      const night = `<rect width="160" height="100" rx="8" fill="#15102b"/>`, dim = (x: number, y: number) => shape(x, y, 'fill="#333" stroke="#4a4458" stroke-width="1"');
       const pic = r.dark === 'spot' ? night + `<ellipse cx="104" cy="54" rx="30" ry="22" fill="#fff6c0" opacity=".25"/>` + piece(96, 46) + dim(26, 30) + dim(40, 70) + arrow(70, 20, 90, 34, '#fff6c0')
         : r.dark === 'storm' ? night + `<polyline points="92,4 80,40 94,40 78,78" fill="none" stroke="#fff6c0" stroke-width="4"/>` + piece(30, 40) + piece(116, 60) + piece(124, 20)
           : night + `<circle cx="62" cy="50" r="30" fill="${HAND}" opacity=".22"/>` + piece(54, 42) + dim(110, 30) + dim(18, 68) + hand(62, 50);
@@ -188,7 +193,7 @@ function lesson(t: Topic, at: At): Lesson {
     }
     case 'fog': return {
       title: 'Mist',
-      steps: [[svg(`<filter id="lesson-fog"><feGaussianBlur stdDeviation="4"/></filter><g filter="url(#lesson-fog)">${painting(30, 14, 100, 72)}</g>`),
+      steps: [[svg(painting(30, 14, 100, 72) + '<rect x="30" y="14" width="100" height="72" fill="#fff" opacity=".3"/>' + [[48, 30, 30, 12], [100, 44, 34, 14], [62, 62, 40, 13], [112, 76, 22, 8], [40, 80, 18, 6]].map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity=".55"/>`).join('')),
         'The reference beside the table is misty. Go by the pieces themselves: their colours, and the edges they share.']],
     };
     case 'planes': return {
@@ -202,13 +207,14 @@ function lesson(t: Topic, at: At): Lesson {
         `${some} loose pieces lie face down. Pick one up to see its face.`]],
     };
     case 'mirror': {
-      const flip = (x: number, y: number) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="${SAND}" stroke="${INK}" stroke-width="1.5"/><rect x="${x + 1}" y="${y + 1}" width="14" height="7" fill="${SAND}"/><rect x="${x + 1}" y="${y + 8}" width="14" height="7" fill="${SKY}"/>`;
-      const right = (x: number, y: number) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="${SKY}" stroke="${INK}" stroke-width="1.5"/><rect x="${x + 1}" y="${y + 8}" width="14" height="7" fill="${SAND}"/>`;
+      // Two colours on one piece: the lower one fills it, the upper one covers the top half but the socket.
+      const two = (x: number, y: number, top: string, low: string) => shape(x, y, `fill="${low}"`) + `<path d="M${x + 0.7} ${y + 0.7}H${x + 5.2}V${y + 4.4}H${x + 10.8}V${y + 0.7}H${x + 15.3}V${y + 8}H${x + 0.7}z" fill="${top}"/>` + shape(x, y, `fill="none" stroke="${INK}" stroke-width="1.5"`);
+      const flip = (x: number, y: number) => two(x, y, SAND, SKY), right = (x: number, y: number) => two(x, y, SKY, SAND);
       return { title: 'Upside down', steps: [[svg(flip(24, 40) + flip(56, 60) + arrow(82, 48, 108, 48) + right(116, 40) + hand(124, 48)), `${some} loose pieces lie upside down. Pick one up and it turns the right way.`]] };
     }
     case 'dusk': return {
       title: 'Dusk',
-      steps: [[svg(`<defs><linearGradient id="lesson-dusk"><stop offset="0" stop-color="#f4ecd8"/><stop offset="1" stop-color="#2a2140"/></linearGradient></defs><rect x="10" y="20" width="140" height="60" rx="8" fill="url(#lesson-dusk)"/>` + piece(26, 42) + `<rect x="118" y="42" width="16" height="16" rx="3" fill="#444"/>` + bar(30, 86, 100, 0.25, HAND)),
+      steps: [[svg(dusk() + piece(26, 42) + shape(118, 42, 'fill="#444" stroke="#2a2140" stroke-width="1.5"') + bar(30, 86, 100, 0.25, HAND)),
         'The loose pieces darken as the clock of each level runs down. Place the hard ones early.']],
     };
     case 'sweep': {
@@ -240,7 +246,7 @@ function lesson(t: Topic, at: At): Lesson {
     };
     case 'capacity': return {
       title: 'A small table',
-      steps: [[svg(piece(20, 30) + piece(52, 56) + piece(84, 30) + `<rect x="116" y="56" width="16" height="16" rx="3" fill="none" stroke="${GREY}" stroke-width="2" stroke-dasharray="4 3"/>` + no(124, 64)),
+      steps: [[svg(piece(20, 30) + piece(52, 56) + piece(84, 30) + shape(116, 56, `fill="none" stroke="${GREY}" stroke-width="2" stroke-dasharray="4 3"`) + no(124, 64)),
         `Fewer loose pieces are out on the table at once: ${-(r.capacity ?? 0)} fewer than usual.`]],
     };
     case 'stroke': return {

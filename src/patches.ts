@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.46', date: '6 December 2026', title: 'Clearer pictures',
+    notes: [
+      'The pictures that show a rule before its painting are redrawn: pieces are jigsaw-shaped and fit together, canvases hang in gilt frames, your hand is a pointer, and arrows curve from where a piece starts to where it goes.',
+      'Marks, words and arrows sit above everything else in a picture, so a frame or a piece never covers them.',
+      'The mist, the dusk and the two-sided pieces are drawn more simply, and look the same in Safari as in other browsers.',
+      'The Crows picture shows the flock over the canvas before a crow takes the piece from your hand.',
+      'Two players: the Briefs picture of a missed brief fits its card.',
+    ],
+  },
+  {
     version: 'v0.45', date: '6 December 2026', title: 'A new tutorial, a tidier game, and Safari',
     notes: [
       'The tutorial is three paintings, like the start of a campaign: placing, joining and how a placement scores, with the names of each speed (Quick, Brilliant, Masterstroke); then the Splash, the Stroke and the Swatch, played on the table; then the shop, with 10 coins to spend, and the first painting of an act, with the Crows, a clock and a goal.',

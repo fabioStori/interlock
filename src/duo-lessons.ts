@@ -18,27 +18,52 @@ export function newRules(atOf: (j: number) => DuoAt, i: number): Fresh[] {
 // ---- the pictures: a canvas, pieces, hands (the rings the players move), arrows
 
 export const INK = '#2b2238', SKY = '#8db9dc', SAND = '#d8b27a', LEAF = '#8fbf7f', GREY = '#a7a3ad';
-export const svg = (body: string) => `<svg viewBox="0 0 160 100" aria-hidden="true">${body}</svg>`;
+const FRAME = /<!--frame([\s\S]*?)frame-->/g, TOP = /<!--top([\s\S]*?)top-->/g;
+/** Drawn after everything else: a canvas's frame, then hands and arrows. */
+const later = (layer: 'frame' | 'top', body: string) => `<!--${layer}${body}${layer}-->`;
+/** A picture. Frames go over the pieces, so knobs at the edge tuck under them, and hands and arrows over all. */
+export const svg = (body: string) => {
+  const frames: string[] = [], tops: string[] = [];
+  const rest = body.replace(FRAME, (_, f: string) => (frames.push(f), '')).replace(TOP, (_, t: string) => (tops.push(t), ''));
+  return `<svg viewBox="0 0 160 100" aria-hidden="true">${rest}${frames.join('')}${tops.join('')}</svg>`;
+};
+/** A canvas in a gilt frame, with a soft shadow and faint lines where the pieces go. */
 export const canvas = (x: number, y: number, w: number, h: number, stroke = '#c9962b') =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f4ecd8" stroke="${stroke}" stroke-width="3"/>` +
+  `<rect x="${x - 2}" y="${y}" width="${w + 7}" height="${h + 7}" rx="5" fill="#000" opacity=".16"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#f4ecd8"/>` +
+  later('frame', `<rect x="${x - 2.25}" y="${y - 2.25}" width="${w + 4.5}" height="${h + 4.5}" rx="2.5" fill="none" stroke="${stroke}" stroke-width="5"/><rect x="${x - 2.8}" y="${y - 2.8}" width="${w + 5.6}" height="${h + 5.6}" rx="3" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1"/><rect x="${x - 4.75}" y="${y - 4.75}" width="${w + 9.5}" height="${h + 9.5}" rx="4" fill="none" stroke="${INK}" stroke-opacity=".45" stroke-width="1"/><rect x="${x + 0.25}" y="${y + 0.25}" width="${w - 0.5}" height="${h - 0.5}" fill="none" stroke="${INK}" stroke-opacity=".25" stroke-width=".8"/>`) +
   Array.from({ length: Math.floor(w / 16) - 1 }, (_, k) => `<line x1="${x + 16 * (k + 1)}" y1="${y + 2}" x2="${x + 16 * (k + 1)}" y2="${y + h - 2}" stroke="#0001"/>`).join('') +
   Array.from({ length: Math.floor(h / 16) - 1 }, (_, k) => `<line x1="${x + 2}" y1="${y + 16 * (k + 1)}" x2="${x + w - 2}" y2="${y + 16 * (k + 1)}" stroke="#0001"/>`).join('');
 /** A tray of Sort and fit, with its sign in the corner. */
 export const tray = (x: number, y: number, w: number, h: number, kind: TrayKind, n = 2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#3a3150" fill-opacity=".14" stroke="${INK}" stroke-width="2"/>${signAt(kind, x + 3, y + 2, 13, n)}`;
-export const piece = (x: number, y: number, fill = SKY) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="${fill}" stroke="${INK}" stroke-width="1.5"/>`;
+/** A jigsaw piece 16 across: knobs right and below, sockets left and above, so pieces 16 apart lock together. */
+export const jig = (x: number, y: number) => `M${x} ${y}h6.4a2.2 2.2 0 1 0 3.2 0h6.4v6.4a2.2 2.2 0 1 1 0 3.2v6.4h-6.4a2.2 2.2 0 1 1 -3.2 0h-6.4v-6.4a2.2 2.2 0 1 0 0 -3.2z`;
+/** A piece's shape, filled and stroked as asked. */
+export const shape = (x: number, y: number, paint: string) => `<path d="${jig(x, y)}" stroke-linejoin="round" ${paint}/>`;
+export const piece = (x: number, y: number, fill = SKY) => shape(x, y, `fill="${fill}" stroke="${INK}" stroke-width="1.5"`) + `<path d="M${x + 2} ${y + 13}V${y + 2}h3.4" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.3" stroke-linecap="round"/>`;
 /** A piece lit in a player's colour: theirs to take. */
-export const lit = (x: number, y: number, colour: string, fill = SKY) => `<rect x="${x - 4}" y="${y - 4}" width="24" height="24" rx="6" fill="${colour}" opacity=".45"/>${piece(x, y, fill)}<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="none" stroke="${colour}" stroke-width="3"/>`;
-export const hand = (x: number, y: number, colour: string) => `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${INK}" stroke-width="6" opacity=".5"/><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${colour}" stroke-width="3.5"/>`;
+export const lit = (x: number, y: number, colour: string, fill = SKY) => `<rect x="${x - 4}" y="${y - 4}" width="24" height="24" rx="6" fill="${colour}" opacity=".45"/>${piece(x, y, fill)}${shape(x, y, `fill="none" stroke="${colour}" stroke-width="3"`)}`;
+/** A player's pointer, its tip on what it holds. */
+export const hand = (x: number, y: number, colour: string) => {
+  const d = `M${x} ${y}v15.5l3.9 -3.7 3 6.4 3 -1.4 -3 -6.2 5.5 -.3z`;
+  return later('top', `<path d="${d}" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/><path d="${d}" fill="${colour}" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>`);
+};
+const f = (n: number) => +n.toFixed(1);
+/** A move from one point to another: a solid line that bows upward, or to the left, when it is long enough. */
 export function arrow(x1: number, y1: number, x2: number, y2: number, colour = INK): string {
-  const a = Math.atan2(y2 - y1, x2 - x1), h = 7, p = (d: number) => `${x2 - h * Math.cos(a + d)},${y2 - h * Math.sin(a + d)}`;
-  return `<line x1="${x1}" y1="${y1}" x2="${x2 - 3 * Math.cos(a)}" y2="${y2 - 3 * Math.sin(a)}" stroke="${colour}" stroke-width="2.5" stroke-dasharray="5 3"/><polygon points="${x2},${y2} ${p(0.5)} ${p(-0.5)}" fill="${colour}"/>`;
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, bend = len < 20 ? 0 : Math.min(14, len * 0.16);
+  let nx = -dy / len, ny = dx / len;
+  if (ny > 0 || (ny === 0 && nx > 0)) { nx = -nx; ny = -ny; }
+  const cx = (x1 + x2) / 2 + nx * bend, cy = (y1 + y2) / 2 + ny * bend, a = Math.atan2(y2 - cy, x2 - cx), h = 7.5;
+  const p = (t: number) => `${f(x2 - h * Math.cos(a + t))},${f(y2 - h * Math.sin(a + t))}`;
+  const d = `M${f(x1)} ${f(y1)}Q${f(cx)} ${f(cy)} ${f(x2 - 5 * Math.cos(a))} ${f(y2 - 5 * Math.sin(a))}`, head = `${x2},${y2} ${p(0.42)} ${p(-0.42)}`;
+  return later('top', `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="5.5" stroke-linecap="round"/><polygon points="${head}" fill="#fff" fill-opacity=".7" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${colour}" stroke-width="2.6" stroke-linecap="round"/><polygon points="${head}" fill="${colour}" stroke="${colour}" stroke-width="1" stroke-linejoin="round"/>`);
 }
-export const no = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#d64545" stroke-width="3"/><line x1="${x - 6}" y1="${y + 6}" x2="${x + 6}" y2="${y - 6}" stroke="#d64545" stroke-width="3"/>`;
-export const word = (x: number, y: number, text: string, colour = INK, size = 14) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="800" fill="${colour}" text-anchor="middle" font-family="Arial, sans-serif">${text}</text>`;
+export const no = (x: number, y: number) => later('top', `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#d64545" stroke-width="3"/><line x1="${x - 6}" y1="${y + 6}" x2="${x + 6}" y2="${y - 6}" stroke="#d64545" stroke-width="3"/>`);
+export const word = (x: number, y: number, text: string, colour = INK, size = 14) => later('top', `<text x="${x}" y="${y}" font-size="${size}" font-weight="800" fill="${colour}" text-anchor="middle" font-family="Arial, sans-serif">${text}</text>`);
 export const pin = (x: number, y: number, colour: string) => `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 10}" stroke="${INK}" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="5" fill="${colour}" stroke="${INK}" stroke-width="2"/>`;
 /** Outlines a box inside the canvas, in a player's colour. */
 export const side = (x: number, y: number, w: number, h: number, colour: string) => `<rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" rx="2" fill="${colour}" fill-opacity=".14" stroke="${colour}" stroke-width="3.5"/>`;
-export const bird = (x: number, y: number) => `<path d="M${x - 9} ${y} q4.5 -6 9 0 q4.5 -6 9 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+export const bird = (x: number, y: number, colour = INK) => `<path d="M${x - 9} ${y} q4.5 -6 9 0 q4.5 -6 9 0" fill="none" stroke="${colour}" stroke-width="3" stroke-linecap="round"/>`;
 export const painting = (x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h * 0.55}" fill="${SKY}"/><rect x="${x}" y="${y + h * 0.55}" width="${w}" height="${h * 0.45}" fill="${SAND}"/><circle cx="${x + w * 0.75}" cy="${y + h * 0.25}" r="${h * 0.1}" fill="#f6e27a"/>`;
 
 // ---- the lessons
@@ -108,11 +133,11 @@ function lesson(c: Challenge, at: DuoAt, who: Who): Lesson {
     case 'briefs': return {
       title: 'Briefs',
       steps: [
-        [svg(`<rect x="20" y="22" width="120" height="56" rx="8" fill="#fff" stroke="${INK}" stroke-width="2.5"/>` + word(80, 46, 'Place 4 edge pieces', INK, 12) + `<rect x="34" y="58" width="92" height="8" rx="4" fill="#ddd"/><rect x="34" y="58" width="60" height="8" rx="4" fill="#f2c14e"/>`),
+        [svg(`<rect x="12" y="22" width="136" height="56" rx="8" fill="#fff" stroke="${INK}" stroke-width="2.5"/>` + word(80, 46, 'Place 4 edge pieces', INK, 11) + `<rect x="34" y="58" width="92" height="8" rx="4" fill="#ddd"/><rect x="34" y="58" width="60" height="8" rx="4" fill="#f2c14e"/>`),
           'Now and then a brief appears in a card under the score: a side goal with its own short clock.'],
         [svg(word(80, 44, '+ points', '#3c8d4f', 20) + word(80, 74, '+5 seconds', '#3c8d4f', 18)),
           'Meet it in time for points and 5 more seconds on the clock.'],
-        [svg(`<rect x="20" y="22" width="120" height="56" rx="8" fill="#fff" stroke="${GREY}" stroke-width="2.5" stroke-dasharray="6 4"/>` + word(80, 56, 'Missed: no cost', GREY, 14)),
+        [svg(`<rect x="20" y="22" width="120" height="56" rx="8" fill="#fff" stroke="${GREY}" stroke-width="2.5" stroke-dasharray="6 4"/>` + word(80, 47, 'Brief missed', GREY, 13) + word(80, 64, 'It cost nothing', GREY, 11)),
           'Miss one and it just goes away. Either of you can work on it.'],
       ],
     };
@@ -141,7 +166,7 @@ function twist(at: DuoAt, oneScreen: boolean): Lesson {
   const { i, swap = false } = at, lead = leadAt(i, swap), A = PLAYER_CSS[lead]!, B = PLAYER_CSS[1 - lead]!, f = firstAt(swap), P0 = PLAYER_CSS[f]!, P1 = PLAYER_CSS[1 - f]!;
   const line = (x: number) => `<line x1="${x}" y1="4" x2="${x}" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>`;
   const varnish = (x: number) => `<line x1="${x}" y1="8" x2="${x}" y2="92" stroke="#e0a91f" stroke-width="5"/>`;
-  const dark = `<rect width="160" height="100" rx="8" fill="#15102b"/><circle cx="62" cy="50" r="30" fill="${A}" opacity=".22"/><circle cx="62" cy="50" r="16" fill="${A}" opacity=".3"/>` + piece(54, 42) + `<rect x="110" y="30" width="16" height="16" rx="3" fill="#333"/><rect x="18" y="68" width="16" height="16" rx="3" fill="#333"/>` + hand(62, 50, A);
+  const dark = `<rect width="160" height="100" rx="8" fill="#15102b"/><circle cx="62" cy="50" r="30" fill="${A}" opacity=".22"/><circle cx="62" cy="50" r="16" fill="${A}" opacity=".3"/>` + piece(54, 42) + shape(110, 30, 'fill="#333" stroke="#4a4458" stroke-width="1"') + shape(18, 68, 'fill="#333" stroke="#4a4458" stroke-width="1"') + hand(62, 50, A);
   const pics: Record<Challenge, string> = {
     halves: svg(canvas(10, 20, 56, 56) + side(10, 20, 28, 28, P0) + side(38, 48, 28, 28, P0) + side(38, 20, 28, 28, P1) + side(10, 48, 28, 28, P1) + arrow(72, 48, 88, 48) + canvas(94, 20, 56, 56) + side(94, 20, 28, 28, P1) + side(122, 48, 28, 28, P1) + side(122, 20, 28, 28, P0) + side(94, 48, 28, 28, P0)),
     reach: svg(canvas(20, 10, 120, 80) + side(20, 10, 40, 80, P0) + side(60, 10, 80, 80, P1) + line(60) + arrow(64, 50, 76, 50) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="2" stroke-dasharray="2 4" opacity=".7"/>' + arrow(84, 50, 96, 50) + '<line x1="100" y1="4" x2="100" y2="96" stroke="#fff" stroke-width="2" stroke-dasharray="2 4" opacity=".7"/>'),
