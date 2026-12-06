@@ -4,7 +4,7 @@ import { ACT_ENDS, Campaign, STANDARD, type Art } from '../src/core/campaign';
 import { makeRng } from '../src/core/cut';
 import { CHALLENGES, drawActs, type Challenge } from '../src/core/duo';
 import { bossOf, gentle, mainRule, practiceText, touched } from '../src/core/items';
-import { Round, type RoundSpec } from '../src/core/round';
+import { OMEN_SECONDS, Round, type RoundSpec } from '../src/core/round';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
 
@@ -33,8 +33,9 @@ describe('acts', () => {
 
   it('make a rule gentle: longer waits, fewer pieces touched, milder numbers', () => {
     const crows = bossOf('crows')!, cards = bossOf('cards')!, miser = bossOf('miser')!, salon = bossOf('salon')!;
-    expect(gentle(crows, 0.4)).toEqual({ thief: 20 });
-    expect(gentle(crows, 1)).toEqual({ thief: 8 });
+    expect(gentle(crows, 0.4)).toEqual({ thief: 10 });
+    expect(gentle(crows, 0.6)).toEqual({ thief: 9 });
+    expect(gentle(crows, 1)).toEqual({ thief: 7 });
     expect(gentle(cards, 0.6)).toEqual({ facedown: true, strength: 0.6 });
     expect(gentle(miser, 0.5).solo).toBeCloseTo(0.5);
     expect(mainRule(salon)).toBe('shuffle');
@@ -42,7 +43,8 @@ describe('acts', () => {
     expect(some).toBeGreaterThan(330);
     expect(some).toBeLessThan(470);
     expect(touched(5, 1)).toBe(true);
-    expect(practiceText(crows, { thief: 20 })).toBe('Every 20 seconds a crow takes a loose piece back to the box');
+    expect(practiceText(crows, { thief: 10 })).toBe('Every 10 seconds a crow takes a piece back to the box: the one in your hand, if you hold one');
+    expect(practiceText(salon, { shuffle: 9 })).toBe('Every 9 seconds the loose pieces change places');
   });
 
   it('for two, draw three different challenges, the first easy to learn, and never Eyes and Hands at one screen', () => {
@@ -112,5 +114,43 @@ describe('boss twists at the table', () => {
   it('a rule set for a painting brings its carrier, and takes the place of the boss\'s', () => {
     expect(make({ rules: { thief: 12 }, by: 'crow' }).carrier).toBe('crow');
     expect(make({ boss: 'magpies' }).carrier).toBe('crow');
+  });
+
+  const big = (over: Partial<RoundSpec>): Round => { const r = make({ board: { rows: 8, cols: 10, seed: 5 }, ...over }); r.running = true; return r; };
+  const until = (r: Round, type: string) => { for (let i = 0; i < 400; i++) { const ev = r.tick(0.05); const e = ev.find((x) => x.type === type); if (e) return { e, ev }; } return { e: undefined, ev: [] }; };
+
+  it('the crows are seen coming 1.5 seconds ahead, and one takes the single piece in your hand', () => {
+    const r = big({ boss: 'crows' });
+    expect(r.handy).toBe('crow');
+    const omen = until(r, 'omen').e as { by: string; seconds: number };
+    expect(omen.by).toBe('crow');
+    expect(r.mischief).toBeGreaterThan(OMEN_SECONDS - 0.1);
+    expect(r.mischief).toBeLessThanOrEqual(OMEN_SECONDS);
+    const c = r.loose().find((x) => x.members.length === 1)!;
+    r.holding.add(c);
+    const taken = until(r, 'taken').e as { piece: number; held?: boolean };
+    expect(taken).toMatchObject({ piece: c.members[0], held: true });
+    expect(r.holding.size).toBe(0);
+    expect(until(r, 'omen').e).toBeTruthy(); // and again before the next
+  });
+
+  it('the wind knocks the piece you hold beside the canvas, and blows the loose pieces too', () => {
+    const r = big({ boss: 'mistral' });
+    expect(r.handy).toBe('wind');
+    const c = r.loose().find((x) => x.members.length === 1)!;
+    r.holding.add(c);
+    r.table.move(c, 3, 3); // over the canvas
+    const { e, ev } = until(r, 'blown');
+    expect(e).toMatchObject({ pieces: c.members, x: 3, y: 3 });
+    expect(ev.some((x) => x.type === 'stirred')).toBe(true);
+    expect(r.holding.size).toBe(0);
+    const at = c.x + (c.members[0]! % 10);
+    expect(at < 0 || at >= 10).toBe(true); // on the pile, beside the canvas
+  });
+
+  it('no warning and no taking from the hand when two play, or for other rules', () => {
+    expect(big({ boss: 'crows', duo: {} }).handy).toBe(null);
+    expect(big({ boss: 'magpies', duo: {} }).handy).toBe(null);
+    expect(big({}).handy).toBe(null);
   });
 });

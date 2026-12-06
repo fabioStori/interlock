@@ -67,6 +67,14 @@ const varnish = (x: number, top: number, bottom: number) => `<line x1="${x}" y1=
 const outline = (x: number, y: number) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="none" stroke="${HAND}" stroke-width="2.5" stroke-dasharray="4 2"/>`;
 const lower = (x: number) => row(x, 42, 6, SAND) + row(x, 58, 6, SAND) + row(x, 74, 6, SAND);
 const AGENTS: Record<NonNullable<Boss['by']>, string> = { crow: 'a crow', wind: 'the wind', hand: 'a hand', wave: 'a wave', dance: 'a dancer' };
+const gust = (x: number, y: number, w = 50) => `<path d="M${x} ${y} q${w / 2} -10 ${w} 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".45"/>`;
+/** For one player, what the crows or the wind do to the piece in your hand. */
+const fromHand = (by: Boss['by'], keep: string): [string, string] | null =>
+  by === 'crow' ? [svg(canvas(30, 10, 84, 80) + piece(48, 26) + piece(64, 26) + '<rect x="40" y="36" width="70" height="26" rx="13" fill="#15121a" opacity=".8"/>' + bird(54, 40) + bird(76, 48) + bird(96, 40) + piece(126, 64) + hand(134, 72) + arrow(126, 40, 132, 58, '#15121a')),
+    `Crows fly over the canvas first, and hide part of it. If you still hold a single piece when they come, a crow takes it from your hand, so put it down. ${keep}`]
+    : by === 'wind' ? [svg(canvas(40, 14, 72, 72) + gust(4, 30, 60) + gust(16, 56, 70) + gust(2, 80, 50) + piece(70, 30) + hand(78, 38) + arrow(92, 46, 128, 66) + piece(132, 66)),
+      `Wind lines blow across first. When the wind comes, it knocks the piece you hold from your hand, even a group, and it lands beside the canvas. ${keep}`]
+      : null;
 
 function lesson(t: Topic, at: At): Lesson {
   const r = at.rules, some = (r.strength ?? 1) < 0.7 ? 'Some' : 'Most';
@@ -154,8 +162,8 @@ function lesson(t: Topic, at: At): Lesson {
       title: 'Taken back',
       steps: [
         [svg(piece(20, 60) + piece(56, 70) + piece(84, 30) + (at.by === 'crow' ? bird(100, 18) : '') + arrow(98, 36, 124, 52) + box(118, 54) + word(40, 30, `${r.thief} s`, INK, 13)),
-          `Every ${r.thief} seconds ${AGENTS[at.by ?? 'hand']} carries a loose piece back to the box. Another comes out in its place.`],
-        [svg(row(20, 40, 2) + tick(36, 24) + piece(94, 40) + hand(102, 48) + tick(102, 24)),
+          `Every ${r.thief} seconds ${AGENTS[at.by ?? 'hand']} carries a single piece back to the box. Another comes out in its place.`],
+        fromHand(at.by, 'Joined pieces are safe.') ?? [svg(row(20, 40, 2) + tick(36, 24) + piece(94, 40) + hand(102, 48) + tick(102, 24)),
           'Only single loose pieces are taken. Joined pieces, and the piece in your hand, are safe.'],
       ],
     };
@@ -164,7 +172,7 @@ function lesson(t: Topic, at: At): Lesson {
       steps: [
         [svg(piece(24, 20) + piece(120, 20) + piece(24, 64) + piece(120, 64) + arrow(44, 28, 114, 70) + arrow(116, 28, 46, 70) + word(80, 14, `${r.shuffle} s`, INK, 13)),
           `Every ${r.shuffle} seconds the single loose pieces change places.`],
-        [svg(row(30, 40, 2) + tick(46, 24) + piece(104, 40) + hand(112, 48) + tick(112, 24)),
+        fromHand(at.by === 'wind' ? 'wind' : undefined, 'Joined pieces on the table stay where they are.') ?? [svg(row(30, 40, 2) + tick(46, 24) + piece(104, 40) + hand(112, 48) + tick(112, 24)),
           'Joined pieces, and the piece in your hand, stay where they are. Join pieces to keep them put.'],
       ],
     };

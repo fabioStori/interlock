@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.41', date: '5 December 2026', title: 'Crows and wind',
+    notes: [
+      'The Crows come every 7 seconds, not 8, and the wind bosses every 7 to 9 seconds, not 8 to 10. The practice paintings before them waited up to two and a half times as long as the boss, and now wait less than half as long again: 10, 9 then 8 seconds before the Crows, not 20, 13 then 10.',
+      'You see them coming: a flock of crows flies across the table a moment before, and hides part of the canvas as it passes; lines of wind blow across before a gust.',
+      'Playing alone, a crow takes the single piece in your hand if you still hold one when it comes, and the wind knocks the piece or group you hold from your hand, to a place beside the canvas.',
+      'New lesson pictures for both.',
+    ],
+  },
+  {
     version: 'v0.40', date: '5 December 2026', title: 'A smaller Paint Bucket',
     notes: [
       'The Paint Bucket was too strong: polished, a Splash covered most of a canvas. Now a Splash still places the 8 pieces around it, and the Paint Bucket adds the ring beyond: up to 12 pieces, then 20, then 24 when fully polished, where it was 24, 48 and 80.',

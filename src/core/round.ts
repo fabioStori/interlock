@@ -45,7 +45,11 @@ export type GameEvent =
   /** The goal is reached, so the rest of the painting completes itself. */
   | Settled
   /** A boss carried a loose piece back to the box, from where it lay; others may have been dealt. */
-  | { type: 'taken'; piece: number; x: number; y: number; dealt: number[] }
+  | { type: 'taken'; piece: number; x: number; y: number; dealt: number[]; held?: boolean }
+  /** One player: the crows or the wind come in a moment, `seconds` from now. */
+  | { type: 'omen'; by: 'crow' | 'wind'; seconds: number }
+  /** The wind knocked a held group from the hand: where it was, before it landed beside the canvas. */
+  | { type: 'blown'; pieces: number[]; x: number; y: number }
   /** A boss moved the loose pieces: where each lay before. */
   | { type: 'stirred'; moves: { piece: number; x: number; y: number }[] }
   /** Two players: the sorter filed pieces in a tray for the fitter. */
@@ -162,6 +166,8 @@ export function briefText(b: Brief): string {
 }
 /** A Splash reaches the 8 pieces around it; the Paint Bucket adds the ring beyond, the straight ones first and the corners last, never further. */
 export const splashes = (dr: number, dc: number, reach: number): boolean => { const d = Math.max(Math.abs(dr), Math.abs(dc)); return d <= 1 || (d === 2 && Math.abs(dr) + Math.abs(dc) <= reach); };
+/** Seconds of warning before the crows or the wind come. */
+export const OMEN_SECONDS = 1.5;
 /** Seconds after a piece is filed in which placing it counts as a relay. */
 export const RELAY_SECONDS = 2;
 /** Groups the warden can keep pinned at once. */
@@ -248,7 +254,9 @@ export class Round {
   private trick: () => number;
   /** Seconds of play until the boss next carries off or moves pieces. */
   mischief = Infinity;
-  /** What the players hold, which no boss touches. */
+  /** Whether the crows or the wind have been seen coming this time. */
+  private omened = false;
+  /** What the players hold. Only the crows and the wind touch it, for one player. */
   readonly holding = new Set<Cluster>();
   /** Seconds of play on this painting, and on this level. Only tick() moves them. */
   elapsed = 0;
@@ -316,7 +324,7 @@ export class Round {
     this.trick = makeRng(spec.board.seed ^ 0x7a11);
     this.briefRng = makeRng(spec.board.seed ^ 0xb21e);
     this.giftRng = makeRng(spec.board.seed ^ 0x6f17);
-    this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
+    this.rewind();
     this.gilded = new Set(spec.gilded ?? []);
     this.borrowed = new Set(spec.borrowed ?? []);
     this.commission = new Set(spec.commission ?? []);
@@ -336,6 +344,9 @@ export class Round {
   get sweepBoth(): boolean { return this.rules.sweep === 'both' || this.spec.sweep === 'both'; }
   /** What carries pieces off or moves them. */
   get carrier(): Boss['by'] { return this.spec.rules ? this.spec.by : bossOf(this.spec.boss)?.by; }
+  /** For one player, the crows take a piece from the hand and the wind knocks one out of it. */
+  get handy(): 'crow' | 'wind' | null { const by = this.carrier; return !this.spec.duo && (this.rules.thief || this.rules.shuffle) && (by === 'crow' || by === 'wind') ? by : null; }
+  private rewind(): void { this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity; this.omened = false; }
   /** Whose a cell is on a split canvas, this level: the corners may turn. */
   ownerAt(p: number): number | undefined { const d = this.spec.duo, o = d?.owner?.[p]; return o === undefined ? undefined : d!.turn && this.level % 2 ? 1 - o : o; }
   /** Where the middle line is under Reach, in columns. */
@@ -436,7 +447,7 @@ export class Round {
     this.numbers.clear();
     this.heldNumbers.clear();
     this.counted = 0;
-    this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
+    this.rewind();
     this.primeSpares();
     this.box = [...this.active].filter((p) => !this.table.clusterOf(p).locked);
     this.shuffle(this.box);
@@ -662,9 +673,14 @@ export class Round {
     out.push(...this.helpTick(dt), ...this.giftTick(dt));
     if (this.over || this.between) return out;
     this.mischief -= dt;
+    const by = this.handy;
+    if (by && !this.omened && this.mischief <= OMEN_SECONDS) { this.omened = true; out.push({ type: 'omen', by, seconds: Math.max(0, this.mischief) }); }
     if (this.mischief > 0) return out;
-    this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity;
+    this.rewind();
+    const held = by ? [...this.holding].find((c) => !c.locked && this.table.clusters.has(c.id)) : undefined;
+    if (by === 'crow' && held && this.rules.thief && held.members.length === 1 && !this.forged.has(held.members[0]!) && this.box.length) return [...out, ...this.steal(held)];
     out.push(...(this.rules.thief ? this.steal() : this.stir()));
+    if (by === 'wind' && held) out.push(this.blow(held));
     return out;
   }
 
@@ -806,8 +822,8 @@ export class Round {
   /** Loose single pieces a boss may touch: not held, not fakes. */
   private strays(): Cluster[] { return this.loose().filter((c) => c.members.length === 1 && !this.holding.has(c) && !this.pinned(c) && !this.forged.has(c.members[0]!) && !this.passed.has(c.members[0]!)); }
   /** Carries one loose piece back to the bottom of the box; the box deals in its place. */
-  private steal(): GameEvent[] {
-    const all = this.strays(), c = all[Math.floor(this.trick() * all.length)];
+  private steal(held?: Cluster): GameEvent[] {
+    const all = held ? [held] : this.strays(), c = all[Math.floor(this.trick() * all.length)];
     if (!c || !this.box.length) return this.rules.shuffle ? this.stir() : [];
     const p = c.members[0]!, { x, y } = c;
     this.table.move(c, 1000 + p * 50, 1000);
@@ -817,7 +833,16 @@ export class Round {
     if (eye) { this.heldNumbers.delete(p); if (eye === 'colour') this.toHold++; else this.toLight.set(eye, (this.toLight.get(eye) ?? 0) + 1); }
     const was = new Set(this.box);
     this.deal();
-    return [{ type: 'taken', piece: p, x, y, dealt: [...was].filter((q) => !this.box.includes(q)) }];
+    if (held) this.holding.delete(held);
+    return [{ type: 'taken', piece: p, x, y, dealt: [...was].filter((q) => !this.box.includes(q)), ...(held ? { held: true } : {}) }];
+  }
+  /** The wind knocks a group from the hand, and it lands in a free place beside the canvas. */
+  private blow(c: Cluster): GameEvent {
+    const { x, y } = c;
+    this.holding.delete(c);
+    const [sx, sy] = this.slot(c.members[0]!);
+    this.table.move(c, sx, sy);
+    return { type: 'blown', pieces: [...c.members], x, y };
   }
   /** The loose single pieces swap places, none keeping its own. */
   private stir(): GameEvent[] {

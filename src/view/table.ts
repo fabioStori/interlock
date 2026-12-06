@@ -189,7 +189,7 @@ export class TableView {
   private nextStrike = 3;
   private bolt: Graphics | null = null;
   /** Pieces carried off, waves and gusts, on their way out. */
-  private flyers: { c: Container; t: number; life: number; vx: number; vy: number; spin: number; grow: number }[] = [];
+  private flyers: { c: Container; t: number; life: number; vx: number; vy: number; spin: number; grow: number; flap?: Container; phase?: number }[] = [];
 
   constructor(app: Application, fx: Fx) {
     this.app = app;
@@ -1233,6 +1233,7 @@ export class TableView {
       f.c.rotation += f.spin * dt;
       f.c.scale.set(f.c.scale.x * (1 + f.grow * dt));
       f.c.alpha = Math.min(1, 4 * (1 - f.t / f.life));
+      if (f.flap) f.flap.scale.y = 0.55 + 0.45 * Math.sin(f.t * 12 + (f.phase ?? 0));
       if (f.t < f.life) return true;
       f.c.destroy({ children: true });
       return false;
@@ -1509,12 +1510,49 @@ export class TableView {
     return new Graphics().poly(poly).fill(0x7b2230).stroke({ width: 6, color: 0xead9b0, alignment: 1 })
       .poly([cx, cy - 22, cx + 16, cy, cx, cy + 22, cx - 16, cy]).fill(0xead9b0).circle(cx, cy, 34).stroke({ width: 3, color: 0xead9b0, alpha: 0.6 });
   }
+  /** The crows come: a flock crosses the table over the canvas, and hides part of it as it passes. It is over the middle as they strike. */
+  private flock(lead: number): void {
+    sounds.caw();
+    if (this.fx.reduced) return;
+    const { rows, cols } = this.cut, dir = Math.random() < 0.5 ? 1 : -1, span = (cols + this.side * 2 + 4) * CELL, T = lead * 2 + 0.4, vx = (dir * span) / T;
+    const from = dir > 0 ? -(this.side + 2) * CELL : (cols + this.side + 2) * CELL, band = (0.2 + Math.random() * 0.6) * rows * CELL, ink = 0x15121a;
+    for (let k = 0; k < 6; k++) {
+      const rank = Math.ceil(k / 2), up = k % 2 ? -1 : 1, back = rank * 0.8 * CELL;
+      const c = new Container(), body = new Container(), wings = new Graphics();
+      wings.poly([-1, 0, -0.5, -0.62, 0, -0.1, 0.5, -0.62, 1, 0, 0.5, -0.3, 0, 0.12, -0.5, -0.3].map((v) => v * 88)).fill(ink);
+      body.addChild(wings, new Graphics().ellipse(0, 0, 26, 15).fill(ink).circle(30, -4, 12).fill(ink).poly([40, -7, 56, -2, 40, 2]).fill(0x3a3040));
+      body.scale.x = dir;
+      c.addChild(body);
+      c.position.set(from - dir * back, band + up * rank * 0.65 * CELL + (Math.random() - 0.5) * 24);
+      this.world.addChild(c);
+      this.flyers.push({ c, t: 0, life: (span + back) / Math.abs(vx), vx, vy: 0, spin: 0, grow: 0, flap: wings, phase: k * 1.3 });
+    }
+  }
+  /** The wind comes: lines blow across the table before it strikes. */
+  private windLines(lead: number): void {
+    if (this.fx.reduced) return;
+    const { rows, cols } = this.cut, span = (cols + this.side * 2 + 4) * CELL;
+    for (let k = 0; k < 11; k++) {
+      const w = 140 + Math.random() * 140, g = new Graphics().moveTo(0, 0).quadraticCurveTo(w / 2, -18, w, 0).quadraticCurveTo(w + 22, 8, w + 8, 20).stroke({ width: 6, color: 0xffffff, alpha: 0.85, cap: 'round' });
+      const life = lead * (0.7 + Math.random() * 0.5);
+      g.position.set(-(this.side + 2) * CELL - Math.random() * 200, (-this.top + Math.random() * (rows + this.top * 2)) * CELL);
+      this.world.addChild(g);
+      this.flyers.push({ c: g, t: 0, life, vx: span / life, vy: 0, spin: 0, grow: 0 });
+    }
+  }
   /** Shows what a boss did to the loose pieces. Called with the events of each tick. */
   react(events: GameEvent[]): void {
     if (!this.atlas) return;
     const { rows, cols } = this.cut, by = this.round.carrier, reduced = this.fx.reduced;
     for (const e of events) {
-      if (e.type === 'taken') {
+      if (e.type === 'omen') {
+        if (e.by === 'crow') this.flock(e.seconds); else this.windLines(e.seconds);
+      } else if (e.type === 'blown') { // knocked from the hand: it glides from there to where it landed
+        const c = this.round.table.clusterOf(e.pieces[0]!);
+        this.lose(c);
+        for (const p of e.pieces) { const v = this.pieces[p]!; v.ox += (e.x - c.x) * CELL; v.oy += (e.y - c.y) * CELL; v.wait = 0; }
+      } else if (e.type === 'taken') {
+        if (e.held) this.lose(this.round.table.clusterOf(e.piece));
         const v = this.pieces[e.piece]!, x = (e.x + (e.piece % cols) + 0.5) * CELL, y = (e.y + Math.floor(e.piece / cols) + 0.5) * CELL;
         const c = new Container(), s = new Sprite(v.sprite.texture);
         s.scale.copyFrom(v.sprite.scale);

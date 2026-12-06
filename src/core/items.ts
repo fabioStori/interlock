@@ -271,8 +271,8 @@ export const BOSSES: Boss[] = [
 /** Bosses named after paintings, each with a way of its own. Campaigns meet these. */
 export const THEMED: Boss[] = [
   { id: 'kitchen', name: 'The Dark Kitchen', art: 'fireplace', tier: 1, text: 'Loose pieces lie in the dark. Only the ones near your hand are lit', rules: { dark: 'lamp' } },
-  { id: 'crows', name: 'The Crows', art: 'wheat-field', tier: 2, by: 'crow', text: 'Every 8 seconds a crow carries a loose piece back to the box', rules: { thief: 8 } },
-  { id: 'mistral', name: 'The Mistral', art: 'cypresses', tier: 3, by: 'wind', text: 'Every 8 seconds the wind blows the loose pieces to new places, and the flow dries faster', rules: { shuffle: 8, heat: 0.7 } },
+  { id: 'crows', name: 'The Crows', art: 'wheat-field', tier: 2, by: 'crow', text: 'Every 7 seconds crows fly over the canvas, and one carries a piece back to the box: the one in your hand, if you hold one', rules: { thief: 7 } },
+  { id: 'mistral', name: 'The Mistral', art: 'cypresses', tier: 3, by: 'wind', text: 'Every 7 seconds the wind blows the loose pieces to new places and knocks the piece you hold from your hand, and the flow dries faster', rules: { shuffle: 7, heat: 0.7 } },
   { id: 'fog', name: 'London Fog', art: 'parliament', tier: 1, text: 'The reference is lost in fog', rules: { fog: true } },
   { id: 'reflections', name: 'Reflections', art: 'water-lilies', tier: 2, text: 'Loose pieces lie upside down, like reflections in the pond, until you pick them up', rules: { mirror: true } },
   { id: 'dusk', name: 'Dusk', art: 'wheatstacks', tier: 3, text: 'The light fades as the clock runs down, and loose pieces lie upside down until you pick them up', rules: { dusk: true, mirror: true } },
@@ -282,14 +282,14 @@ export const THEMED: Boss[] = [
   { id: 'star', name: 'The Star', art: 'the-star', tier: 1, text: 'The stage is dark. A spotlight wanders over the loose pieces, and your hand lights a few', rules: { dark: 'spot' } },
   { id: 'class', name: 'The Dance Class', art: 'dance-class', tier: 2, by: 'dance', text: 'Every 7 seconds the loose pieces change places, like dancers', rules: { shuffle: 7 } },
   { id: 'opera', name: 'Opening Night', art: 'opera-ballet', tier: 3, by: 'dance', text: 'A dark stage with a wandering spotlight, and every 9 seconds the loose pieces change places', rules: { dark: 'spot', shuffle: 9 } },
-  { id: 'ejiri', name: 'The Wind at Ejiri', art: 'ejiri', tier: 1, by: 'wind', text: 'Every 9 seconds the wind blows a loose piece back into the box', rules: { thief: 9 } },
+  { id: 'ejiri', name: 'The Wind at Ejiri', art: 'ejiri', tier: 1, by: 'wind', text: 'Every 8 seconds the wind blows a loose piece back into the box and knocks the piece you hold from your hand', rules: { thief: 8 } },
   { id: 'wave', name: 'The Great Wave', art: 'great-wave', tier: 2, by: 'wave', text: 'Every 8 seconds a wave washes the loose pieces to new places', rules: { shuffle: 8 } },
-  { id: 'storm', name: 'Storm below the Summit', art: 'storm-fuji', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 10 seconds the wind takes a loose piece', rules: { dark: 'storm', thief: 10 } },
+  { id: 'storm', name: 'Storm below the Summit', art: 'storm-fuji', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 9 seconds the wind takes a loose piece and knocks the piece you hold from your hand', rules: { dark: 'storm', thief: 9 } },
   { id: 'orion', name: 'Blind Orion', art: 'orion', tier: 1, text: 'Orion cannot see, and the reference is lost in mist', rules: { fog: true } },
   { id: 'pickpockets', name: 'The Pickpockets', art: 'fortune-teller', tier: 2, by: 'hand', text: 'Every 8 seconds a pickpocket slips a loose piece back into the box', rules: { thief: 8 } },
-  { id: 'toledo', name: 'Storm over Toledo', art: 'toledo', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 9 seconds the wind moves the loose pieces', rules: { dark: 'storm', shuffle: 9 } },
+  { id: 'toledo', name: 'Storm over Toledo', art: 'toledo', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 8 seconds the wind moves the loose pieces and knocks the piece you hold from your hand', rules: { dark: 'storm', shuffle: 8 } },
   { id: 'gulf', name: 'The Gulf Stream', art: 'gulf-stream', tier: 1, by: 'wave', text: 'Every 10 seconds a wave washes the loose pieces to new places', rules: { shuffle: 10 } },
-  { id: 'northeaster', name: 'Northeaster', art: 'northeaster', tier: 2, by: 'wind', text: 'Every 8 seconds the gale blows a loose piece back into the box', rules: { thief: 8 } },
+  { id: 'northeaster', name: 'Northeaster', art: 'northeaster', tier: 2, by: 'wind', text: 'Every 7 seconds the gale blows a loose piece back into the box and knocks the piece you hold from your hand', rules: { thief: 7 } },
   { id: 'crossing', name: 'The Night Crossing', art: 'delaware', tier: 3, by: 'wave', text: 'Loose pieces lie in the dark, lit only near your hand, and every 9 seconds the ice moves them', rules: { dark: 'lamp', shuffle: 9 } },
   { id: 'varnishing', name: 'Varnishing Day', art: 'salisbury', tier: 2, text: 'A varnish line crosses the canvas each level, left to right. Places it passes before you fill them go grey', rules: { sweep: true } },
   { id: 'forger', name: 'The Forger', art: 'maid-asleep', tier: 2, text: 'Two loose pieces on each level are fakes, a little off in colour. They never join. Drop them in the bin for fakes; placing one is a mistake', rules: { forgeries: 2 } },
@@ -325,14 +325,14 @@ export function bossesFor(has: (art: string) => boolean, rng: () => number): Bos
 export function mainRule(b: Boss): keyof BossRules | null {
   return (Object.keys(b.rules) as (keyof BossRules)[]).find((k) => k !== 'grow' && k !== 'chaos' && k !== 'strength') ?? null;
 }
-/** A boss's main rule at a strength below 1: longer waits, a lighter dark, fewer pieces turned, a slower line. */
+/** A boss's main rule at a strength below 1: waits a little longer (at most 45% at the gentlest), a lighter dark, fewer pieces turned, a slower line. */
 export function gentle(b: Boss, s: number): BossRules {
   const k = mainRule(b);
   if (!k) return {};
   if (s >= 1) return { [k]: b.rules[k] };
   const v = b.rules[k], toward = (usual: number) => usual + ((v as number) - usual) * s;
   switch (k) {
-    case 'thief': case 'shuffle': return { [k]: Math.round((v as number) / s) };
+    case 'thief': case 'shuffle': return { [k]: Math.round((v as number) * (1 + (1 - s) * 0.75)) };
     case 'palette': return { palette: Math.round((v as number) / s) };
     case 'heat': case 'solo': case 'stroke': return { [k]: toward(1) };
     case 'mistakeTime': case 'capacity': return { [k]: Math.round(toward(0)) };
@@ -346,8 +346,9 @@ const AGENTS: Record<NonNullable<Boss['by']>, string> = { crow: 'a crow', wind: 
 /** What a gentle rule does, in a line, for the door and the banner. */
 export function practiceText(b: Boss, r: BossRules): string {
   const some = (r.strength ?? 1) < 0.7 ? 'Some' : 'Most';
-  if (r.thief) return `Every ${r.thief} seconds ${AGENTS[b.by ?? 'hand']} takes a loose piece back to the box`;
-  if (r.shuffle) return `Every ${r.shuffle} seconds the loose pieces change places`;
+  const hand = b.by === 'crow' ? ': the one in your hand, if you hold one' : b.by === 'wind' ? ' and knocks the piece you hold from your hand' : '';
+  if (r.thief) return `Every ${r.thief} seconds ${AGENTS[b.by ?? 'hand']} takes ${b.by === 'crow' ? 'a piece' : 'a loose piece'} back to the box${hand}`;
+  if (r.shuffle) return `Every ${r.shuffle} seconds the loose pieces change places${b.by === 'wind' ? hand : ''}`;
   if (r.dark === 'lamp') return 'The room is dim. Loose pieces are brighter near your hand';
   if (r.dark === 'spot') return 'The stage is dim. A spotlight wanders over the loose pieces';
   if (r.dark === 'storm') return 'The table is dim, and lightning lights it now and then';

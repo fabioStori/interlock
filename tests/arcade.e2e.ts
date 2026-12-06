@@ -479,6 +479,39 @@ test('a custom game: the form, no clock, the result, and the same setup from its
   expect(errors).toEqual([]);
 });
 
+test('the crows fly over the table before they strike, and one takes the piece in your hand; the wind knocks it out', async ({ page }) => {
+  const errors = await open(page, '');
+  await page.goto('/?auto=custom&board=6x8&levels=1&secs=90&goal=99999&seed=4&boss=crows');
+  await page.waitForFunction(() => '__game' in window);
+  await started(page);
+  const p = (await state(page)).loose[0]!.p, a = await at(page, p);
+  await page.waitForFunction(() => (window as any).__game.round.mischief > 2.5);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 40, a.y - 30, { steps: 4 });
+  await page.waitForFunction(() => { const m = (window as any).__game.round.mischief; return m < 0.6 && m > 0.2; });
+  await shot(page, '62-crows');
+  await page.waitForFunction(() => (window as any).__game.round.mischief > 3);
+  expect(await page.evaluate(() => (window as any).__game.round.holding.size)).toBe(0);
+  expect(await page.evaluate((p) => { const g = (window as any).__game; return g.round.box.includes(p); }, p)).toBe(true);
+  await page.mouse.up();
+  await page.goto('/?auto=custom&board=6x8&levels=1&secs=90&goal=99999&seed=4&boss=mistral');
+  await page.waitForFunction(() => '__game' in window);
+  await started(page);
+  const q = (await state(page)).loose[0]!.p, b = await at(page, q);
+  await page.waitForFunction(() => (window as any).__game.round.mischief > 2.5);
+  await page.mouse.move(b.x, b.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x - 200, b.y, { steps: 6 });
+  await page.waitForFunction(() => { const m = (window as any).__game.round.mischief; return m < 0.6 && m > 0.2; });
+  await shot(page, '63-wind');
+  await page.waitForFunction(() => (window as any).__game.round.mischief > 3);
+  expect(await page.evaluate(() => (window as any).__game.round.holding.size)).toBe(0);
+  await page.mouse.move(b.x - 100, b.y + 50, { steps: 3 });
+  await page.mouse.up();
+  expect(errors).toEqual([]);
+});
+
 test('the patch notes open from the main menu and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
   const version = await page.evaluate(() => document.getElementById('patches')!.textContent!.match(/v0\.\d+/)![0]);
