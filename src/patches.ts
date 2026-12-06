@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.43', date: '5 December 2026', title: 'A goal check for the crows and the wind',
+    notes: [
+      'Since v0.41 the Crows, the Mistral, the Wind at Ejiri, Storm below the Summit, Storm over Toledo and the Northeaster strike a second sooner, and the paintings before them practise closer to the boss.',
+      'In the simulator, whole campaigns at each level of skill with each of these bosses in its place: the paintings before them and the bosses themselves are met as often as before v0.41, within a few in a hundred. No goal changes.',
+      'The simulator does not hold pieces, so a crow taking the piece in your hand is not in these numbers.',
+    ],
+  },
+  {
     version: 'v0.42', date: '5 December 2026', title: 'Joined clocks, and the Paint Bucket back',
     notes: [
       'The Paint Bucket is back to 24 and 48 pieces around a Splash on its first two levels, as before v0.40. Only its last level is smaller: 60 pieces, where it reached 80.',

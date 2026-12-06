@@ -58,7 +58,7 @@ export function whole(seed, sk, rules) {
   const camp = new Campaign(seed, ART, PACKED, rules), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
   if (process.env.LEVELS) camp.levelCount = +process.env.LEVELS; // to try fewer levels: LEVELS=1
   if (process.env.START) camp.useStart(process.env.START); // to try a start: START=mosaicist
-  if (process.env.BOSS2) camp.bosses[1] = bossOf(process.env.BOSS2); // to try a second boss: BOSS2=forger
+  for (const k of [1, 2, 3]) if (process.env['BOSS' + k]) camp.bosses[k - 1] = bossOf(process.env['BOSS' + k]); // to try a boss: BOSS2=forger (BOSS1 and BOSS3 too)
   const want = (o) => (o.kind === 'curio' ? (LIKED.includes(o.id) ? 2 : 1) : 0);
   for (let g = 0; camp.phase !== 'done' && g < 40; g++) {
     if (camp.phase === 'choice') { const two = camp.choices(); camp.choose(two.find((c) => !c.special) ?? two[0]); }
