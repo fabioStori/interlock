@@ -3,7 +3,7 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
-    version: 'next', date: '6 December 2026', title: 'Learning by playing',
+    version: 'v0.70', date: '6 December 2026', title: 'Learning by playing, and Light graphics',
     notes: [
       'The tutorial is learned by doing. Each step is one short line and a target on the table, and it is done the moment you do it, in any order. No step waits for a button: the step that only asked you to read how a placement scores is gone, and the score card shows it as you place.',
       'The tutorial never stops moving on. Finishing the painting early, doing steps out of order, or holding no supply no longer leaves it stuck, and the table always offers what the step needs.',
