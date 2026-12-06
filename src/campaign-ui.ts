@@ -190,7 +190,11 @@ export class CampaignUi {
     this.save();
     this.host.show(c.run, 'campaign');
     if (c.phase === 'choice') this.choose();
-    else if (c.phase === 'level') this.host.once(() => this.paint());
+    else if (c.phase === 'level') {
+      // chosen but not yet begun (left on its lesson): the lesson again; partly painted: straight back in
+      const mid = readMid(), begun = !!c.resume || (!!mid && mid.seed === c.seed && mid.index === c.index);
+      if (begun || !this.teach()) this.host.once(() => this.paint());
+    }
     else if (c.phase === 'shop') this.shop();
   }
 
@@ -217,8 +221,7 @@ export class CampaignUi {
   };
 
   private choose(): void {
-    const c = this.c!, before = lessonsOn() && this.readFor !== c.index ? beforeAt(c, twists()) : [];
-    if (before.length) { this.lesson(before); return; }
+    const c = this.c!;
     const pair = c.ideas(twists()).has('commission') && !c.boss() ? commissioned(c.choices(twists()), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices(twists());
     for (const x of pair) void loadImage(this.host.base + c.art[x.art]!.file); // both are ready when one is picked
     document.body.classList.add('title'); // only the scene shows behind the doors
@@ -232,13 +235,19 @@ export class CampaignUi {
       c.choose(pair[+b.dataset.door!] as Canvas);
       this.save();
       sounds.pick();
-      await this.paint();
+      if (!this.teach()) await this.paint();
     });
   }
 
-  /** The painting whose lesson was read, so the doors come next. */
+  /** The painting whose lesson was read, so it isn't shown twice. */
   private readFor = -1;
-  /** Before each painting: its rules in pictures, and anything else met for the first time. */
+  /** Once a painting is chosen, its lesson if there's one to read; tells whether it showed one. */
+  private teach(): boolean {
+    const c = this.c!, before = lessonsOn() && this.readFor !== c.index ? beforeAt(c, twists()) : [];
+    if (before.length) this.lesson(before);
+    return before.length > 0;
+  }
+  /** After a painting is chosen, before it starts: its rules in pictures, and anything else met for the first time. */
   private lesson(topics: Topic[]): void {
     const c = this.c!, boss = c.boss(), ahead = c.ahead(), rules = c.rulesAt(), at = atOf(c);
     const encore = boss?.encore && !encoreSeen(boss.id) ? `<p class="callout"><b>Encore.</b> ${esc(boss.encore)}.</p>` : '';
@@ -246,10 +255,10 @@ export class CampaignUi {
       : ahead && rules && Object.keys(rules).length ? `<h2>Painting ${c.index + 1}: ahead of ${esc(ahead.name)}</h2><p>${esc(practiceText(ahead, rules))}.</p>`
         : `<h2>New on painting ${c.index + 1}</h2>`;
     document.body.classList.add('title');
-    this.host.card(`${head}${topics.map((t) => lessonHtml(t, at)).join('')}<p class="small">These pictures come before each painting. Turn them off in Settings: <b>Picture lessons</b>.</p><div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
+    this.host.card(`${head}${topics.map((t) => lessonHtml(t, at)).join('')}<p class="small">These pictures come once you choose a painting, before it starts. Turn them off in Settings: <b>Picture lessons</b>.</p><div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
     const ok = $('lesson-ok');
     ok.focus();
-    ok.onclick = () => { markSeen(topics); if (boss?.encore) markEncore(boss.id); this.readFor = c.index; sounds.pick(); this.choose(); };
+    ok.onclick = () => { markSeen(topics); if (boss?.encore) markEncore(boss.id); this.readFor = c.index; sounds.pick(); this.host.once(() => this.paint()); };
   }
 
   private async paint(): Promise<void> {

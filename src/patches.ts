@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.71', date: '6 December 2026', title: 'Lessons after the choice',
+    notes: [
+      'In a campaign, the picture lessons now come once you have chosen a painting, just before it starts, instead of before the choice. The doors still keep the rules, folded, under How it works, in pictures.',
+      'A campaign left on a lesson card comes back to it.',
+    ],
+  },
+  {
     version: 'v0.70', date: '6 December 2026', title: 'Learning by playing, and Light graphics',
     notes: [
       'The tutorial is learned by doing. Each step is one short line and a target on the table, and it is done the moment you do it, in any order. No step waits for a button: the step that only asked you to read how a placement scores is gone, and the score card shows it as you place.',

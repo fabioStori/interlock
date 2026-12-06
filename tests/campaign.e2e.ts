@@ -628,16 +628,16 @@ test('the Sunday Painter: a helper paints pieces in, a loose piece is given a bo
   expect(errors).toEqual([]);
 });
 
-test('briefs: a lesson before the first painting with them, then a card under the score that the table leaves room for, on a phone too', async ({ page }) => {
+test('briefs: a lesson once the first painting with them is chosen, then a card under the score that the table leaves room for, on a phone too', async ({ page }) => {
   const errors = await open(page, '?seed=7&try=briefs&painting=3', true, true);
   await page.click('#campaign');
   await page.click('#go');
+  await page.click('[data-door="0"]');
   await page.waitForSelector('#lesson-ok');
   expect(await page.locator('#card .lesson[data-lesson=briefs]').count()).toBe(1);
   await page.locator('#card .lesson[data-lesson=briefs]').scrollIntoViewIfNeeded();
   await shot(page, 'c30-briefs-lesson');
   await page.click('#lesson-ok');
-  await page.click('[data-door="0"]');
   await started(page);
   await page.evaluate(() => { const r = (window as any).__game.round; r.running = true; r.briefWait = 0; });
   await expect(page.locator('#brief')).toBeVisible();
@@ -657,11 +657,20 @@ test('briefs: a lesson before the first painting with them, then a card under th
   expect(errors).toEqual([]);
 });
 
-test('picture lessons: before each painting its rules, the Sunday helper once, the plate opens them again, and Settings turns them off', async ({ page }) => {
+test('picture lessons: once a painting is chosen, its rules, the Sunday helper once, the plate opens them again, and Settings turns them off', async ({ page }) => {
   const errors = await open(page, '?seed=11', true, true);
   await page.click('#campaign');
   await page.click('[data-level=sunday]');
   await page.click('#go');
+  await page.waitForSelector('[data-door]');
+  expect(await page.locator('#lesson-ok').count()).toBe(0); // the doors come first
+  const onDoors = await page.locator('#card details.lessons .lesson').count();
+  await page.click('[data-door="0"]');
+  await page.waitForSelector('#lesson-ok');
+  // left on the lesson, the campaign comes back to it
+  await page.reload();
+  await page.waitForFunction(() => '__game' in window);
+  await page.click('#campaign');
   await page.waitForSelector('#lesson-ok');
   expect(await page.locator('#card .lesson[data-lesson=sunday]').count()).toBe(1);
   expect(await page.locator('#card .lesson[data-lesson=twins]').count()).toBe(1);
@@ -669,12 +678,10 @@ test('picture lessons: before each painting its rules, the Sunday helper once, t
   expect(rules).toBeGreaterThan(1); // the rule practised for the first boss, too
   await page.waitForTimeout(300);
   await shot(page, 'c23-lessons');
+  expect(onDoors).toBe(rules - 2); // the Sunday helper and look-alikes are shown once, on the lesson card
   await page.click('#lesson-ok');
-  await page.waitForSelector('[data-door]');
-  expect(await page.locator('#card details.lessons .lesson').count()).toBe(rules - 2); // the Sunday helper and look-alikes are shown once
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.lessons')))!)).toContain('sunday');
-  await page.click('[data-door="0"]');
   await started(page);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.lessons')))!)).toContain('sunday');
   await page.click('#plate');
   await expect(page.locator('#card details.lessons[open] .lesson')).toHaveCount(rules - 2);
   await page.waitForTimeout(300);
@@ -763,6 +770,8 @@ test('boss encores: on the Old Master’s rules the boss comes with its encore, 
   await expect(page.locator('#card .ladder b')).toHaveText('Step 4 · Old Master');
   await expect(page.locator('#card .ladder')).toContainText('Each boss comes with its encore');
   await page.click('#go');
+  await expect(page.locator('#card .act')).toContainText('its boss, with its encore');
+  await page.click('[data-door="0"]');
   await page.waitForSelector('#lesson-ok');
   await expect(page.locator('#card .callout')).toContainText('Encore.');
   const [id, line] = await page.evaluate(() => { const b = (window as any).__game.camp.c.boss(); return [b.id, b.encore]; });
@@ -770,10 +779,8 @@ test('boss encores: on the Old Master’s rules the boss comes with its encore, 
   await page.waitForTimeout(300);
   await shot(page, 'c16-encore-lesson');
   await page.click('#lesson-ok');
-  await expect(page.locator('#card .act')).toContainText('its boss, with its encore');
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.lessons')))!)).toContain(`encore:${id}`);
-  await page.click('[data-door="0"]');
   await started(page);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.lessons')))!)).toContain(`encore:${id}`);
   expect(await page.evaluate(() => { const g = (window as any).__game; return JSON.stringify(g.round.rules) === JSON.stringify(g.camp.c.boss().rules); })).toBe(true);
   await painting(page);
   expect(errors).toEqual([]);
