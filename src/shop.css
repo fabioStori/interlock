@@ -302,3 +302,27 @@ body.phone ol.past li { grid-template-columns: 1fr; }
 body.phone ol.past li b { grid-row: auto; }
 body.phone .next-steps { font-size: 12.5px; margin: -2px auto 8px; }
 body.short .next-steps { display: none; }
+.next-steps .link { font: inherit; color: var(--head); font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-right: 6px; padding: 0; text-underline-offset: 3px; }
+.book-count { text-align: center; margin: 0 0 4px; }
+.book-how { text-align: center; font-size: 14px; opacity: .8; margin: 0 auto 10px; max-width: 60ch; }
+#card ul.book { list-style: none; padding: 0; margin: 0 0 12px; max-width: none; line-height: 1.15; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.book li { display: flex; align-items: center; gap: 9px; padding: 5px 8px 5px 5px; background: var(--paper); border-radius: var(--radius); box-shadow: 0 2px 0 #0003; line-height: 1.15; text-align: left; }
+.book li .tile { --size: 42px; }
+.book li b { display: block; font-size: 14.5px; }
+.book li small { display: block; font-size: 12.5px; opacity: .85; }
+.book li.blank { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(60, 60, 90, .22); }
+.book li.blank b { opacity: .6; }
+.book li.blank small { font-style: italic; opacity: .6; }
+.tile.blank { background: var(--kind); opacity: .32; box-shadow: inset 0 0 0 2px #fff8; }
+.book li > span:not(.tile):not(.pair) { flex: 1; min-width: 0; }
+#card .book .pair { display: flex; flex-direction: row; gap: 3px; flex: none; }
+#card h4 { margin: 10px 0 5px; font-size: 15px; color: var(--head); }
+#card h4 small { font-weight: 400; color: var(--ink); opacity: .75; font-size: 12.5px; }
+.book-more { margin: -4px 0 12px; }
+.book-more summary { cursor: pointer; font-size: 14px; color: var(--head); }
+body.phone #card ul.book { grid-template-columns: 1fr 1fr; gap: 5px; padding: 0; margin: 0 0 10px; }
+body.phone #card ul.book.presets { grid-template-columns: 1fr; }
+body.phone .book li { gap: 6px; padding: 4px 5px 4px 4px; }
+body.phone .book li .tile { --size: 34px; }
+body.phone .book li b { font-size: 13px; }
+body.phone .book li small { font-size: 11.5px; }

@@ -5,7 +5,7 @@ import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custo
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
 import type { DailyLog } from './core/daily';
 import { ALIKE_HELP, DIFFICULTIES, difficultyOf, HELP_SPARES, RULE_NAMES, rulesOf, STEPS, type Rules } from './core/difficulty';
-import { BOOSTERS, booster, curio, fill, polishCost, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
+import { BOOSTERS, booster, CURIO_SHELVES, curio, fill, polishCost, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
 import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
 import { budget, COINS_PER_POINT, cost, levelOf, polishPoints, MOST_COINS, MOST_POINTS, POINTS, sources, type Pack, type Progress } from './core/paintbox';
@@ -25,7 +25,7 @@ export const plural = (n: number, one: string, many = `${one}s`): string => `${n
 /** Where there are levels, clocks run per level. */
 export function textOf(x: Curio | Booster, levels: boolean, level = 1): string {
   const t = fill(x.text, x, level);
-  return esc(levels ? t.replace('a round or level', 'a level').replace(/\b([Ee]ach|this|a|the) round/g, '$1 level').replace('Rounds last', 'Levels last') : t.replace('a round or level', 'a round').replace('level or painting', 'painting').replace('on each level', 'each round').replace('on this level', 'this round'));
+  return esc(levels ? t.replace(/round or level/g, 'level').replace(/\b([Ee]ach|this|a|the) round/g, '$1 level').replace('Rounds last', 'Levels last') : t.replace(/round or level/g, 'round').replace('level or painting', 'painting').replace('on each level', 'each round').replace('on this level', 'this round'));
 }
 const item = (id: string): Curio | Booster => curio(id) ?? booster(id);
 /** A card's small drawing and its name, for use within a line. */
@@ -132,7 +132,7 @@ const startText = (s: Start): string => [list(s.tools.map((id) => curio(id).name
 /** The menu's next step on each track. */
 export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], won: number): string {
   const box = near ? `Keep ${esc(list(near.need.map((id) => curio(id).name)))} to open ${esc(near.start.name)}` : 'Every preset is open';
-  return `<ul class="next-steps" aria-label="Your progress"><li><b>Paintbox</b> ${box} · ${points} of ${MOST_POINTS} points</li><li><b>Gallery</b> ${hung[0]} of ${hung[1]} hung${won ? ` · ${plural(won, 'collection')} won` : ''}</li></ul>`;
+  return `<ul class="next-steps" aria-label="Your progress"><li><button class="link" id="book" aria-label="Paintbox: see every tool">Paintbox</button> ${box} · ${points} of ${MOST_POINTS} points</li><li><b>Gallery</b> ${hung[0]} of ${hung[1]} hung${won ? ` · ${plural(won, 'collection')} won` : ''}</li></ul>`;
 }
 
 const dl = (rows: readonly (readonly [string, string])[]): string => `<dl class="plain">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
@@ -154,6 +154,34 @@ function howHtml(c: Campaign): string {
     <dt>If it ends</dt><dd>You keep looks, the gallery, and <b>a tool for your paintbox</b>, one more for each boss beaten. What is in the paintbox is yours for good: pack it with Custom, and it opens presets.</dd></dl>`;
 }
 
+/** Every tool there is, each once, under the first school it belongs to. */
+export const BOOK: readonly string[] = CURIO_SHELVES.flatMap((s) => SHELVES[s].ids.filter((id) => shelfOf(id) === s));
+/** A tool in the book: kept, with what it does, or a blank in its school's colour. */
+const page = (id: string, owned: readonly string[]): string => owned.includes(id)
+  ? `<li class="kept">${tile(id)}<span><b>${esc(curio(id).name)}</b><small>${textOf(curio(id), true)}</small></span></li>`
+  : `<li class="blank"><span class="tile kind-${shelfOf(id)} blank" aria-hidden="true"></span><span><b>${esc(curio(id).name)}</b><small>Not kept yet</small></span></li>`;
+/** The tools of the book, school by school. */
+export const bookToolsHtml = (owned: readonly string[]): string => CURIO_SHELVES.map((s) => {
+  const ids = BOOK.filter((id) => shelfOf(id) === s), n = ids.filter((id) => owned.includes(id)).length;
+  return `<h4>${esc(SHELVES[s].name)} <small>${esc(SHELVES[s].text)} · ${n} of ${ids.length}</small></h4><ul class="book">${ids.map((id) => page(id, owned)).join('')}</ul>`;
+}).join('');
+/** The paintbox as a book: every tool, kept or not, and each preset with what it still needs. */
+export function bookHtml(owned: readonly string[], open: readonly StartId[], points: number): string {
+  const kept = BOOK.filter((id) => owned.includes(id)).length;
+  const preset = (s: Start) => {
+    const on = open.includes(s.id), need = missing(s, owned);
+    const tiles = s.tools.map((id) => owned.includes(id) || on ? tile(id, s.polish?.[id] ?? 1) : `<span class="tile kind-${shelfOf(id)} blank" aria-hidden="true"></span>`).join('');
+    const what = on ? [s.always ? 'Open from the start' : 'Open', startText(s)].join('. ') : `Keep ${list(need.map((id) => curio(id).name))} to open it`;
+    return `<li class="${on ? 'kept' : 'blank'}"><span class="pair">${tiles}</span><span><b>${esc(s.name)}</b><small>${esc(what)}</small></span></li>`;
+  };
+  return `<h2>Your paintbox</h2>
+    <p class="book-count"><b>Kept ${kept} of ${BOOK.length}</b> tools · ${points} of ${MOST_POINTS} points · ${open.length} of ${STARTS.length} presets open</p>
+    <p class="book-how">Finish a campaign, won or lost, to keep a tool, one more for each boss beaten. A preset opens once all its tools are kept.</p>
+    <h3>Presets</h3><ul class="book presets">${STARTS.map(preset).join('')}</ul>
+    <h3>Tools <small>each under its first school</small></h3>${bookToolsHtml(owned)}
+    <div class="row"><button class="big-btn" id="home">Back</button></div>`;
+}
+
 /** What goes along on a campaign, bought with points. */
 export function packHtml(p: Pack, owned: readonly string[], progress: Progress, top: number, room = 1): string {
   const all = budget(progress), left = all - cost(p);
@@ -173,6 +201,7 @@ export function packHtml(p: Pack, owned: readonly string[], progress: Progress, 
     <p class="budget"><span><b>${left}</b> of ${all} points left</span> <span class="dots" aria-hidden="true">${Array.from({ length: all }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span></p>
     <h3>Tools <small>yours for good</small></h3>
     ${owned.length ? `<div class="stocks">${owned.map((id) => card(id, p.curios.includes(id), `data-pack="${id}"`)).join('')}</div>` : '<p>Empty so far. Finish a campaign, won or lost, to keep tools here.</p>'}
+    <details class="book-more"><summary>Kept ${BOOK.filter((id) => owned.includes(id)).length} of ${BOOK.length}: every tool, kept or not</summary>${bookToolsHtml(owned)}</details>
     ${p.curios.length && top > 1 ? `<h3>Polish <small>up to level ${top}</small></h3><div class="stocks">${p.curios.map(polish).join('')}</div>` : ''}
     <h3>Supplies <small>${room === 1 ? 'one at most' : `up to ${room}`}; the Palette Knife and Hourglass you start with fill any room left, and packed go to level 2</small></h3>
     <div class="stocks">${BOOSTERS.map((b) => card(b.id, p.boosters.includes(b.id), `data-pack="${b.id}"`)).join('')}</div>

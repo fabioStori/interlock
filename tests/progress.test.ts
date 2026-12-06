@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { BOOK, bookHtml } from '../src/cards';
+import { CURIOS, EYES, PAIRS } from '../src/core/items';
 import { addPast, nearestPreset, PAST_KEPT, pointsLine, readBefore, readPast, type Past } from '../src/core/progress';
 
 const past = (n: number): Past => ({ day: '2026-12-06', collection: 'vangogh', begun: 'bare', rules: 'Studio Painter', reached: n % 10, won: false, score: n, tools: ['glue'] });
@@ -27,6 +29,19 @@ describe('the next step', () => {
   });
   it('in the order presets are listed when all need as many', () => expect(nearestPreset([], ['apprentice'])!.start.id).toBe('mosaicist'));
   it('none once every preset is open', () => expect(nearestPreset([], ['apprentice', 'mosaicist', 'miniaturist', 'watercolourist', 'restorer', 'framer', 'copyist', 'action'])).toBeNull());
+});
+
+describe('the book', () => {
+  it('lists every tool once', () => {
+    expect(new Set(BOOK).size).toBe(BOOK.length);
+    expect(BOOK.length).toBe(CURIOS.length + EYES.length + PAIRS.length);
+  });
+  it('shows kept tools with their text, and blanks for the rest', () => {
+    const html = bookHtml(['glue'], ['apprentice'], 6);
+    expect(html).toContain(`Kept 1 of ${BOOK.length}`);
+    expect(html).toContain('Placing 2 or more pieces');
+    expect(html.match(/class="blank"/g)!.length).toBe(BOOK.length - 1 + 7);
+  });
 });
 
 describe('the paintbox row', () => {

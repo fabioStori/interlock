@@ -242,6 +242,14 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await expect(page.locator('.next-steps')).toContainText('Keep Block Print to open The Mosaicist');
   await page.waitForTimeout(1500);
   await shot(page, 'c6a-menu');
+  await page.click('#book');
+  await expect(page.locator('.book-count')).toContainText('Kept 1 of 59');
+  await expect(page.locator('.book li.kept')).toContainText(['Strong Glue']);
+  await expect(page.locator('.book.presets li', { hasText: 'The Mosaicist' })).toContainText('Keep Block Print to open it');
+  await expect(page.locator('.book.presets li', { hasText: 'The Apprentice' })).toContainText('Open from the start');
+  await page.waitForTimeout(600);
+  await shot(page, 'c6d-book');
+  await page.click('#home');
   await page.click('#hall');
   await expect(page.locator('ol.past li')).toHaveCount(1);
   await expect(page.locator('ol.past li').first()).toContainText('Ended at painting 1');

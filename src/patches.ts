@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.49', date: '6 December 2026', title: 'The paintbox as a book',
+    notes: [
+      'Press Paintbox on the main menu to see every tool, school by school: those you have kept with what they do, the rest as blanks in their school’s colour.',
+      'Each preset has a row with its two tools: its rule once it is open, or the tools it still needs.',
+      'The book counts what you have: tools kept, of all there are, your points and the presets open.',
+      'The screen where you pack your paintbox folds out the same list of tools.',
+      'Glaze and Fresco read “when each level starts” in campaigns, not “each level or level”.',
+    ],
+  },
+  {
     version: 'v0.48', date: '6 December 2026', title: 'Your progress',
     notes: [
       'When a campaign ends, won or lost, its last card shows what it gave: the tools you keep, your paintbox points and what gives the next one, and the paintings it hung, with how many are new to your gallery and how many of its collection you have.',

@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, bookHtml, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf } from './core/difficulty';
 import { collection } from './core/collections';
 import { budget } from './core/paintbox';
@@ -693,6 +693,12 @@ async function main(): Promise<void> {
     $('learn').onclick = tutorMenu;
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
+    document.getElementById('book')?.addEventListener('click', () => {
+      const owned = paintbox();
+      card(bookHtml(owned, openPresets(keptOpen(), owned).map((s) => s.id), budget(progress())));
+      $('home').onclick = title;
+      $('home').focus({ preventScroll: true });
+    });
     $('looks').onclick = () => looks();
     $('patches').onclick = () => { card(patchesHtml()); $('home').onclick = title; $('home').focus({ preventScroll: true }); };
     $('prefs').onclick = () => {
