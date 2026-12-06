@@ -926,7 +926,8 @@ async function main(): Promise<void> {
   };
   $('help').onclick = () => { $('help').blur(); openGuide(); };
   $('card').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-guide]')) openGuide(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); if (mode === 'campaign') camp.checkpoint(); } });
+  addEventListener('pagehide', () => { if (mode === 'campaign') camp.checkpoint(); });
   addEventListener('keydown', (e) => {
     const s = mode === 'duo' ? duo.session : null;
     if (s) { // two players: the second hand's keys, Escape and the guide; the one-player keys rest

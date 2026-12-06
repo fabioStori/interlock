@@ -143,7 +143,7 @@ test('supplies that grow: the same one bought again goes a level higher, in anot
   expect(errors).toEqual([]);
 });
 
-test('save and quit comes back at the start of the level', async ({ page }) => {
+test('save and quit comes back just where it was left in the level', async ({ page }) => {
   const errors = await open(page, '?seed=5&target=90000');
   await page.click('#campaign');
   await page.click('#go');
@@ -152,8 +152,8 @@ test('save and quit comes back at the start of the level', async ({ page }) => {
   await level(page);
   await page.waitForFunction(() => (window as any).__game.round.level === 1);
   await started(page);
-  const at = (await state(page)).score;
   await slam(page);
+  const at = (await state(page)).score;
   await page.click('#pause');
   await page.click('#quit');
   expect(await page.locator('#campaign').textContent()).toContain('Painting 1 of 10');
@@ -826,4 +826,46 @@ test('the ladder: the setup shows the step and what it adds, a win at the highes
   await expect(step).toHaveText('Step 4 · Old Master');
   await expect(page.locator('.step-won')).toHaveText('Won to Step 3');
   expect(errors).toEqual([]);
+});
+
+/** Save and quit mid-level at a boss with timers, come back, and find it as it was. */
+const leaveAndReturn = async (page: Page, name: string) => {
+  const errors = await open(page, '?seed=12&painting=4&target=99999&auto=campaign');
+  await page.waitForSelector('.villain');
+  await page.click('[data-door="0"]');
+  await started(page);
+  for (let i = 0; i < 4; i++) await slam(page);
+  await page.waitForTimeout(1500);
+  const look = () => page.evaluate(() => {
+    const { round: r, run } = (window as any).__game, groups = [...r.table.clusters.values()].map((c: any) => [c.id, +c.x.toFixed(3), +c.y.toFixed(3), c.locked, c.members.length]).sort((a: any, b: any) => a[0] - b[0]);
+    return { score: r.score, clock: +r.clock.toFixed(2), level: r.level, combo: r.combo, elapsed: +r.elapsed.toFixed(2), mischief: +r.mischief.toFixed(2), box: r.box.length, groups: JSON.stringify(groups), boss: r.spec.boss, boosters: run.boosters.join() };
+  });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#quit')).toHaveText('Save and quit');
+  const left = await look();
+  expect(left.boss).toBe('ejiri');
+  expect(left.mischief).toBeLessThan(8);
+  expect(left.elapsed).toBeGreaterThan(1);
+  await page.click('#quit');
+  await page.goto('/?seed=12');
+  await page.waitForFunction(() => '__game' in window);
+  await page.click('#campaign');
+  await started(page);
+  await expect(page.locator('#banner')).toContainText('Welcome back');
+  await shot(page, name);
+  expect(await look()).toEqual(left);
+  expect(await page.evaluate(() => (window as any).__game.round.running)).toBe(false); // the clock waits for the next piece
+  await slam(page);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => { const r = (window as any).__game.round; return [r.running, r.elapsed > 0]; })).toEqual([true, true]);
+  // Finished or left at a level's end, nothing mid-level is kept.
+  await page.evaluate(() => { const r = (window as any).__game.round; r.clock = 0.05; });
+  await page.waitForFunction(() => (window as any).__game.round.level === 1 || (window as any).__game.round.between);
+  expect(await page.evaluate(() => localStorage.getItem('interlock.midlevel'))).toBe('null');
+  expect(errors).toEqual([]);
+};
+test('save and quit mid-level: a boss with timers comes back as it was left', async ({ page }) => leaveAndReturn(page, 'c40-welcome-back'));
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('save and quit mid-level on a phone', async ({ page }) => leaveAndReturn(page, 'c41-welcome-back-phone'));
 });

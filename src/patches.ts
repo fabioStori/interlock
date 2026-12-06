@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.64', date: '6 December 2026', title: 'Save and quit, mid-level',
+    notes: [
+      'A campaign painting left mid-level now comes back just as it was: the pieces and groups where they lay, the clock, the flow, the score, the supplies you hold, and every boss’s timers, from the crows and the wind to the crowd, the parts that come alive and the varnish line.',
+      'It is kept every few seconds while you paint, when you pause, when you choose Save and quit, and when the game is closed or put away on a phone.',
+      'Continue, and a card says welcome back; the clock waits for your next piece.',
+    ],
+  },
+  {
     version: 'v0.63', date: '6 December 2026', title: 'Fewer switches',
     notes: [
       'New ideas is gone from the main menu, and with it the switches for Your museum and Briefs. Both are put away for now.',

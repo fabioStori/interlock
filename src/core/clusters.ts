@@ -48,6 +48,14 @@ export class ClusterTable {
     }
   }
 
+  /** Every group as it lies, and the next id, for a round kept mid-level. */
+  snapshot(): { groups: Cluster[]; fresh: number } { return { groups: [...this.clusters.values()].map((c) => ({ ...c, members: [...c.members] })), fresh: this.fresh }; }
+  restore(s: { groups: Cluster[]; fresh: number }): void {
+    this.clusters.clear();
+    for (const c of s.groups) { this.clusters.set(c.id, { ...c, members: [...c.members] }); for (const p of c.members) this.owner[p] = c.id; }
+    this.fresh = s.fresh;
+  }
+
   clusterOf(piece: number): Cluster {
     return this.clusters.get(this.owner[piece]!)!;
   }

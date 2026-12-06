@@ -19,14 +19,18 @@ export interface Cut {
 /** Furthest a tab reaches outside its cell. */
 export const TAB_REACH = 0.26;
 
-export function makeRng(seed: number): () => number {
-  return () => {
+/** Dice that can tell where they are and be set back there, so a round left mid-level rolls on as it would have. */
+export type Rng = (() => number) & { at: () => number; to: (s: number) => void };
+export function makeRng(seed: number): Rng {
+  const roll = () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  return Object.assign(roll, { at: () => seed, to: (s: number) => { seed = s | 0; } });
 }
+export const isRng = (f: unknown): f is Rng => typeof f === 'function' && typeof (f as Partial<Rng>).at === 'function';
 
 interface Family { neck: number; head: number; height: number; center: number }
 

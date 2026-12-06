@@ -2,7 +2,7 @@
 import { HELP_SPARES } from './difficulty.ts';
 import { ALIKE, closest, difference, mostAlike } from './alike.ts';
 import { ClusterTable, type Cluster } from './clusters.ts';
-import { makeRng, type CutStyle } from './cut.ts';
+import { isRng, makeRng, type CutStyle } from './cut.ts';
 import { makeLayout, type Layout } from './layout.ts';
 import { SUBJECTS, type Subject } from './marks.ts';
 import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, STIR_FIRST, STIR_GAP, stirParts, stirTime, type Kind } from './living.ts';
@@ -207,6 +207,32 @@ export const MOST_GROUND = 10;
 /** Points for each second left when a section is finished. */
 export const SECOND_POINTS = 25;
 export const comboMult = (combo: number): number => 1 + combo * 0.5;
+
+/** A round kept mid-level. */
+export interface RoundSnap { v: 1; cells: number; level: number; fields: Record<string, unknown>; table: { groups: Cluster[]; fresh: number } }
+/** What a snapshot leaves out: what the spec makes, and what holds a group by reference. */
+const SNAP_SKIP = new Set(['spec', 'mods', 'rules', 'layout', 'board', 'table', 'gilded', 'commission', 'holding', 'running', 'bin']);
+/** Values for JSON: sets, maps, endless waits and dice positions kept as such. */
+function pack(v: unknown): unknown {
+  if (isRng(v)) return { $rng: v.at() };
+  if (typeof v === 'number') return Number.isFinite(v) ? v : { $num: String(v) };
+  if (v instanceof Set) return { $set: [...v].map(pack) };
+  if (v instanceof Map) return { $map: [...v].map(([a, b]) => [pack(a), pack(b)]) };
+  if (Array.isArray(v)) return v.map(pack);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([a, b]) => [a, pack(b)]));
+  return v;
+}
+function unpack(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(unpack);
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    if (typeof o.$num === 'string') return Number(o.$num);
+    if (Array.isArray(o.$set)) return new Set(o.$set.map(unpack));
+    if (Array.isArray(o.$map)) return new Map((o.$map as [unknown, unknown][]).map(([a, b]) => [unpack(a), unpack(b)]));
+    return Object.fromEntries(Object.entries(o).map(([a, b]) => [a, unpack(b)]));
+  }
+  return v;
+}
 
 export class Round {
   table!: ClusterTable;
@@ -602,6 +628,37 @@ export class Round {
   }
 
   /** Where this painting can be picked up again: the start of the section in play. */
+  /** Everything that changes during a level, so it can be left and taken up again just as it was: the pieces and groups,
+   *  clocks, flow, score and every boss's timers. The spec, the board and what follows from them are made again from the spec.
+   *  Nothing is in a hand afterwards, and the clock waits for the first piece. */
+  snapshot(): RoundSnap {
+    const fields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(this)) if (!SNAP_SKIP.has(k) && (typeof v !== 'function' || isRng(v))) fields[k] = pack(v);
+    return { v: 1, cells: this.layout.cells.length, level: this.level, fields, table: this.table.snapshot() };
+  }
+  /** Takes up a snapshot made of a round from the same spec. False, and nothing changed, if it does not fit. */
+  restore(s: RoundSnap): boolean {
+    if (s?.v !== 1 || s.cells !== this.layout.cells.length || !s.table?.groups) return false;
+    const pieces = s.table.groups.flatMap((g) => g.members).sort((a, b) => a - b), cells = [...this.layout.cells].sort((a, b) => a - b);
+    if (pieces.length !== cells.length || pieces.some((p, i) => p !== cells[i])) return false;
+    const self = this as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(s.fields)) {
+      if (SNAP_SKIP.has(k) || !(k in self)) continue;
+      const now = self[k];
+      if (isRng(now)) { if (typeof (v as { $rng?: number })?.$rng === 'number') now.to((v as { $rng: number }).$rng); continue; }
+      if (typeof now === 'function') continue;
+      const val = unpack(v);
+      if (now instanceof Set && val instanceof Set) { now.clear(); for (const x of val) now.add(x); }
+      else if (now instanceof Map && val instanceof Map) { now.clear(); for (const [a, b] of val) now.set(a, b); }
+      else self[k] = val;
+    }
+    this.table.restore(s.table);
+    this.table.apart = this.forged;
+    this.holding.clear();
+    this.running = false;
+    return true;
+  }
+
   resumePoint(): Resume {
     return { level: this.level, score: this.score, combo: this.combo, patched: [...this.patched], paces: this.paces, secondsLeft: this.secondsLeft, mistakes: this.mistakes };
   }

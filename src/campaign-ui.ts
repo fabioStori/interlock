@@ -19,7 +19,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMuseumStore, readSave, twists, winIn, wonIn, writeSave } from './store';
+import { bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readMuseumStore, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -194,7 +194,22 @@ export class CampaignUi {
     else if (c.phase === 'shop') this.shop();
   }
 
+  /** Keeps the painting in play just as it is, so leaving mid-level and coming back finds it so. */
+  checkpoint = (): void => {
+    const r = this.round, c = this.c;
+    if (!r || !c || !c.canvas || c.phase !== 'level' || r.over || r.between || r.targetHit || r.settled) return;
+    this.save();
+    writeMid({ seed: c.seed, index: c.index, art: c.canvas.art, level: r.level, round: r.snapshot() });
+  };
+  private keeper = 0;
+  private keepEvery(on: boolean): void {
+    clearInterval(this.keeper);
+    if (on) this.keeper = window.setInterval(() => { if (this.round?.running) this.checkpoint(); }, 4000);
+  }
+
   quit = (): void => {
+    this.checkpoint();
+    this.keepEvery(false);
     if (this.round) this.round.over = true;
     this.round = null;
     this.host.stop();
@@ -258,9 +273,12 @@ export class CampaignUi {
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo, ...(boss?.encore ? { rules: boss.rules, ...(boss.by ? { by: boss.by } : {}) } : practice ? { rules, ...(ahead!.by ? { by: ahead!.by } : {}) } : {}),
       levels, settle: true, kinds: c.kinds(), ...(startOf(c.start)?.mods ? { start: startOf(c.start)!.mods } : {}), ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
+    const mid = readMid(), back = !!mid && mid.seed === c.seed && mid.index === c.index && mid.art === x.art && mid.level === round.level && !round.targetHit && round.restore(mid.round);
+    if (mid && !back) writeMid(null);
     this.round = round;
     this.picture = picture;
     const act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
+    this.keepEvery(true);
     this.host.begin({
       round, run: c.run, info: art, picture, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
@@ -271,7 +289,8 @@ export class CampaignUi {
     if (round.targetHit) { // it was left while it completed itself
       this.host.view.blocked = true;
       this.host.view.after(0.6, () => this.host.view.apply(() => round.settleUp()));
-    } else this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : [`Reach ${num(round.spec.target)} ${levels.length === 1 ? 'in one level' : `over ${levels.length} levels`}`, ...c.news(on), ...(practice ? [practice] : []), 'The clock starts with your first piece'].join('\n'), c.news(on).length || practice ? 3.6 : 2.6, true);
+    } else if (back) this.host.banner('Welcome back', [`Level ${round.level + 1} of ${levels.length}, as you left it`, `${num(Math.max(0, round.spec.target - round.score))} to go`, 'The clock starts with your next piece'].join('\n'), 3, true);
+    else this.host.banner(`Level ${round.level + 1} of ${levels.length}`, round.level ? this.opening() : [`Reach ${num(round.spec.target)} ${levels.length === 1 ? 'in one level' : `over ${levels.length} levels`}`, ...c.news(on), ...(practice ? [practice] : []), 'The clock starts with your first piece'].join('\n'), c.news(on).length || practice ? 3.6 : 2.6, true);
   }
 
   /** How the goal stands as a level begins. */
@@ -286,6 +305,7 @@ export class CampaignUi {
 
   onLevel(e: LevelEnd): void {
     const r = this.round!, c = this.c!;
+    writeMid(null);
     if (!e.last) {
       // Kept at once, so leaving now does not bring the level back.
       const missing = [...r.active].filter((p) => !r.table.clusterOf(p).locked);
@@ -298,6 +318,8 @@ export class CampaignUi {
   onEnd(): void {
     const { view } = this.host, r = this.round!, c = this.c!, painted = this.wall ?? c.art[c.canvas!.art]!;
     this.host.stop();
+    this.keepEvery(false);
+    writeMid(null);
     if (r.settled) { c.resume = r.resumePoint(); this.save(); } // the win is kept, whatever happens meanwhile
     paintingOver(this.host, r, painted, () => {
       if (this.round !== r) return;

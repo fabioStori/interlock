@@ -1,5 +1,6 @@
 // What is kept between visits, all in local storage.
 import type { Save } from './core/campaign';
+import type { RoundSnap } from './core/round';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
 import { isDifficulty, MASTER_STEP, rulesOf, stepRules, TOP_STEP, type DifficultyId, type Rules } from './core/difficulty';
@@ -26,6 +27,11 @@ const SAVE = 'interlock.save', GALLERY = 'interlock.gallery', LOOKS = 'interlock
 
 export const readSave = (): Save | null => stored<Save | null>(SAVE, null);
 export const writeSave = (s: Save | null): void => store(SAVE, s);
+/** A campaign painting left mid-level: which campaign, painting and level, and the round as it was. */
+export interface MidSave { seed: number; index: number; art: number; level: number; round: RoundSnap }
+const MID = 'interlock.midlevel';
+export const readMid = (): MidSave | null => stored<MidSave | null>(MID, null);
+export const writeMid = (m: MidSave | null): void => { if (m || localStorage.getItem(MID) !== null) store(MID, m); };
 
 /** Tools kept for good. An older version kept a single one under another name. */
 export function paintbox(): string[] {
