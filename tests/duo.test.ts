@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { awards, CHALLENGES, challengeLines, challengeNames, corners, creditLine, duoRules, leadAt, roleLines, swappable, atScreen, type Challenge, type DuoAt } from '../src/core/duo';
 import { makeLayout } from '../src/core/layout';
-import { HANDOVERS, Round, type GameEvent, type RoundSpec } from '../src/core/round';
+import { Round, type GameEvent, type RoundSpec } from '../src/core/round';
+import { accepts, slotsIn, trayBoxes, traysFor } from '../src/core/trays';
 
 const make = (over: Partial<RoundSpec> = {}): Round => {
   const r = new Round({ board: { rows: 3, cols: 4, seed: 5 }, time: 60, target: 1e9, curios: [], boss: null, memo: {}, ...over });
@@ -16,6 +17,8 @@ const at = (i: number, act: Challenge, o: { boss?: boolean; swap?: boolean; one?
 const first = (r: Round) => r.loose()[0]!;
 /** A hand puts a group down at x, y: 0, 0 is its place on the canvas. */
 const put = (r: Round, p: number, x: number, y: number, by: number) => { const c = r.table.clusterOf(p); r.table.move(c, x, y); return r.drop(c, by); };
+/** The sorter (or another hand) puts a piece down in tray k. */
+const fileIn = (r: Round, p: number, k: number, by = 0) => { const c = r.table.clusterOf(p), b = r.trayBoxes()[k]!, cols = r.board.cols, from = { x: c.x, y: c.y }; r.table.move(c, b.x + b.w / 2 - 0.5 - (p % cols), b.y + b.h / 2 - 0.5 - Math.floor(p / cols)); return r.drop(c, by, from); };
 const kind = <T extends GameEvent['type']>(ev: GameEvent[], type: T) => ev.find((e) => e.type === type) as Extract<GameEvent, { type: T }> | undefined;
 import { inParts, joiner } from '../src/net';
 
@@ -62,7 +65,7 @@ describe('the campaign for two', () => {
     expect(duoRules(at(3, 'halves', { boss: true }), layout).duo.turn).toBe(true);
     expect(duoRules(at(2, 'halves'), layout).duo.turn).toBeUndefined();
     expect(duoRules(at(3, 'reach', { boss: true }), layout).duo.shift).toBe(true);
-    expect(duoRules(at(6, 'relay', { boss: true }), layout).duo.sides).toBe(true);
+    expect(duoRules(at(6, 'relay', { boss: true }), layout).duo.thirds).toBe(true);
     expect(duoRules(at(3, 'briefs', { boss: true }), layout).briefs).toBe('back');
     // Before The Magpies, magpies come slowly, then a little faster; the boss brings its own.
     expect(duoRules(at(4, 'warden', { strength: 0.6 }), layout)).toMatchObject({ rules: { thief: 12 }, by: 'crow' });
@@ -102,51 +105,77 @@ describe('the challenges at the table', () => {
     expect(r.mayGrab(0, first(r))).toBe(true);
   });
 
-  it('Sort and fit: the fitter waits for a pass, which goes down beside the canvas, and a quick fit after it adds flow', () => {
-    const r = make({ duo: { sorter: 0 } }), c = first(r), p = c.members[0]!;
-    expect(r.mayGrab(1, c)).toBe(false);
-    expect(r.mayGrab(0, c)).toBe(true);
+  it('Sort and fit: the sorter files a piece in its tray, the fitter takes only from the trays, and a quick fit adds flow', () => {
+    const r = make({ duo: { sorter: 0 } }), p = 0; // 3 by 4, no parts: left and right
+    expect(r.sorting).toBe(true);
+    expect(r.trays.map((t) => t.kind)).toEqual(['left', 'right']);
+    expect(r.mayGrab(1, r.table.clusterOf(p))).toBe(false); // from the pile
     expect(put(r, p, 0, 0, 0)[0]!.type).toBe('back'); // the sorter places nothing on the canvas
-    expect(kind(put(r, p, 40, 40, 0), 'passed')).toBeTruthy();
+    const ev = fileIn(r, p, 0);
+    expect(kind(ev, 'passed')).toMatchObject({ pieces: [p], tray: 0 });
+    expect(r.trayOf(r.table.clusterOf(p))).toBe(0);
     expect(r.mayGrab(1, r.table.clusterOf(p))).toBe(true);
+    expect(put(r, p, -6, 0, 1)[0]!.type).toBe('back'); // the fitter puts nothing down beside the canvas
+    fileIn(r, p, 0);
     r.tick(1);
     const fit = kind(put(r, p, 0, 0, 1), 'slam')!;
-    expect(fit).toBeTruthy();
     expect(fit.relay).toBe(true);
+    expect(r.passed.has(p)).toBe(false);
   });
 
-  it('Sort and fit: picking a piece up and putting it back hands nothing over, and single pieces are rationed', () => {
-    const r = make({ duo: { sorter: 0 } }), ps = r.loose().map((c) => c.members[0]!);
-    const lift = (p: number, dx: number, dy: number) => { const c = r.table.clusterOf(p), from = { x: c.x, y: c.y }; r.table.move(c, c.x + dx, c.y + dy); return r.drop(c, 0, from); };
-    expect(kind(lift(ps[0]!, 0.3, 0), 'kept')?.why).toBe('near'); // a tap in place
-    expect(r.mayGrab(1, r.table.clusterOf(ps[0]!))).toBe(false);
-    expect(r.handovers).toBe(HANDOVERS);
-    for (let i = 0; i < HANDOVERS; i++) expect(kind(lift(ps[i]!, 0, 30), 'passed')).toBeTruthy();
-    expect(r.handovers).toBe(0);
-    expect(kind(lift(ps[HANDOVERS]!, 0, 30), 'kept')?.why).toBe('spent');
-    expect(r.mayGrab(1, r.table.clusterOf(ps[HANDOVERS]!))).toBe(false);
-    expect(lift(ps[0]!, 0.2, 0)).toEqual([]); // a lit piece nudged stays lit, and costs nothing
-    expect(r.mayGrab(1, r.table.clusterOf(ps[0]!))).toBe(true);
+  it('Sort and fit: a wrong tray sends a piece back to rest, a full tray takes no more, and the boss charges seconds', () => {
+    const r = make({ duo: { sorter: 0 } });
+    const ev = fileIn(r, 0, 1); // piece 0 belongs on the left
+    expect(ev[0]!.type).toBe('back');
+    expect(kind(ev, 'kept')).toMatchObject({ why: 'tray', tray: 1, seconds: 0 });
+    expect(r.passed.has(0)).toBe(false);
+    r.table.move(r.table.clusterOf(0), 30, 30); // where it is sent back to
+    expect(r.mayGrab(0, r.table.clusterOf(0))).toBe(false); // it rests
+    r.tick(1.05);
+    expect(r.mayGrab(0, r.table.clusterOf(0))).toBe(true);
+    const left = [0, 4, 8, 1, 5, 9], room = slotsIn(r.trayBoxes()[0]!).length;
+    for (const p of left.slice(0, room)) expect(kind(fileIn(r, p, 0), 'passed')).toBeTruthy();
+    expect(kind(fileIn(r, left[room]!, 0), 'kept')?.why).toBe('full');
+    const boss = make({ duo: { sorter: 0, thirds: true } }), clock = boss.clock;
+    expect(boss.trays.map((t) => t.kind)).toEqual(['left', 'centre', 'right']);
+    expect(kind(fileIn(boss, 0, 2), 'kept')?.seconds).toBe(-2);
+    expect(boss.clock).toBe(clock - 2);
   });
 
-  it('Sort and fit: a join hands the whole group over and gives a single hand-over back', () => {
-    const r = make({ board: { rows: 2, cols: 2, seed: 5 }, duo: { sorter: 0 } });
-    r.handovers = 0;
-    // 0 and 1 sit side by side in the picture: put 1 just right of 0, away from the canvas.
-    const a = r.table.clusterOf(0), b = r.table.clusterOf(1);
-    r.table.move(a, 40, 40);
-    const from = { x: b.x, y: b.y };
-    r.table.move(b, 40, 40);
-    const ev = r.drop(b, 0, from);
-    expect(kind(ev, 'kept')).toBeUndefined();
-    expect(r.table.clusterOf(0)).toBe(r.table.clusterOf(1));
-    expect(r.mayGrab(1, r.table.clusterOf(0))).toBe(true);
-    expect(r.handovers).toBe(1);
-    // A group of two carried far enough goes over without a hand-over of one.
-    const c = r.table.clusterOf(0), was = { x: c.x, y: c.y };
-    r.table.move(c, c.x, c.y + 5);
-    expect(kind(r.drop(c, 0, was), 'passed')).toBeTruthy();
-    expect(r.handovers).toBe(1);
+  it('Sort and fit: the pile refills as pieces are filed, the trays do not count, and a turned table keeps each piece in its tray', () => {
+    const r = new Round({ board: { rows: 4, cols: 6, seed: 5 }, time: 60, target: 1e9, curios: [], boss: null, memo: {}, duo: { sorter: 0 } });
+    r.running = true;
+    const pile = () => r.loose().filter((c) => !r.passed.has(c.members[0]!)).length;
+    expect(pile()).toBe(r.pileRoom);
+    const p = r.loose()[0]!.members[0]!, k = r.trays.findIndex((t) => t.cells.has(p));
+    expect(kind(fileIn(r, p, k), 'passed')).toBeTruthy();
+    expect(pile()).toBe(r.pileRoom);
+    expect(r.loose().length).toBe(r.pileRoom + 1);
+    for (const c of r.loose()) if (!r.passed.has(c.members[0]!)) expect(c.x + (c.members[0]! % 6)).toBeLessThan(0); // the pile lies left of the canvas
+    r.arrange(true);
+    expect(r.trayOf(r.table.clusterOf(p))).toBe(k);
+    expect(r.trayBoxes()[k]!.y).toBeGreaterThan(4); // under the canvas
+  });
+
+  it('Sorted by Place: the next level is sorted another way when it can be', () => {
+    const layout = makeLayout(4, 6), cells = layout.cells, regions = cells.map((p) => (p < 12 ? 'sky' : p >= 18 ? 'greenery' : null));
+    const parts = traysFor({ cells, layout, regions, most: 3 });
+    expect(parts.sort).toBe('parts');
+    expect(parts.trays.map((t) => t.kind)).toEqual(['sky', 'greenery', 'rest']);
+    expect(traysFor({ cells, layout, regions, most: 2 }).trays.map((t) => t.kind)).toEqual(['sky', 'rest']);
+    expect(traysFor({ cells, layout, regions, most: 3, last: 'parts' }).sort).toBe('edges');
+    expect(traysFor({ cells, layout, most: 3 }).sort).toBe('edges');
+    expect(traysFor({ cells, layout, most: 3, last: 'edges' }).sort).toBe('place');
+    const thirds = traysFor({ cells, layout, most: 3, thirds: true }).trays;
+    expect(thirds.map((t) => [...t.cells].map((p) => p % 6).sort()[0])).toEqual([0, 2, 4]);
+    const odd = traysFor({ cells: makeLayout(3, 3).cells, layout: makeLayout(3, 3), most: 2, last: 'edges' }).trays; // the middle column belongs to both
+    expect(odd[0]!.cells.has(1) && odd[1]!.cells.has(1)).toBe(true);
+    expect(accepts(thirds[0]!, [0, 1, 2])).toBe(true);
+    expect(accepts(thirds[0]!, [1, 2, 3])).toBe(false);
+    for (const tall of [false, true]) for (const k of [2, 3]) {
+      const boxes = trayBoxes(k, 5, 7, tall);
+      for (const b of boxes) { expect(slotsIn(b).length).toBeGreaterThanOrEqual(2); if (tall) expect(b.y).toBeGreaterThan(5); else expect(b.x).toBeGreaterThan(7); }
+    }
   });
 
   it('Builder and Warden: the warden places nothing, and pins three groups at most', () => {
@@ -238,17 +267,6 @@ describe('the challenges at the table', () => {
     expect(r.reachMid).toBeCloseTo(8 / 3);
   });
 
-  it('Sorted by Side: a group handed over on the wrong side of the table stays unlit', () => {
-    const r = make({ duo: { sorter: 0, sides: true } }), p = 0; // piece 0 belongs top left
-    const c = r.table.clusterOf(p), was = { x: c.x, y: c.y };
-    r.table.move(c, 10, 0); // to the right of the canvas
-    expect(kind(r.drop(c, 0, was), 'kept')?.why).toBe('side');
-    expect(r.mayGrab(1, r.table.clusterOf(p))).toBe(false);
-    const d = r.table.clusterOf(p), from = { x: d.x, y: d.y };
-    r.table.move(d, -10, 0); // to the left, its side
-    expect(kind(r.drop(d, 0, from), 'passed')).toBeTruthy();
-    expect(r.mayGrab(1, r.table.clusterOf(p))).toBe(true);
-  });
 });
 
 describe('long messages between devices', () => {

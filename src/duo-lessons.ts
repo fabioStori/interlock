@@ -2,6 +2,8 @@
 import { CHALLENGES, firstAt, leadAt, magpieWait, PLAYER_CSS, type Challenge, type DuoAt } from './core/duo';
 import { bossOf } from './core/items';
 import { esc } from './cards';
+import { signAt } from './tray-signs';
+import type { TrayKind } from './core/trays';
 
 /** A lesson: a rule, or the boss's twist on it. */
 export type Fresh = Challenge | 'boss';
@@ -21,6 +23,8 @@ export const canvas = (x: number, y: number, w: number, h: number, stroke = '#c9
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#f4ecd8" stroke="${stroke}" stroke-width="3"/>` +
   Array.from({ length: Math.floor(w / 16) - 1 }, (_, k) => `<line x1="${x + 16 * (k + 1)}" y1="${y + 2}" x2="${x + 16 * (k + 1)}" y2="${y + h - 2}" stroke="#0001"/>`).join('') +
   Array.from({ length: Math.floor(h / 16) - 1 }, (_, k) => `<line x1="${x + 2}" y1="${y + 16 * (k + 1)}" x2="${x + w - 2}" y2="${y + 16 * (k + 1)}" stroke="#0001"/>`).join('');
+/** A tray of Sort and fit, with its sign in the corner. */
+export const tray = (x: number, y: number, w: number, h: number, kind: TrayKind, n = 2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#3a3150" fill-opacity=".14" stroke="${INK}" stroke-width="2"/>${signAt(kind, x + 3, y + 2, 13, n)}`;
 export const piece = (x: number, y: number, fill = SKY) => `<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="${fill}" stroke="${INK}" stroke-width="1.5"/>`;
 /** A piece lit in a player's colour: theirs to take. */
 export const lit = (x: number, y: number, colour: string, fill = SKY) => `<rect x="${x - 4}" y="${y - 4}" width="24" height="24" rx="6" fill="${colour}" opacity=".45"/>${piece(x, y, fill)}<rect x="${x}" y="${y}" width="16" height="16" rx="3" fill="none" stroke="${colour}" stroke-width="3"/>`;
@@ -60,12 +64,12 @@ function lesson(c: Challenge, at: DuoAt, who: Who): Lesson {
     case 'relay': return {
       title: 'Sort and fit',
       steps: [
-        [svg(canvas(84, 14, 64, 72, B) + piece(10, 30) + piece(36, 52, SAND) + hand(44, 60, A) + arrow(38, 48, 30, 40, A) + no(116, 50)),
-          `${a} sorts: picks up loose pieces and joins them beside the canvas. ${a} can’t place pieces on the canvas.`],
-        [svg(canvas(84, 14, 64, 72, B) + lit(18, 40, B) + lit(18, 56, B, SAND) + hand(48, 56, A) + arrow(46, 46, 38, 48, A)),
-          `A group lights up in ${b}’s colour once ${a} joins it to another or carries it two places or more: it has been handed over. ${a} can hand over three single pieces a level, and each join gives one back.`],
-        [svg(canvas(84, 14, 64, 72, B) + lit(12, 22, B) + hand(20, 30, B) + arrow(32, 32, 98, 40, B) + piece(18, 66, SAND) + no(40, 74)),
-          `${b} fits: places only lit pieces on the canvas, which is outlined in ${b}’s colour. Placing one within 2 seconds of the handover adds flow.`],
+        [svg(piece(8, 24) + piece(8, 48, SAND) + piece(8, 72, LEAF) + canvas(40, 14, 64, 72, B) + tray(114, 6, 42, 42, 'sky') + tray(114, 52, 42, 42, 'rest') + piece(132, 26) + hand(30, 30, A) + arrow(34, 22, 124, 22, A)),
+          `${a} sorts: takes loose pieces from the pile and files each in its tray, beside the canvas. Each level says how: by part of the painting, like sky and the rest; edges and middle; or left and right.`],
+        [svg(piece(8, 40) + canvas(40, 14, 64, 72, B) + tray(114, 6, 42, 42, 'sky') + tray(114, 52, 42, 42, 'rest') + piece(132, 26) + piece(126, 72, SAND) + piece(138, 22, SAND) + no(146, 22) + arrow(126, 40, 20, 52, A) + word(72, 98, 'Not sky', '#d64545', 12)),
+          `A piece in the wrong tray goes back to the pile and rests a moment before ${a} can take it again. A full tray takes no more: two to four pieces, or one group.`],
+        [svg(piece(8, 66, SAND) + no(30, 74) + canvas(40, 14, 64, 72, B) + tray(114, 6, 42, 42, 'sky') + lit(132, 26, B) + hand(140, 34, B) + arrow(126, 34, 76, 40, B)),
+          `${b} fits: places only pieces from the trays on the canvas, which is outlined in ${b}’s colour, and can’t take from the pile. Placing one within 2 seconds of its filing adds flow.`],
       ],
     };
     case 'reach': return {
@@ -142,7 +146,7 @@ function twist(at: DuoAt, who: Who, oneScreen: boolean): Lesson {
     halves: svg(canvas(10, 20, 56, 56) + side(10, 20, 28, 28, P0) + side(38, 48, 28, 28, P0) + side(38, 20, 28, 28, P1) + side(10, 48, 28, 28, P1) + arrow(72, 48, 88, 48) + canvas(94, 20, 56, 56) + side(94, 20, 28, 28, P1) + side(122, 48, 28, 28, P1) + side(122, 20, 28, 28, P0) + side(94, 48, 28, 28, P0)),
     reach: svg(canvas(20, 10, 120, 80) + side(20, 10, 40, 80, P0) + side(60, 10, 80, 80, P1) + line(60) + arrow(64, 50, 76, 50) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#fff" stroke-width="2" stroke-dasharray="2 4" opacity=".7"/>' + arrow(84, 50, 96, 50) + '<line x1="100" y1="4" x2="100" y2="96" stroke="#fff" stroke-width="2" stroke-dasharray="2 4" opacity=".7"/>'),
     briefs: svg(`<rect x="10" y="24" width="64" height="40" rx="6" fill="#fff" stroke="${GREY}" stroke-width="2.5" stroke-dasharray="6 4"/>` + word(42, 49, 'Missed', GREY, 12) + `<rect x="86" y="24" width="64" height="40" rx="6" fill="#fff" stroke="${INK}" stroke-width="2.5"/>` + word(118, 49, 'Next', INK, 12) + word(42, 88, '−5 seconds', '#d64545', 13)),
-    relay: svg(canvas(56, 26, 48, 48, B) + '<line x1="80" y1="4" x2="80" y2="96" stroke="#0003" stroke-width="2" stroke-dasharray="4 4"/>' + `<rect x="62" y="32" width="12" height="12" fill="${SKY}" opacity=".6"/>` + lit(16, 30, B) + arrow(34, 38, 60, 38, B) + piece(126, 60) + no(134, 50) + hand(24, 70, A)),
+    relay: svg(canvas(8, 14, 72, 54, B) + [32, 56].map((x) => `<line x1="${x}" y1="10" x2="${x}" y2="72" stroke="#0004" stroke-width="2" stroke-dasharray="4 4"/>`).join('') + tray(90, 4, 66, 28, 'left', 3) + tray(90, 36, 66, 28, 'centre', 3) + tray(90, 68, 66, 28, 'right', 3) + piece(112, 8) + piece(130, 76, SAND) + word(44, 90, '−2 seconds', '#d64545', 13)),
     eyes: svg(dark),
     warden: svg(piece(30, 50) + piece(60, 62, SAND) + piece(100, 40, LEAF) + bird(108, 22) + bird(60, 30) + arrow(110, 36, 140, 12) + word(40, 20, '5 s', INK, 16)),
     sweep: svg(canvas(20, 14, 120, 72) + varnish(48) + varnish(112) + arrow(52, 50, 70, 50, '#e0a91f') + arrow(108, 50, 90, 50, '#e0a91f')),

@@ -300,7 +300,7 @@ export const DUO_BOSSES: Boss[] = [
   { id: 'corners', name: 'The Corners Turn', text: 'The corners change hands at each new level: blue becomes orange, and orange blue', rules: {} },
   { id: 'line', name: 'The Moving Line', text: 'The middle line moves at each level: a third of the way across, then half way, then two thirds', rules: {} },
   { id: 'back-to-back', name: 'Back to Back', text: 'One brief after another, with hardly a pause, and a missed one costs 5 seconds', rules: {} },
-  { id: 'by-side', name: 'Sorted by Side', text: 'A group lights up only when put down on the side of the table nearest its place', rules: {} },
+  { id: 'by-place', name: 'Sorted by Place', text: 'Three trays, one for each third of the canvas: left, centre and right. A piece in the wrong tray costs 2 seconds', rules: {} },
   { id: 'eyes', name: 'Eyes and Hands', text: 'The room is dark. The Eyes carry the lamp and move nothing; the Hands move pieces only where the lamp shines', rules: { dark: 'lamp' },
     one: { name: 'The Dark Room', text: 'The room is dark. Loose pieces are lit only near each hand' } },
   { id: 'magpies', name: 'The Magpies', by: 'crow', text: 'Every 5 seconds a magpie carries a loose piece back to the box. The Warden pins groups where no magpie can take them', rules: { thief: 5 } },

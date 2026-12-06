@@ -22,7 +22,7 @@ export const CHALLENGES: Record<Challenge, ChallengeInfo> = {
   halves: { name: 'Halves', goal: 1.8, bossGoal: 1.6, boss: 'corners', from: 1 },
   reach: { name: 'Reach', goal: 1.15, bossGoal: 1.05, boss: 'line', from: 1 },
   briefs: { name: 'Briefs', goal: 1.5, bossGoal: 1.4, boss: 'back-to-back', from: 1 },
-  relay: { name: 'Sort and fit', goal: 1.4, bossGoal: 1.3, boss: 'by-side', from: 2 },
+  relay: { name: 'Sort and fit', goal: 1.4, bossGoal: 1.3, boss: 'by-place', from: 2 },
   warden: { name: 'Builder and Warden', goal: 1.35, bossGoal: 1.3, boss: 'magpies', from: 2 },
   sweep: { name: 'Varnishing', goal: 1.5, bossGoal: 1.45, boss: 'exhibition', from: 2 },
   eyes: { name: 'Eyes and Hands', goal: 1.25, bossGoal: 1.2, boss: 'eyes', from: 2, two: true },
@@ -81,7 +81,7 @@ export function corners(layout: Layout): number[] {
 export function duoRules(at: DuoAt, layout: Layout): Pick<RoundSpec, 'duo' | 'briefs' | 'sweep' | 'rules' | 'by'> {
   const has = (c: Challenge) => at.challenges.includes(c), lead = leadAt(at.i, at.swap), duo: DuoSpec = {};
   if (has('halves')) { duo.owner = at.swap ? corners(layout).map((p) => 1 - p) : corners(layout); if (twisted(at, 'halves')) duo.turn = true; }
-  if (has('relay')) { duo.sorter = lead; if (twisted(at, 'relay')) duo.sides = true; }
+  if (has('relay')) { duo.sorter = lead; if (twisted(at, 'relay')) duo.thirds = true; }
   if (has('reach')) { duo.reach = true; if (at.swap) duo.left = 1; if (twisted(at, 'reach')) duo.shift = true; }
   if (has('eyes')) duo.eyes = lead;
   if (has('warden')) duo.warden = lead;
@@ -94,7 +94,7 @@ export function challengeLines(at: DuoAt, names: readonly string[]): string[] {
   const { i, swap } = at, a = names[leadAt(i, swap)]!, b = names[1 - leadAt(i, swap)]!, l = names[firstAt(swap)]!, r = names[1 - firstAt(swap)]!;
   const lines: Record<Challenge, string> = {
     halves: `${names[firstAt(swap)]} has the two blue corners, ${names[1 - firstAt(swap)]} the two orange ones. Pieces you place in your own corners pay up to double${twisted(at, 'halves') ? '. At each new level the corners change hands' : ''}`,
-    relay: `${a} joins loose pieces beside the canvas but can’t place any. A group lights up in ${b}’s colour once ${a} joins it or carries it two places, and ${b} places only lit pieces. Single pieces: three a level, one back for each join. Placing one within 2 seconds adds flow${twisted(at, 'relay') ? '. A group lights up only when put down on the side of the table nearest its place' : ''}`,
+    relay: twisted(at, 'relay') ? `${a} files loose pieces in three trays, one for each third of the canvas: left, centre and right. A piece in the wrong tray costs 2 seconds. ${b} places only pieces from the trays` : `${a} files loose pieces in the trays beside the canvas, by part of the painting, edges or place; each level says how. ${a} can’t place any. ${b} places only pieces from the trays. Placing one within 2 seconds of its filing adds flow`,
     reach: `${l} works the left side, outlined in ${swap ? 'orange' : 'blue'}, ${r} the right, in ${swap ? 'blue' : 'orange'}. No hand crosses the middle line, so leave pieces near it for the other${twisted(at, 'reach') ? '. At each new level the line moves: a third of the way across, then half way, then two thirds' : ''}`,
     briefs: twisted(at, 'briefs') ? 'One brief after another, each with its own short clock. Each one met pays points and 5 seconds; each one missed costs 5 seconds' : 'Now and then a side goal with its own short clock. Each one met pays points and 5 seconds; a missed one costs nothing',
     sweep: twisted(at, 'sweep') ? 'Two varnish lines cross the canvas each level, one from each side, meeting in the middle. Empty places they pass go grey for good' : 'Part way through each level, a varnish line crosses the canvas from left to right. Empty places it passes go grey for good',

@@ -45,7 +45,9 @@ describe('lessons for two', () => {
   });
 
   it('name who does what in the rule lines', () => {
-    expect(challengeLines(at(1, 'relay'), ['Ana', 'Ben'])[0]).toContain('Ben joins loose pieces');
-    expect(challengeLines(at(1, 'relay'), ['Ana', 'Ben'])[0]).toContain('Ana places only lit pieces');
+    expect(challengeLines(at(1, 'relay'), ['Ana', 'Ben'])[0]).toContain('Ben files loose pieces in the trays');
+    expect(challengeLines(at(1, 'relay'), ['Ana', 'Ben'])[0]).toContain('Ana places only pieces from the trays');
+    expect(challengeLines(at(6, 'relay', { boss: true }), ['Ana', 'Ben'])[0]).toContain('left, centre and right');
+    expect(lessonHtml('relay', at(1, 'relay'), ['Ana', 'Ben'])).toContain('files each in its tray');
   });
 });

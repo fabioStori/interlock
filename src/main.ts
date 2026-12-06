@@ -797,7 +797,7 @@ async function main(): Promise<void> {
     if (mode === 'duo') pause(); // two clocks: the game waits on the pause card for both
     guideStopped = playing && !paused;
     if (guideStopped) { paused = true; view.release(); }
-    const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics', duo: 'campaign' };
+    const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics', duo: 'duo' };
     turnTo(guide, document.querySelector('#card .form') ? 'custom' : document.body.classList.contains('title') && mode !== 'campaign' ? 'basics' : here[mode]);
     guide.showModal();
     music.hush(true);

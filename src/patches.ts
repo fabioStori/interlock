@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.39', date: '5 December 2026', title: 'Sorting trays',
+    notes: [
+      'Sort and fit is new. The sorter takes loose pieces from a pile on one side of the canvas and files each in a tray on the other side; the fitter places only pieces from the trays. The sorter always has pieces to sort, and the old count of single hand-overs is gone.',
+      'Each level has two or three trays, each with its sign and name, and says how to sort: by part of the painting (sky, water, greenery, figures and the rest), edges and middle, or left and right. The next level is sorted another way when it can be.',
+      'A piece in the wrong tray goes back to the pile and rests a moment. A tray holds a few pieces or one group. A tray lights up when a piece goes in, and shakes when one is turned away.',
+      'The boss of Sort and fit is now Sorted by Place: three trays for the thirds of the canvas, and a wrong tray costs 2 seconds.',
+      'New picture lessons for Sort and fit and its boss, and the guide has a new page, Two players, with every challenge and its boss.',
+    ],
+  },
+  {
     version: 'v0.38', date: '5 December 2026', title: 'Briefs you can see',
     notes: [
       'A brief now shows in its own card under the score, with what it asks, how far you are, and a bar for the time it has left. The table leaves room for it, on a phone too, where briefs were not shown before.',

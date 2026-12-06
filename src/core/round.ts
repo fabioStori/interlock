@@ -7,6 +7,7 @@ import { makeLayout, type Layout } from './layout.ts';
 import { SUBJECTS, type Subject } from './marks.ts';
 import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, type Kind } from './living.ts';
 import { BORROWED_PAINT, GOLD_LEAF } from './mix.ts';
+import { accepts, mostTrays, REST_SECONDS, slotsIn, SORT_SIDE, TRAY_TAB, trayBoxes, traysFor, WRONG_SECONDS, type Box, type Sort, type Tray } from './trays.ts';
 import { booster, bossOf, curio, LIT_NUMBERS, modsFor, powerOf, valueOf, type Boss, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
 
 export type Special = 'row' | 'col' | 'bomb' | 'prism';
@@ -47,10 +48,10 @@ export type GameEvent =
   | { type: 'taken'; piece: number; x: number; y: number; dealt: number[] }
   /** A boss moved the loose pieces: where each lay before. */
   | { type: 'stirred'; moves: { piece: number; x: number; y: number }[] }
-  /** Two players: the sorter put pieces down for the fitter. */
-  | { type: 'passed'; pieces: number[] }
-  /** Two players: the sorter put a piece down but it was not handed over: it moved too little, or no hand-overs of one piece are left. */
-  | { type: 'kept'; piece: number; why: 'near' | 'spent' | 'side' }
+  /** Two players: the sorter filed pieces in a tray for the fitter. */
+  | { type: 'passed'; pieces: number[]; tray: number }
+  /** Two players: the sorter put a group in a tray it does not belong in, or one too full for it. It goes back; a wrong tray may cost seconds. */
+  | { type: 'kept'; piece: number; why: 'tray' | 'full'; tray: number; seconds: number }
   /** A side goal began, was met or ran out. */
   | { type: 'brief'; brief: Brief; state: 'new' | 'done' | 'failed'; points: number; seconds: number }
   /** A supply given for placing, at a crowded show. */
@@ -129,7 +130,7 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
 export interface DuoSpec {
   /** A split canvas: whose each cell is. Placing your own pieces pays up to double. */
   owner?: readonly number[];
-  /** Sorter and Fitter: this player sorts and passes; the other places only pieces that were passed. */
+  /** Sort and fit: this player files pieces in trays; the other places only pieces from the trays. */
   sorter?: number;
   /** Builder and Warden: this player pins pieces where no boss can touch them, and places none. */
   warden?: number;
@@ -143,8 +144,8 @@ export interface DuoSpec {
   turn?: boolean;
   /** Under Reach, the middle line moves at each level: a third across, half, two thirds. */
   shift?: boolean;
-  /** Sort and fit: a group lights up only when put down on the side of the table nearest its place. */
-  sides?: boolean;
+  /** Sort and fit, the boss: the trays are the thirds of the canvas, and a wrong tray costs seconds. */
+  thirds?: boolean;
 }
 /** A side goal against the clock. */
 export interface Brief { kind: 'place' | 'edge' | 'part' | 'group' | 'clean'; need: number; got: number; time: number; left: number; part?: Kind }
@@ -159,12 +160,8 @@ export function briefText(b: Brief): string {
     case 'clean': return `No mistakes for ${b.time} seconds`;
   }
 }
-/** Seconds after a pass in which placing it counts as a relay. */
+/** Seconds after a piece is filed in which placing it counts as a relay. */
 export const RELAY_SECONDS = 2;
-/** How far, in places, the sorter must move a group for it to count as handed over, unless it joins another. */
-export const PASS_REACH = 1.5;
-/** Single pieces the sorter may hand over each level; each join brings one back. */
-export const HANDOVERS = 3;
 /** Groups the warden can keep pinned at once. */
 export const PINS = 3;
 /** How far a hand reaches past the middle of the canvas, in cells. */
@@ -257,10 +254,13 @@ export class Round {
   /** Two players: whose drop is being judged, and who placed last. */
   private by = 0;
   private lastBy = -1;
-  /** Pieces the sorter passed, and when. */
+  /** Pieces the sorter filed in a tray, and when. */
   readonly passed = new Map<number, number>();
-  /** Single pieces the sorter may still hand over this level. */
-  handovers = HANDOVERS;
+  /** Sort and fit: the trays of the level in play, and how it is sorted. */
+  trays: Tray[] = [];
+  sort: Sort | null = null;
+  /** Pieces put in a wrong tray, and until when they rest. */
+  readonly resting = new Map<number, number>();
   /** Pinned groups, oldest first: one piece of each. */
   pins: number[] = [];
   /** For the plaque, by player: pieces placed of each part and in all ('all'), the biggest group ('best') and mistakes ('slips'). */
@@ -360,10 +360,44 @@ export class Round {
     if (!d) return true;
     if (d.eyes === player) return false;
     if (d.sorter !== undefined && d.sorter !== player && !c.members.some((p) => this.passed.has(p))) return false;
+    if (d.sorter === player && c.members.some((p) => (this.resting.get(p) ?? -1) > this.elapsed)) return false;
     return this.reachX(player, c, c.x) === c.x;
   }
   /** Players who sort or ward put pieces down, never on the canvas. */
   passes(player: number): boolean { const d = this.spec.duo; return !!d && (d.sorter === player || d.warden === player); }
+  /** Sort and fit is played: pieces are filed in trays. */
+  get sorting(): boolean { return this.spec.duo?.sorter !== undefined && this.trays.length > 0; }
+  /** Loose pieces the box keeps out for the sorter, not counting those in the trays. */
+  get pileRoom(): number { return this.mods.capacity; }
+  /** Where the trays lie now. */
+  trayBoxes(): Box[] { return trayBoxes(this.trays.length, this.board.rows, this.board.cols, this.tall); }
+  /** The tray a group lies in, by its middle, or -1. */
+  trayOf(c: Cluster): number { const [x, y] = this.centreOf(c); return this.trayBoxes().findIndex((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); }
+  /** Pieces lying in a tray, without one group. */
+  private inTray(k: number, but?: Cluster): [number, number][] {
+    const { cols } = this.board, out: [number, number][] = [];
+    for (const c of this.loose()) if (c !== but && !this.holding.has(c) && this.trayOf(c) === k) for (const q of c.members) out.push([c.x + (q % cols), c.y + Math.floor(q / cols)]);
+    return out;
+  }
+  /** A group put in a tray: a single piece to the free place nearest, a group to the middle. */
+  private file(c: Cluster, k: number): void {
+    const { cols } = this.board, box = this.trayBoxes()[k]!, [cx, cy] = this.centreOf(c);
+    if (c.members.length === 1) {
+      const p = c.members[0]!, taken = this.inTray(k, c), at = [cx - 0.5, cy - 0.5] as const;
+      const free = slotsIn(box).filter(([x, y]) => !taken.some(([a, b]) => Math.abs(a - x) < 0.6 && Math.abs(b - y) < 0.6)).sort((u, v) => Math.hypot(u[0] - at[0], u[1] - at[1]) - Math.hypot(v[0] - at[0], v[1] - at[1]))[0];
+      if (free) { this.table.move(c, free[0] - (p % cols), free[1] - Math.floor(p / cols)); return; }
+    }
+    this.table.move(c, c.x + box.x + box.w / 2 - cx, c.y + box.y + (box.h + TRAY_TAB) / 2 - cy);
+  }
+  /** Sort and fit: how the level in play is sorted, and its trays. */
+  private chooseTrays(): void {
+    const d = this.spec.duo;
+    if (d?.sorter === undefined) { this.trays = []; return; }
+    const { rows, cols } = this.board, most = Math.min(mostTrays(rows, cols, false), mostTrays(rows, cols, true));
+    const t = traysFor({ cells: [...this.active], layout: this.layout, regions: this.spec.regions, most, thirds: d.thirds, last: this.sort });
+    this.trays = t.trays;
+    this.sort = t.sort;
+  }
   /** The warden pins a group where it lies, or unpins it. No boss touches a pinned group. */
   pin(player: number, c: Cluster): boolean {
     if (this.spec.duo?.warden !== player || c.locked || this.hidden(c.members[0]!)) return false;
@@ -415,7 +449,8 @@ export class Round {
     this.sweep = this.sweeping ? -1 : null;
     this.sweepBack = null;
     this.passed.clear();
-    this.handovers = HANDOVERS;
+    this.resting.clear();
+    this.chooseTrays();
     this.pins = [];
     this.helpWait = this.spec.helper || Infinity;
     this.giftWait = this.spec.gift || Infinity;
@@ -474,11 +509,18 @@ export class Round {
 
   /** Inside the bin, for a cluster where it lies. */
   inBin(c: Cluster): boolean {
-    const b = this.bin, { cols } = this.board;
+    const b = this.bin;
     if (!b) return false;
-    const x = c.x + c.members.reduce((a, p) => a + (p % cols) + 0.5, 0) / c.members.length, y = c.y + c.members.reduce((a, p) => a + Math.floor(p / cols) + 0.5, 0) / c.members.length;
+    const [x, y] = this.centreOf(c);
     return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
   }
+  /** The middle of a group where it lies, in cells. */
+  private centreOf(c: Cluster): [number, number] {
+    const { cols } = this.board, n = c.members.length;
+    return [c.x + c.members.reduce((a, p) => a + (p % cols) + 0.5, 0) / n, c.y + c.members.reduce((a, p) => a + Math.floor(p / cols) + 0.5, 0) / n];
+  }
+  /** Some piece of the group lies over the canvas. */
+  private overCanvas(c: Cluster): boolean { const { cols } = this.board; return c.members.some((p) => this.layout.inside(c.x + (p % cols) + 0.5, c.y + Math.floor(p / cols) + 0.5) >= 0); }
   /** A fake is torn up and the real piece comes back. Anything else in the bin is a mistake. */
   private tear(c: Cluster): GameEvent[] {
     const p = c.members[0]!;
@@ -760,7 +802,7 @@ export class Round {
   }
 
   /** Loose single pieces a boss may touch: not held, not fakes. */
-  private strays(): Cluster[] { return this.loose().filter((c) => c.members.length === 1 && !this.holding.has(c) && !this.pinned(c) && !this.forged.has(c.members[0]!)); }
+  private strays(): Cluster[] { return this.loose().filter((c) => c.members.length === 1 && !this.holding.has(c) && !this.pinned(c) && !this.forged.has(c.members[0]!) && !this.passed.has(c.members[0]!)); }
   /** Carries one loose piece back to the bottom of the box; the box deals in its place. */
   private steal(): GameEvent[] {
     const all = this.strays(), c = all[Math.floor(this.trick() * all.length)];
@@ -795,41 +837,42 @@ export class Round {
   /** `player` is whose hand let go, when two play, and `from` where the group was picked up. */
   drop(cluster: Cluster, player = 0, from?: { x: number; y: number }): GameEvent[] {
     this.by = player;
-    const touched = this.commission.size > 0 && cluster.members.some((p) => this.commission.has(p)), out = this.passes(player) ? this.pass(cluster, from) : this.dropping(cluster);
+    const touched = this.commission.size > 0 && cluster.members.some((p) => this.commission.has(p)), out = this.passes(player) ? this.pass(cluster) : this.aside(cluster) ? [{ type: 'back', piece: cluster.members[0]! } as GameEvent] : this.dropping(cluster);
     if (touched && out.some((e) => e.type === 'mistake')) this.spoiled = true;
     if (this.failed) { out.push(this.missed(this.failed)); this.failed = null; }
     return out;
   }
-  /** A sorter or warden puts a group down beside the canvas, and may join it to others there. Over the canvas it goes back. */
-  private pass(cluster: Cluster, from?: { x: number; y: number }): GameEvent[] {
-    if (cluster.locked || this.over || this.between) return [];
-    const { cols } = this.board;
-    if (this.inBin(cluster) || cluster.members.some((p) => this.layout.inside(cluster.x + (p % cols) + 0.5, cluster.y + Math.floor(p / cols) + 0.5) >= 0)) return [{ type: 'back', piece: cluster.members[0]! }];
-    const far = !from || Math.hypot(cluster.x - from.x, cluster.y - from.y) >= PASS_REACH;
-    const result = this.table.release(cluster), members = result.cluster.members;
-    if (this.spec.duo?.sorter !== this.by) return result.joined ? this.joined(result.cluster, result.joined) : [];
-    const wrong = !!this.spec.duo.sides && !this.bySide(result.cluster);
-    if (result.joined) { // a join is sorting done: the whole group goes over, and a single hand-over comes back
-      this.handovers = Math.min(HANDOVERS, this.handovers + 1);
-      if (wrong) { for (const p of members) this.passed.delete(p); return [...this.joined(result.cluster, result.joined), { type: 'kept', piece: members[0]!, why: 'side' }]; }
-      for (const p of members) this.passed.set(p, this.elapsed);
-      return this.joined(result.cluster, result.joined);
-    }
-    const lit = members.some((p) => this.passed.has(p));
-    if (wrong) { for (const p of members) this.passed.delete(p); return [{ type: 'kept', piece: members[0]!, why: 'side' }]; }
-    if (!far) return lit ? [] : [{ type: 'kept', piece: members[0]!, why: 'near' }];
-    if (members.length === 1 && !lit) {
-      if (this.handovers <= 0) return [{ type: 'kept', piece: members[0]!, why: 'spent' }];
-      this.handovers--;
-    }
-    for (const p of members) this.passed.set(p, this.elapsed);
-    return [{ type: 'passed', pieces: [...members] }];
+  /** Sort and fit: the fitter put a group down beside the canvas, where only the sorter works. It goes back. */
+  private aside(c: Cluster): boolean {
+    return this.sorting && this.spec.duo!.sorter !== this.by && !c.locked && !this.over && !this.between && !this.inBin(c) && !this.overCanvas(c);
   }
-  /** Sorted by side: the group lies on the same side of the canvas's middle as its place. */
-  bySide(c: Cluster): boolean {
-    const { cols, rows } = this.board, n = c.members.length, cx = cols / 2, cy = rows / 2;
-    const hx = c.members.reduce((a, p) => a + (p % cols) + 0.5, 0) / n, hy = c.members.reduce((a, p) => a + Math.floor(p / cols) + 0.5, 0) / n;
-    return (c.x + hx - cx) * (hx - cx) + (c.y + hy - cy) * (hy - cy) >= 0;
+  /** A sorter or warden puts a group down beside the canvas, and may join it to others there. Over the canvas it goes back. The sorter files groups in trays. */
+  private pass(cluster: Cluster): GameEvent[] {
+    if (cluster.locked || this.over || this.between) return [];
+    const first = cluster.members[0]!, members = [...cluster.members];
+    if (this.inBin(cluster) || this.overCanvas(cluster)) return [{ type: 'back', piece: first }];
+    const k = this.sorting && this.spec.duo?.sorter === this.by ? this.trayOf(cluster) : -1;
+    if (k < 0) {
+      for (const p of members) this.passed.delete(p);
+      const result = this.table.release(cluster);
+      return result.joined ? this.joined(result.cluster, result.joined) : [];
+    }
+    if (!accepts(this.trays[k]!, members)) { // a wrong tray: back to the pile, to rest a moment
+      const until = this.elapsed + REST_SECONDS, seconds = this.spec.duo!.thirds ? -WRONG_SECONDS : 0;
+      for (const p of members) this.resting.set(p, until);
+      if (seconds) this.clock = Math.max(0.5, this.clock + seconds);
+      return [{ type: 'back', piece: first }, { type: 'kept', piece: first, why: 'tray', tray: k, seconds }];
+    }
+    const used = this.inTray(k, cluster).length, room = slotsIn(this.trayBoxes()[k]!).length;
+    if (used > 0 && used + members.length > room) return [{ type: 'back', piece: first }, { type: 'kept', piece: first, why: 'full', tray: k, seconds: 0 }];
+    const again = members.every((p) => this.passed.has(p));
+    this.file(cluster, k);
+    const result = this.table.release(cluster), all = result.cluster.members;
+    for (const p of all) if (!this.passed.has(p) || !again) this.passed.set(p, this.elapsed);
+    const out = result.joined ? this.joined(result.cluster, result.joined) : [];
+    if (!again) out.push({ type: 'passed', pieces: [...all], tray: k });
+    this.deal(); // the pile fills up again
+    return out;
   }
   private dropping(cluster: Cluster): GameEvent[] {
     if (cluster.locked) return [];
@@ -1257,23 +1300,26 @@ export class Round {
   }
 
   private deal(): void {
-    while (this.box.length && this.loose().reduce((a, c) => a + c.members.length, 0) < this.mods.capacity) this.dealPiece(this.box.shift()!);
+    const room = this.sorting ? this.pileRoom : this.mods.capacity, count = () => this.loose().reduce((a, c) => a + c.members.filter((p) => !this.passed.has(p)).length, 0);
+    while (this.box.length && count() < room) this.dealPiece(this.box.shift()!);
   }
 
   /** Loose pieces lie above and below the canvas instead of beside it. Only where they lie changes, never which come or when. */
   tall = false;
   /** For a screen turned round: lays the loose pieces out again. Joined ones stay together. */
   arrange(tall: boolean): void {
+    const { rows, cols } = this.board, all = this.loose().filter((c) => !this.holding.has(c));
+    const filed = this.sorting ? all.map((c) => [c, this.trayOf(c)] as const).filter(([, k]) => k >= 0) : [], loose = all.filter((c) => !filed.some(([f]) => f === c)), single = loose.filter((c) => c.members.length === 1);
     this.tall = tall;
-    const { rows, cols } = this.board, loose = this.loose().filter((c) => !this.holding.has(c)), single = loose.filter((c) => c.members.length === 1);
-    for (const c of single) this.table.move(c, 1000, 1000);
+    for (const c of [...single, ...filed.map(([f]) => f)]) this.table.move(c, 1000, 1000);
+    for (const [c, k] of filed) this.file(c, k);
     for (const c of loose) {
       if (c.members.length === 1) continue;
       const xs = c.members.map((p) => p % cols), ys = c.members.map((p) => Math.floor(p / cols)), [left, right, high, low] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       const before = tall ? c.x + (left + right) / 2 < (cols - 1) / 2 : c.y + (high + low) / 2 < (rows - 1) / 2; // left goes up, right goes down, and back
       const mid = tall ? (cols - left - right - 1) / 2 : (rows - high - low - 1) / 2;
-      if (tall) this.table.move(c, mid, before ? -1.3 - low : rows + 0.3 - high);
-      else this.table.move(c, before ? -1.3 - right : cols + 0.3 - left, mid);
+      if (tall) this.table.move(c, mid, before || this.sorting ? -1.3 - low : rows + 0.3 - high);
+      else this.table.move(c, before || this.sorting ? -1.3 - right : cols + 0.3 - left, mid);
     }
     for (const c of single) { const [x, y] = this.slot(c.members[0]!); this.table.move(c, x, y); }
   }
@@ -1287,8 +1333,10 @@ export class Round {
   private slot(p: number): [number, number] {
     const { rows, cols } = this.board, side = sideOf(cols), taken: [number, number][] = [];
     for (const c of this.loose()) if (!(this.spec.duo && this.holding.has(c))) for (const q of c.members) if (q !== p) taken.push([c.x + (q % cols), c.y + Math.floor(q / cols)]);
-    const n = Math.ceil(this.mods.capacity / 2), along = (this.tall ? cols : rows) - 1, span = Math.max(1.2 * (n - 1), along);
-    const lanes = this.tall ? [[-1.35, 0], [rows + 0.35, 0], [-2.4, 0.7], [rows + 1.4, 0.7]] as const : [[0.3 - side, 0], [cols + side - 1.3, 0], [-1.15, 0.7], [cols + 0.15, 0.7]] as const;
+    const sorting = this.sorting, n = Math.ceil((sorting ? this.pileRoom : this.mods.capacity) / 2), along = (this.tall ? cols : rows) - 1, span = Math.max(1.2 * (n - 1), along);
+    // Sorting, the pile lies on one side only: the trays take the other.
+    const lanes = sorting ? (this.tall ? [[-1.35, 0], [-2.4, 0]] as const : [[0.3 - SORT_SIDE, 0], [-1.55, 0]] as const)
+      : this.tall ? [[-1.35, 0], [rows + 0.35, 0], [-2.4, 0.7], [rows + 1.4, 0.7]] as const : [[0.3 - side, 0], [cols + side - 1.3, 0], [-1.15, 0.7], [cols + 0.15, 0.7]] as const;
     let best: [number, number] = [0, 0], bestD = -9;
     for (const [lane, cost] of lanes)
       for (let j = 0; j < n; j++) {

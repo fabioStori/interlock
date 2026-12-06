@@ -5,6 +5,8 @@ import { curio, touched, valueOf, type Eye } from '../core/items';
 import { RELAY_SECONDS, sideOf, type GameEvent, type Round, type Special, type Work } from '../core/round';
 import { PLAYER_COLOURS } from '../core/duo';
 import { ALIVE, type Kind } from '../core/living';
+import { SORT_SIDE, slotsIn, TRAY_NAMES, TRAY_TAB } from '../core/trays';
+import { signSvg } from '../tray-signs';
 import { LOOKS, type TableLook } from './looks';
 import { sounds, unlockAudio } from '../audio/sounds';
 import { buildAtlas, PAD, type Atlas } from './atlas';
@@ -116,6 +118,10 @@ export class TableView {
   private dim = 0;
   private side = 2.5;
   private trays = new Graphics();
+  /** Sort and fit: the trays the sorter files pieces in, and how each is lit or shaken. */
+  private sortTrays = new Container();
+  private trayKey = '';
+  private trayFx: { glow: number; shake: number; bad: boolean }[] = [];
   /** The layout for an upright phone: loose pieces above and below the canvas. */
   private tall = false;
   /** Little height to spare. */
@@ -248,8 +254,9 @@ export class TableView {
     const room = Math.ceil(this.round.mods.capacity / 2) * 1.2 + 0.4; // what a line of slots takes
     const need = this.round.forgeries ? (this.tall ? 3.35 : 1.3) : 0; // room for the bin
     const duo = !!this.duo; // two tables keep one shape, so that what lies where is the same on both
-    this.side = this.tall ? Math.max(0.35, (room - cols) / 2) : sideOf(cols);
-    this.top = Math.max(need, this.tall ? 1.75 : Math.max(this.tight && !duo ? 0.4 : 0.75, (room + 0.2 - rows) / 2));
+    const sorting = this.round.sorting; // the pile on one side, the trays on the other
+    this.side = this.tall ? Math.max(sorting ? 0.75 : 0.35, (room - cols) / 2) : sorting ? SORT_SIDE : sideOf(cols);
+    this.top = Math.max(need, this.tall ? (sorting ? 3.05 : 1.75) : Math.max(this.tight && !duo ? 0.4 : 0.75, (room + 0.2 - rows) / 2));
     const s = Math.min(aw / ((cols + this.side * 2) * CELL), ah / ((rows + this.top * 2) * CELL));
     if (this.tall && !duo) { this.side = (aw / (s * CELL) - cols) / 2; this.top = Math.max(need, Math.min(3, (ah / (s * CELL) - rows) / 2)); } // what is left over is table too
     this.drawTrays();
@@ -324,6 +331,7 @@ export class TableView {
     this.syncEyes();
     this.syncTwists();
     this.show(events);
+    this.trayEvents(events);
     for (const e of events) if (e.type === 'settled') this.glideHome(e.pieces, e.from, boxed);
     this.onEvents(events);
     return events;
@@ -639,7 +647,8 @@ export class TableView {
 
   private drawBoard(sketch: number): void {
     const w = this.cut.cols * CELL, h = this.cut.rows * CELL, { look } = this, { cells } = this.round.layout, { cols } = this.cut;
-    this.boardLayer.addChild((this.trays = new Graphics()));
+    this.boardLayer.addChild((this.trays = new Graphics()), (this.sortTrays = new Container()));
+    this.trayKey = '';
     // The frame is a stack of outlines around all cells, so it follows any shape.
     const g = new Graphics(), ring = (grow: number, color: number, alpha = 1, dy = 0) => {
       for (const p of cells) g.rect((p % cols) * CELL - grow, Math.floor(p / cols) * CELL - grow + dy, CELL + grow * 2, CELL + grow * 2);
@@ -691,8 +700,62 @@ export class TableView {
     const { look, tall } = this, w = this.cut.cols * CELL, h = this.cut.rows * CELL, side = this.side * CELL, top = this.top * CELL, gap = 0.38 * CELL;
     const [x, y, tw, th] = tall ? [14 - side, 6 - top, w + side * 2 - 28, top - gap] : [6 - side, 14 - top, side - gap, h + top * 2 - 28];
     this.trays.clear();
-    for (const [a, b] of tall ? [[x, y], [x, h + gap - 6]] : [[x, y], [w + gap - 6, y]])
+    const sorting = this.round.sorting; // sorting, the pile lies on one side only
+    const lanes = tall ? [[x, y], [x, h + gap - 6]] : [[x, y], [w + gap - 6, y]];
+    for (const [a, b] of lanes.slice(0, sorting ? 1 : 2))
       this.trays.roundRect(a!, b!, tw, th, 26).fill({ color: look.tray, alpha: look.trayAlpha }).stroke({ width: 2, color: look.trayLine, alpha: 0.25 });
+    this.drawSortTrays();
+  }
+  /** Sort and fit: a tray for each way the level is sorted, with its sign and name, and faint places for single pieces. */
+  private drawSortTrays(): void {
+    const r = this.round, { look } = this;
+    this.trayKey = `${r.level}|${r.tall}|${r.trays.map((t) => t.kind).join()}`;
+    for (const c of this.sortTrays.removeChildren()) c.destroy({ children: true });
+    this.trayFx = r.trays.map(() => ({ glow: 0, shake: 0, bad: false }));
+    if (!r.sorting) return;
+    const boxes = r.trayBoxes(), n = r.trays.length;
+    r.trays.forEach((t, k) => {
+      const b = boxes[k]!, w = b.w * CELL, h = b.h * CELL, tab = TRAY_TAB * CELL, accent = t.kind in KIND_COLORS ? KIND_COLORS[t.kind as Kind] : look.trayLine;
+      const tray = new Container({ label: t.kind }), g = new Graphics();
+      tray.position.set(b.x * CELL, b.y * CELL);
+      g.roundRect(0, 0, w, h, 18).fill({ color: look.tray, alpha: Math.min(0.85, look.trayAlpha + 0.2) }).stroke({ width: 3, color: accent, alpha: 0.75 });
+      g.moveTo(12, tab).lineTo(w - 12, tab).stroke({ width: 2, color: look.trayLine, alpha: 0.2 });
+      for (const [sx, sy] of slotsIn(b)) g.roundRect((sx - b.x) * CELL + 6, (sy - b.y) * CELL + 6, CELL - 12, CELL - 12, 10).fill({ color: look.trayLine, alpha: 0.07 });
+      const sign = new Graphics().svg(signSvg(t.kind, n));
+      sign.scale.set(26 / 32);
+      sign.position.set(10, 4);
+      const name = new Text({ text: TRAY_NAMES[t.kind], style: { fontFamily: 'Arial, sans-serif', fontSize: 21, fontWeight: '800', fill: look.trayLine }, resolution: 2 });
+      name.position.set(42, (tab - name.height) / 2 + 1);
+      const flash = new Graphics().roundRect(0, 0, w, h, 18).fill({ color: 0xffffff });
+      flash.alpha = 0;
+      tray.addChild(g, sign, name, flash);
+      this.sortTrays.addChild(tray);
+    });
+  }
+  /** A tray lights up when a group goes in, and shakes when one is turned away. */
+  private trayEvents(events: readonly GameEvent[]): void {
+    for (const e of events) {
+      const f = (e.type === 'passed' || e.type === 'kept') && this.trayFx[e.tray];
+      if (!f) continue;
+      if (e.type === 'passed') { f.glow = 1; f.bad = false; }
+      else { f.glow = 1; f.shake = 1; f.bad = true; }
+    }
+  }
+  private updateTrays(dt: number): void {
+    const r = this.round;
+    if (`${r.level}|${r.tall}|${r.trays.map((t) => t.kind).join()}` !== this.trayKey) this.drawSortTrays();
+    const boxes = r.sorting ? r.trayBoxes() : [];
+    this.sortTrays.children.forEach((tray, k) => {
+      const f = this.trayFx[k], b = boxes[k];
+      if (!f || !b) return;
+      f.glow = Math.max(0, f.glow - dt * 2.4);
+      f.shake = Math.max(0, f.shake - dt * 3);
+      const flash = tray.children[3] as Graphics;
+      flash.tint = f.bad ? 0xd64545 : PLAYER_COLOURS[1 - (r.spec.duo?.sorter ?? 0)] ?? GOLD;
+      flash.alpha = f.glow * 0.35;
+      tray.x = b.x * CELL + (this.fx.reduced ? 0 : Math.sin(this.time * 46) * 9 * f.shake);
+    });
+    this.sortTrays.alpha = this.trays.alpha;
   }
 
   private drawGhost(): void {
@@ -976,7 +1039,8 @@ export class TableView {
     if (!c || c.locked) return;
     const other = duo.hand(c);
     if (other) duo.say((duo.names[other.p] ?? 'The other hand') + ' has it', x, y);
-    else if (d?.sorter !== undefined && d.sorter !== me) duo.say(`Wait for ${duo.names[d.sorter] ?? 'the sorter'} to hand it over`, x, y);
+    else if (d?.sorter !== undefined && d.sorter !== me) duo.say('Only pieces from the trays', x, y);
+    else if (d?.sorter === me && c.members.some((p) => (this.round.resting.get(p) ?? -1) > this.round.elapsed)) duo.say('It rests a moment', x, y);
     else if (d?.reach) duo.say('Out of reach', x, y);
   }
 
@@ -1118,8 +1182,8 @@ export class TableView {
           piece.oy = Math.abs(piece.oy) < 0.05 ? 0 : piece.oy * decay;
         }
         piece.glow = Math.max(0, piece.glow - dt * 3.2);
-        const handed = passed && !held && !c.locked ? r.passed.get(p) : undefined;
-        if (handed !== undefined) { // handed over: outlined in the fitter's colour, and pulsing while it still adds flow
+        const filed = passed && !held && !c.locked ? r.passed.get(p) : undefined, handed = filed !== undefined && r.elapsed - filed <= RELAY_SECONDS ? filed : undefined;
+        if (handed !== undefined) { // just filed: outlined in the fitter's colour, pulsing while it still adds flow
           if (!piece.handed) {
             const { cols: k } = this.cut, line = this.cut.polygons[p]!.flatMap(([x, y]) => [(x - (p % k)) * CELL, (y - Math.floor(p / k)) * CELL]);
             piece.handed = new Graphics().poly(line).fill({ color: fitter, alpha: 0.16 }).stroke({ width: 9, color: fitter, join: 'round' });
@@ -1127,7 +1191,7 @@ export class TableView {
             if (piece.mark) v.pieces.addChild(piece.mark);
             if (piece.tag) v.pieces.addChild(piece.tag);
           }
-          piece.handed.alpha = r.elapsed - handed <= RELAY_SECONDS && !this.fx.reduced ? 0.75 + Math.sin(this.time * 9) * 0.25 : 0.9;
+          piece.handed.alpha = !this.fx.reduced ? 0.75 + Math.sin(this.time * 9) * 0.25 : 0.9;
         } else if (piece.handed) { piece.handed.destroy(); piece.handed = null; }
         if (!held && this.hint.includes(p)) {
           piece.glow = Math.max(piece.glow, this.fx.reduced ? 0.5 : 0.36 + Math.sin(this.time * 9) * 0.14);
@@ -1160,6 +1224,7 @@ export class TableView {
     this.drawOverlay();
     if (this.round.settled && this.cover) this.cover.alpha = this.fx.reduced ? 0 : Math.max(0, this.cover.alpha - dt * 1.6); // the parts still to come open up
     if (this.round.settled && this.trays) this.trays.alpha = Math.max(0, this.trays.alpha - dt * 0.6);
+    this.updateTrays(dt);
     if (this.varnish?.update(dt)) this.rest();
     if (this.finale?.update(dt)) { this.finale.destroy(); this.finale = null; }
     this.flyers = this.flyers.filter((f) => {

@@ -220,24 +220,49 @@ test('two players can begin with a start: its tools, supplies and rule come with
   expect(errors).toEqual([]);
 });
 
-test('Sort and fit: a piece put back where it lay is not handed over, and the side panel counts single hand-overs', async ({ page }) => {
+test('Sort and fit: the sorter files pieces in trays beside the canvas, a wrong tray sends one back, the fitter takes from the trays, on a phone too', async ({ page }) => {
   const errors = await open(page, '?auto=duo&seed=7&painting=5&acts=halves,relay,sweep');
   await page.waitForSelector('#lesson-ok');
   expect(await page.locator('.lesson .kicker').first().textContent()).toBe('Sort and fit');
+  await shot(page, 'duo-trays-lesson');
   await page.click('#lesson-ok');
   await page.click('[data-door="0"]');
   await started(page);
-  expect(await page.locator('#round-note').textContent()).toContain('●●●');
-  const lift = (dy: number) => page.evaluate((dy) => {
-    const g = (window as any).__game, r = g.round, s = g.duo.session, p = r.spec.duo.sorter, c = r.loose().find((x: any) => x.members.length === 1 && !r.passed.has(x.members[0]));
+  await expect(page.locator('#round-note')).toContainText('Trays: ');
+  /** The sorter puts a pile piece down in a tray: its own, or the first that is not. */
+  const file = (right: boolean) => page.evaluate((right) => {
+    const g = (window as any).__game, r = g.round, s = g.duo.session, p = r.spec.duo.sorter, cols = r.board.cols;
+    const c = r.loose().find((x: any) => x.members.length === 1 && !r.passed.has(x.members[0]) && (right || r.trays.some((t: any) => !t.cells.has(x.members[0]))));
+    const q = c.members[0], k = r.trays.findIndex((t: any) => t.cells.has(q) === right), b = r.trayBoxes()[k];
     s.act(['g', p, c.id, 0.5, 0.5]);
-    s.act(['d', p, c.x, c.y + dy]);
-    return r.passed.has(c.members[0]);
-  }, dy);
-  expect(await lift(0)).toBe(false);
-  await shot(page, 'duo-kept');
-  expect(await lift(3)).toBe(true);
-  await page.waitForFunction(() => document.getElementById('round-note')!.textContent!.includes('●●○'));
+    s.act(['d', p, b.x + b.w / 2 - 0.5 - (q % cols), b.y + b.h / 2 - 0.5 - Math.floor(q / cols)]);
+    return { q, k, filed: r.passed.has(q), at: r.trayOf(r.table.clusterOf(q)), fitter: r.mayGrab(1 - p, r.table.clusterOf(q)) };
+  }, right);
+  const good = await file(true);
+  expect(good).toMatchObject({ filed: true, at: good.k, fitter: true });
+  const bad = await file(false);
+  expect(bad).toMatchObject({ filed: false, at: -1, fitter: false });
+  await page.waitForTimeout(250);
+  await shot(page, 'duo-trays');
+  expect(await page.evaluate(() => { const r = (window as any).__game.round; return r.mayGrab(1 - r.spec.duo.sorter, r.loose().find((c: any) => !r.passed.has(c.members[0]))); })).toBe(false);
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.waitForFunction(() => (window as any).__game.round.tall);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate((q) => { const r = (window as any).__game.round; return r.trayOf(r.table.clusterOf(q)); }, good.q)).toBe(good.k);
+  await shot(page, 'duo-trays-phone');
+  expect(errors).toEqual([]);
+});
+
+test('Sorted by Place, the boss of Sort and fit: three trays for the thirds of the canvas', async ({ page }) => {
+  const errors = await open(page, '?auto=duo&seed=7&painting=7&acts=halves,relay,sweep');
+  await page.waitForSelector('#lesson-ok');
+  expect(await page.locator('.lesson .kicker').allTextContents()).toContain('Sorted by Place');
+  await shot(page, 'duo-thirds-lesson');
+  await page.click('#lesson-ok');
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => (window as any).__game.round.trays.map((t: any) => t.kind))).toEqual(['left', 'centre', 'right']);
+  await shot(page, 'duo-thirds');
   expect(errors).toEqual([]);
 });
 
@@ -250,9 +275,9 @@ test('at one computer, Swap parts before a painting changes who sorts, and is ke
   await shot(page, 'duo-swapped-lesson');
   await page.click('#lesson-ok');
   await page.waitForSelector('.duo-plan');
-  expect(await page.locator('.duo-plan li').first().textContent()).toMatch(/^Player 2 joins/);
+  expect(await page.locator('.duo-plan li').first().textContent()).toMatch(/^Player 2 files/);
   await page.click('#swap-parts'); // and back again
-  await page.waitForFunction(() => /^Player 1 joins/.test(document.querySelector('.duo-plan li')?.textContent ?? ''));
+  await page.waitForFunction(() => /^Player 1 files/.test(document.querySelector('.duo-plan li')?.textContent ?? ''));
   await page.click('#swap-parts');
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo')))!).swap).toBe(4);
   await shot(page, 'duo-swapped-plan');

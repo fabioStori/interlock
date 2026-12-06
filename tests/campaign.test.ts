@@ -395,7 +395,8 @@ describe('custom games', () => {
 
 it('the guide has a page for each mode, and the hacks come last', () => {
   const html = guideHtml(art), pages = [...html.matchAll(/data-page="(\w+)"/g)].map((m) => m[1]);
-  expect(pages).toEqual(['basics', 'campaign', 'arcade', 'custom', 'items', 'controls', 'hacks']);
+  expect(pages).toEqual(['basics', 'campaign', 'arcade', 'custom', 'duo', 'items', 'controls', 'hacks']);
+  expect(html).toContain('Sorted by Place');
   for (const p of STANDARD) expect(html).toContain(p.goal.toLocaleString('en'));
   for (const b of BOARDS.filter((x) => !/\d/.test(x))) expect(html).toContain(`<code>${b}</code>`);
   expect(html).not.toMatch(/broom|undefined|NaN/i);

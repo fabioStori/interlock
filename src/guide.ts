@@ -6,7 +6,9 @@ import { CUTS, CUT_NAMES } from './core/cut';
 import { ALIKE_HELP, DIFFICULTIES, HELP_SPARES, PRESETS, RULE_NAMES, STEPS, type Rules } from './core/difficulty';
 import { GESSO, PRIMED } from './core/round';
 import { ALL_BOSSES, BOARDS } from './core/custom';
-import { BOOSTERS, booster, BOSSES, curio, fill, SHELVES, VILLAINS, type ShelfId } from './core/items';
+import { BOOSTERS, booster, BOSSES, bossOf, curio, fill, SHELVES, VILLAINS, type ShelfId } from './core/items';
+import { CHALLENGES, type Challenge } from './core/duo';
+import { REST_SECONDS, TRAY_NAMES, WRONG_SECONDS } from './core/trays';
 import { ROUNDS } from './core/run';
 import { say } from './device';
 import { shelfIcon, tile } from './icons';
@@ -147,10 +149,26 @@ const hacks = (art: readonly Art[]) => [
   part('Painting names', ids(art.map((a) => a.id))),
 ];
 
-export type Page = 'basics' | 'campaign' | 'arcade' | 'custom' | 'items' | 'controls' | 'hacks';
-const PAGES: [Page, string][] = [['basics', 'Basics'], ['campaign', 'Campaign'], ['arcade', 'Arcade'], ['custom', 'Custom'], ['items', 'Tools & supplies'], ['controls', 'Controls'], ['hacks', 'Hacks']];
+/** What each challenge for two asks, in short. */
+const CHALLENGE_TEXT: Record<Challenge, string> = {
+  halves: 'Each of you has two corners of the canvas. Pieces you place in your own corners pay up to double',
+  reach: 'One works the left side, the other the right. No hand crosses the middle line, so leave pieces near it for the other',
+  briefs: 'Now and then a side goal with its own short clock. Each one met pays points and 5 seconds',
+  relay: 'One sorts the loose pieces into trays beside the canvas, the other places only pieces from the trays',
+  warden: 'A magpie takes a loose piece every few seconds. The Warden pins up to 3 groups out of its reach, and places none',
+  sweep: 'Part way through each level a varnish line crosses the canvas. Empty places it passes go grey for good',
+  eyes: 'Only the Eyes see the painting, and point with a lamp. The Hands move the pieces. On two devices only',
+};
+const duo = () => [
+  part('Playing together', '<p>Two players paint one painting together, on <b>one computer</b>, one with the mouse and the other with the keys, or on <b>two devices</b>, the host’s and the guest’s. A campaign for two has ten paintings in three acts, and one goal for both of you.</p><p>Each act draws a <b>challenge</b>, a rule for the pair, and ends with a boss: the same challenge made harder. On one computer a painting may ask two challenges at once. Before a rule is met for the first time, picture lessons show how it goes.</p>'),
+  part('Challenges', dl((Object.keys(CHALLENGES) as Challenge[]).map((c) => { const b = bossOf(CHALLENGES[c].boss); return [CHALLENGES[c].name, `${CHALLENGE_TEXT[c]}.${b ? ` Its boss, <b>${b.name}</b>: ${b.text}.` : ''}`]; }))),
+  part('Sort and fit', `<p>One player <b>sorts</b>: takes loose pieces from the pile on one side of the canvas and files each in a <b>tray</b> on the other side. The other <b>fits</b>: places only pieces from the trays, and can’t take from the pile. The sorter places none.</p><p>Each level has two or three trays, and says how to sort: by <b>part of the painting</b> (${(['sky', 'water', 'greenery', 'figures', 'rest'] as const).map((k) => TRAY_NAMES[k]).join(', ')}), <b>${TRAY_NAMES.edges}</b> and <b>${TRAY_NAMES.middle}</b>, or by <b>place</b> (${TRAY_NAMES.left} and ${TRAY_NAMES.right}, or ${TRAY_NAMES.top} and ${TRAY_NAMES.bottom}). A group goes where most of its pieces belong; a place on the line between two trays belongs to both.</p><p>A piece in the wrong tray goes back to the pile and rests ${REST_SECONDS} second before the sorter can take it again. A tray holds a few single pieces or one group; a full one takes no more. Placing a piece within 2 seconds of its filing adds flow. At the boss, <b>Sorted by Place</b>, the trays are the thirds of the canvas, and a wrong tray costs ${WRONG_SECONDS} seconds.</p>`),
+];
+
+export type Page = 'basics' | 'campaign' | 'arcade' | 'custom' | 'duo' | 'items' | 'controls' | 'hacks';
+const PAGES: [Page, string][] = [['basics', 'Basics'], ['campaign', 'Campaign'], ['arcade', 'Arcade'], ['custom', 'Custom'], ['duo', 'Two players'], ['items', 'Tools & supplies'], ['controls', 'Controls'], ['hacks', 'Hacks']];
 export function guideHtml(art: readonly Art[]): string {
-  const body: Record<Page, () => string[]> = { basics, campaign, arcade, custom, items, controls, hacks: () => hacks(art) };
+  const body: Record<Page, () => string[]> = { basics, campaign, arcade, custom, duo, items, controls, hacks: () => hacks(art) };
   return `<header><h2>Guide</h2><span>Rules as of ${SNAPSHOT}</span><button class="big-btn" data-close autofocus>Close <kbd>G</kbd></button></header>
 <nav role="tablist" aria-label="Guide pages">${PAGES.map(([p, name]) => `<button role="tab" data-page="${p}" id="tab-${p}" aria-controls="page-${p}">${name.replace('&', '&amp;')}</button>`).join('')}</nav>
 ${PAGES.map(([p]) => `<div class="cols" role="tabpanel" id="page-${p}" aria-labelledby="tab-${p}" hidden>${body[p]().join('\n')}</div>`).join('\n')}`;
