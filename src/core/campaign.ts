@@ -76,6 +76,8 @@ export interface Save {
   acts?: string[];
   /** How it began. */
   start?: string;
+  /** Begun with the paintbox packed (Custom). */
+  packed?: boolean;
   /** Levels a painting, if not 3. */
   levels?: number;
 }
@@ -133,6 +135,8 @@ export class Campaign {
   guard = 0;
   /** The start the campaign began with, if one was chosen. */
   start: StartId | null = null;
+  /** Begun with the paintbox packed (Custom). */
+  packed = false;
   /** Levels a painting: 3 as usual, or its parts joined into 2 or 1. */
   levelCount = 3;
   private used: number[] = [];
@@ -389,7 +393,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -420,6 +424,7 @@ export class Campaign {
       // Bosses at paintings 4 and 7 grew a size with the acts: a level left there starts its painting again on the new canvas.
       if (!s.duo && !s.acts && s.phase === 'level' && s.canvas?.shape === 'rect' && STANDARD[s.index]!.boss && s.index < STANDARD.length - 1) copy.resume = null;
       if (copy.levels === 1 || copy.levels === 2) c.levelCount = copy.levels;
+      if (copy.packed === true) c.packed = true;
       if (isStart(copy.start)) { c.start = copy.start; c.run.toolSlots += startOf(c.start)!.slots ?? 0; }
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0, lifted: copy.lifted ?? false });
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));

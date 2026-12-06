@@ -3,8 +3,11 @@ import { sounds } from './audio/sounds';
 import { atOf, beforeAt, lessonHtml, markSeen, rulesAt, type Topic } from './lessons';
 import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
-import { adviceFor, choiceHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service } from './cards';
-import { collection } from './core/collections';
+import { adviceFor, choiceHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
+import { collection, paintingsIn } from './core/collections';
+import { dayKey } from './core/daily';
+import { difficultyOf } from './core/difficulty';
+import { pointsLine } from './core/progress';
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { rulesOf, STEPS, type DifficultyId, type Rules } from './core/difficulty';
 import { isStart, startOf } from './core/starts';
@@ -16,7 +19,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bossDown, canPack, earnNote, gallery, hang, keep, keepChoice, keptOpen, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readMuseumStore, readSave, twists, writeSave } from './store';
+import { bossDown, canPack, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMuseumStore, readSave, twists, winIn, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -93,6 +96,8 @@ export class CampaignUi {
     const start = (pack: Pack) => {
       const c = intro ? new Campaign(seed, this.host.art, pack, rules(), choice.collection) : new Campaign(seed, this.host.art, pack);
       if (intro && isStart(choice.start)) c.useStart(choice.start);
+      if (intro && choice.start === 'custom') c.packed = true;
+      if (intro) markBefore();
       if (intro) c.levelCount = choice.levels;
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
       c.run.curios = asked ?? c.run.curios;
@@ -312,9 +317,9 @@ export class CampaignUi {
       // The dearest tools, unless the player chooses others.
       const before = paintbox(), from = c.run.curios.filter((id) => !before.includes(id)), n = keeps(c.beaten);
       let chosen = [...from].sort((a, b) => curio(b).price - curio(a).price).slice(0, n);
-      const was = openPresets().map((s) => s.id), opens = () => { $('opens').innerHTML = opensHtml(openPresets(keptOpen(), paintbox()).filter((s) => !was.includes(s.id)).map((s) => s.name)); };
+      const was = openPresets().map((s) => s.id), opens = () => { $('opens').innerHTML = opensHtml(openPresets(keptOpen(), paintbox()).filter((s) => !was.includes(s.id))); };
       keep([...before, ...chosen]);
-      host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice, told));
+      host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice, told, this.tracks(o.won)));
       if (o.won && this.wall) $('card').querySelector('h1, h2')?.insertAdjacentHTML('afterend', `<figure class="abyme"><img src="${snapshot(this.picture!, this.round!)}" alt="Your campaign, on one wall"></figure>`);
       const buttons = [...$('card').querySelectorAll<HTMLElement>('[data-keep]')];
       if (buttons.length) opens();
@@ -335,6 +340,20 @@ export class CampaignUi {
       $('go').onclick = () => this.shop();
     }
     $('go').focus();
+  }
+
+  /** Notes the campaign among those played, and tells what it gave on each track. */
+  private tracks(won: boolean): Tracks {
+    const c = this.c!, art = this.host.art, hung = gallery(), was = readBeforeStore(), theme = collection(c.collection);
+    const met = c.gallery.filter((h) => h.met !== false), first = won && !c.duo && winIn(theme.id) && !!theme.tag;
+    keepPast({ day: dayKey(new Date()), collection: theme.id, begun: c.start ?? (c.packed ? 'custom' : 'bare'), rules: difficultyOf(c.rules).name, reached: met.length, won, score: c.score, tools: [...c.run.curios] });
+    const fresh = was ? Object.keys(hung).filter((id) => !was.ids.includes(id)).length : null, mine = paintingsIn(theme.id, art);
+    const picture = art[mine[0] ?? 0]!;
+    return {
+      points: pointsLine(progress(), was?.points ?? null), hung: met.length, fresh, freshGold: was ? Math.max(0, progress().gold - was.gold) : 0,
+      all: [Object.keys(hung).length, art.length], theme: theme.tag ? { name: theme.name, n: mine.filter((i) => hung[art[i]!.id]).length, of: mine.length } : null,
+      won: first ? { name: theme.name, img: this.host.base + picture.file } : null,
+    };
   }
 
   private shop(): void {

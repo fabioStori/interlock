@@ -234,9 +234,20 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await shot(page, 'c5-patched');
   expect(await page.locator('[data-keep][aria-pressed=true]').getAttribute('data-keep')).toBe('hot'); // the dearest
   await page.click('[data-keep=glue]');
+  await expect(page.locator('.tracks')).toContainText('No painting hung this campaign');
+  await expect(page.locator('.tracks')).toContainText('of 30 points');
   await shot(page, 'c6-lost');
   await page.click('#home');
   expect(await page.locator('#campaign b').textContent()).toBe('Start a campaign');
+  await expect(page.locator('.next-steps')).toContainText('Keep Block Print to open The Mosaicist');
+  await page.waitForTimeout(1500);
+  await shot(page, 'c6a-menu');
+  await page.click('#hall');
+  await expect(page.locator('ol.past li')).toHaveCount(1);
+  await expect(page.locator('ol.past li').first()).toContainText('Ended at painting 1');
+  await page.locator('ol.past').scrollIntoViewIfNeeded();
+  await shot(page, 'c6c-past');
+  await page.click('#home');
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
@@ -433,6 +444,7 @@ test('winning the last boss ends the campaign and clears the save', async ({ pag
   expect((await state(page)).cells).toBe(70);
   await painting(page);
   expect(await page.locator('#card h2').textContent()).toContain('gallery is complete');
+  await expect(page.locator('.tracks')).toContainText('1 painting hung this campaign. Your gallery: 1 of');
   await shot(page, 'c11-won');
   await page.click('#home');
   expect(await page.locator('#campaign b').textContent()).toBe('Start a campaign');

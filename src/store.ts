@@ -6,6 +6,7 @@ import { isDifficulty, type DifficultyId } from './core/difficulty';
 import { curio } from './core/items';
 import { readMuseum, type Museum } from './core/museum';
 import type { Progress } from './core/paintbox';
+import { addPast, before, readBefore, readPast, type Before, type Past } from './core/progress';
 import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
@@ -130,6 +131,18 @@ export function newPresets(): StartId[] {
   store(SEEN, open);
   return Array.isArray(seen) ? open.filter((id) => !seen.includes(id)) : [];
 }
+
+const PAST = 'interlock.past', WON = 'interlock.won', BEFORE = 'interlock.before';
+/** Campaigns played to their end, oldest first. */
+export const pastCampaigns = (): Past[] => readPast(stored<unknown>(PAST, []));
+export const keepPast = (p: Past): void => store(PAST, addPast(pastCampaigns(), p));
+/** Collections a campaign was won in, for one player. */
+export const wonIn = (): string[] => { const v = stored<unknown>(WON, []); return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []; };
+/** Notes a collection won; true if it is the first time. */
+export function winIn(id: string): boolean { const w = wonIn(); if (w.includes(id)) return false; store(WON, [...w, id]); return true; }
+/** Where progress stood as the campaign began. */
+export const markBefore = (): void => store(BEFORE, before(progress(), Object.keys(gallery())));
+export const readBeforeStore = (): Before | null => readBefore(stored<unknown>(BEFORE, null));
 
 export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<object[]>(PAINTINGS, []).slice(-199), entry]);
 

@@ -16,6 +16,7 @@ import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
 import { notesOf, type BeginWith, type Choice, type Frame } from './store';
 import { missing, STARTS, type Start, type StartId } from './core/starts';
+import { PAST_KEPT, type Past } from './core/progress';
 import { FRAME_ORDER, FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -124,7 +125,26 @@ function ownPackHtml(chosen: BeginWith, points: number | false): string {
   return `<button class="stock start" data-start="custom" aria-pressed="${chosen === 'custom'}" ${points === false ? 'disabled' : ''}><span><b>Custom</b><small>${points === false ? 'Locked. Finish a campaign, won or lost, to keep tools for it' : 'Your paintbox: spend points on tools you have kept, supplies and coins. No rule of its own'}</small>${points === false ? '' : `<small class="count">${points} points</small>`}</span></button>`;
 }
 /** Presets the tools kept would open, said under the keep buttons. */
-export const opensHtml = (names: readonly string[]): string => names.length ? `Kept, these open ${names.length > 1 ? 'new presets' : 'a new preset'}: <b>${esc(list([...names]))}</b>.` : '';
+/** Presets the tools chosen would open, each shown as it opens. */
+export const opensHtml = (opened: readonly Start[]): string => opened.map((s) => `<div class="unlock big">${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<div><b>A preset opens: ${esc(s.name)}</b><span>${esc(startText(s))}</span></div></div>`).join('');
+const startText = (s: Start): string => [list(s.tools.map((id) => curio(id).name)), s.rule].filter(Boolean).join('. ');
+
+/** The menu's next step on each track. */
+export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], won: number): string {
+  const box = near ? `Keep ${esc(list(near.need.map((id) => curio(id).name)))} to open ${esc(near.start.name)}` : 'Every preset is open';
+  return `<ul class="next-steps" aria-label="Your progress"><li><b>Paintbox</b> ${box} · ${points} of ${MOST_POINTS} points</li><li><b>Gallery</b> ${hung[0]} of ${hung[1]} hung${won ? ` · ${plural(won, 'collection')} won` : ''}</li></ul>`;
+}
+
+const dl = (rows: readonly (readonly [string, string])[]): string => `<dl class="plain">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+
+/** What a campaign gave, on each track. */
+export interface Tracks { points: string; hung: number; /** Null when it is not known what hung before. */ fresh: number | null; freshGold: number; all: [number, number]; theme: { name: string; n: number; of: number } | null; won: { name: string; img: string } | null }
+export function tracksHtml(t: Tracks, more: readonly (readonly [string, string])[] = []): string {
+  const here = t.hung ? `${plural(t.hung, 'painting')} hung this campaign${t.fresh === null ? '' : t.fresh ? `, ${t.fresh} new to your gallery` : ', none new to your gallery'}${t.freshGold ? `, ${t.freshGold} newly in gold` : ''}. ` : 'No painting hung this campaign. ';
+  const where = `Your gallery: ${t.all[0]} of ${t.all[1]}${t.theme ? `; ${esc(t.theme.name)}: ${t.theme.n} of ${t.theme.of}` : ''}.`;
+  return `<section class="tracks" aria-label="What this campaign gave">${t.won ? `<div class="unlock big"><img class="mini" src="${t.won.img}" alt=""><div><b>Collection won: ${esc(t.won.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}
+    ${dl([['Paintbox', t.points], ['Gallery', here + where], ...more])}</section>`;
+}
 function howHtml(c: Campaign): string {
   const bosses = STANDARD.flatMap((p, i) => (p.boss ? [i + 1] : []));
   return `${routeHtml(c)}
@@ -221,15 +241,15 @@ export function wallLabel(a: Art, gold: boolean): string {
 }
 export const noteHtml = (c: Collection, n: number, text: string): string => `<aside class="label note"><b class="kicker">${esc(c.name)} · note ${n} of ${c.notes!.length}</b><p>${esc(text)}</p></aside>`;
 
-export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId | null, base: string, keep: { from: readonly string[]; chosen: readonly string[]; n: number }, advice: string | null, label = ''): string {
+export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId | null, base: string, keep: { from: readonly string[]; chosen: readonly string[]; n: number }, advice: string | null, label = '', tracks: Tracks | null = null): string {
+  const lost: [string, string][] = [['Kept', 'Looks, beaten bosses, the gallery and your paintbox'], ['Starts over', 'Coins, supplies, the other tools, their polish and your place']];
   const met = c.gallery.filter((h) => h.met !== false), gold = met.filter((h) => h.gold).length;
   const wall = `<div class="wall">${met.map((h) => { const a = c.art.find((x) => x.id === h.id)!; return `<figure class="hung ${h.gold ? 'gold' : 'patched'}"><img src="${base}${a.file}" alt="${esc(a.title)}"></figure>`; }).join('')}</div>`;
   if (o.won) return `<h2>The gallery is complete!</h2>${routeHtml(c)}<p>${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.</p>
-    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}<div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">New campaign</button></div>`;
+    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks) : ''}<div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">New campaign</button></div>`;
   return `<h2>${num(Math.max(1, goal - o.score))} short</h2>${routeHtml(c)}
     <p>${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.</p>
-    ${advice ? tipHtml(advice) : ''}${keepHtml(keep)}
-    <dl class="plain"><dt>Kept</dt><dd>Looks, beaten bosses, the gallery and your paintbox</dd><dt>Starts over</dt><dd>Coins, supplies, the other tools, their polish and your place</dd></dl>
+    ${advice ? tipHtml(advice) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks, lost) : dl(lost)}
     ${wall}<div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Try again</button></div>`;
 }
 
@@ -238,7 +258,7 @@ function keepHtml(k: { from: readonly string[]; chosen: readonly string[]; n: nu
   if (!k.from.length) return '<p class="callout">No new tool for the paintbox this time.</p>';
   const n = Math.min(k.n, k.from.length);
   return `<div class="giftbox"><b>Keep ${n === 1 ? 'a tool' : `${n} tools`} for good</b><p>${n === 1 ? 'It goes' : 'They go'} into your paintbox, to pack with Custom. A preset opens once all its tools are there.</p>
-    <div class="stocks">${k.from.map((id) => `<button class="stock kind-${shelfOf(id)}" data-keep="${id}" aria-pressed="${k.chosen.includes(id)}">${tile(id)}<span><b>${esc(curio(id).name)}</b><small>${textOf(curio(id), true)}</small></span></button>`).join('')}</div><p class="opened" id="opens" aria-live="polite"></p></div>`;
+    <div class="stocks">${k.from.map((id) => `<button class="stock kind-${shelfOf(id)}" data-keep="${id}" aria-pressed="${k.chosen.includes(id)}">${tile(id)}<span><b>${esc(curio(id).name)}</b><small>${textOf(curio(id), true)}</small></span></button>`).join('')}</div><div class="opened" id="opens" aria-live="polite"></div></div>`;
 }
 
 // ---- after a missed goal
@@ -377,13 +397,22 @@ export function patchesHtml(): string {
   return `<h2>Patch notes</h2><p>You are playing Interlock ${VERSION}.</p><div class="patches">${list}</div><div class="row"><button class="big-btn" id="home">Back</button></div>`;
 }
 
-export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string): string {
+/** Campaigns played to their end, newest first. */
+export function pastHtml(past: readonly Past[]): string {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const day = (d: string) => { const [, m, n] = d.split('-').map(Number); return m && n ? `${n} ${months[m - 1]}` : d; };
+  const begun = (b: Past['begun']) => (b === 'bare' ? 'Bare canvas' : b === 'custom' ? 'Custom' : STARTS.find((s) => s.id === b)!.name);
+  const rows = [...past].reverse().map((p) => `<li><b>${p.won ? 'Won' : `Ended at painting ${Math.min(STANDARD.length, p.reached + 1)}`}</b><span>${esc(collection(p.collection).name)} · ${esc(begun(p.begun))} · ${esc(p.rules)}</span><span>Score ${num(p.score)} · ${day(p.day)}${p.tools.length ? ` · ${esc(p.tools.map((id) => curio(id).name).join(', '))}` : ''}</span></li>`).join('');
+  return `<h3>Past campaigns <small>the last ${PAST_KEPT}, newest first</small></h3>${rows ? `<ol class="past">${rows}</ol>` : '<p>A campaign played to its end, won or lost, is listed here.</p>'}`;
+}
+
+export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = []): string {
   const told = COLLECTIONS.filter((c) => c.notes && notesOf(c)), all = COLLECTIONS.filter((c) => c.notes).length;
   const notes = `<h3>Notes <small>beat bosses in themed campaigns to read more</small></h3>${told.length ? told.map((c) => `<details class="label note"><summary><b>${esc(c.name)}</b> ${notesOf(c)} of ${c.notes!.length}</summary>${c.notes!.slice(0, notesOf(c)).map((x) => `<p>${esc(x)}</p>`).join('')}</details>`).join('') : `<p>${all} themed campaigns have three notes each to find.</p>`}`;
   const n = art.filter((a) => hung[a.id]).length, gold = art.filter((a) => hung[a.id] === 'gold').length;
   return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Open a hung painting to read its label.</p>
     <div class="wall">${art.map((a) => (hung[a.id] ? `<button class="plainbtn" data-label="${a.id}"><figure class="hung ${hung[a.id]}"><img src="${base}${a.file}" alt="" loading="lazy"><figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>` : '<figure class="hung empty"><span>?</span></figure>')).join('')}</div>
-    ${notes}<div class="row"><button class="big-btn" id="home">Back</button></div>`;
+    ${notes}${pastHtml(past)}<div class="row"><button class="big-btn" id="home">Back</button></div>`;
 }
 
 /** A frame drawn in CSS the way the table draws it: rings, outer first. */

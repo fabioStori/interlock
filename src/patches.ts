@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.48', date: '6 December 2026', title: 'Your progress',
+    notes: [
+      'When a campaign ends, won or lost, its last card shows what it gave: the tools you keep, your paintbox points and what gives the next one, and the paintings it hung, with how many are new to your gallery and how many of its collection you have.',
+      'A preset that the tools you keep would open is shown large, with its tools and rule, and so is the first campaign won with a collection’s paintings.',
+      'The main menu names your next steps: the tools that open the nearest preset, your points, the paintings hung and the collections won.',
+      'The gallery lists your last 20 campaigns: how far each went, its collection, how it began, its difficulty, its score, the day and the tools it ended with.',
+    ],
+  },
+  {
     version: 'v0.47', date: '6 December 2026', title: 'Presets or your paintbox',
     notes: [
       'A campaign begins one of three ways: a bare canvas, a preset with its tools and a rule of its own, or Custom, your paintbox packed with points. A preset and the paintbox no longer go together, so each preset plays as it was made.',

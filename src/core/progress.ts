@@ -1,0 +1,57 @@
+// Progress across campaigns: what each campaign gave, the next step on each track, and the campaigns played before.
+import { curio } from './items.ts';
+import { budget, MOST_POINTS, sources, type Progress } from './paintbox.ts';
+import { isStart, missing, STARTS, type Start, type StartId } from './starts.ts';
+
+/** How a campaign began. */
+export type Begun = StartId | 'custom' | 'bare';
+/** A campaign played to its end, won or lost. */
+export interface Past {
+  /** When it ended, as a day: 2026-12-06. */
+  day: string;
+  collection: string;
+  begun: Begun;
+  /** The difficulty's name. */
+  rules: string;
+  /** Paintings whose goal was met. */
+  reached: number;
+  won: boolean;
+  score: number;
+  /** Tools held at the end. */
+  tools: string[];
+}
+export const PAST_KEPT = 20;
+
+const isBegun = (x: unknown): x is Begun => x === 'custom' || x === 'bare' || isStart(x);
+/** Past campaigns as stored, the ones that can be read. */
+export function readPast(x: unknown): Past[] {
+  if (!Array.isArray(x)) return [];
+  return x.filter((p): p is Past => !!p && typeof p === 'object' && typeof p.day === 'string' && typeof p.collection === 'string' && isBegun(p.begun)
+    && typeof p.rules === 'string' && Number.isInteger(p.reached) && typeof p.won === 'boolean' && Number.isFinite(p.score) && Array.isArray(p.tools))
+    .map((p) => ({ ...p, tools: p.tools.filter((id) => typeof id === 'string' && !!curio(id)) }))
+    .slice(-PAST_KEPT);
+}
+/** The list with one more at the end, the oldest dropped past the number kept. */
+export const addPast = (list: readonly Past[], p: Past): Past[] => [...list, p].slice(-PAST_KEPT);
+
+/** The closed preset nearest to opening: fewest tools still to keep, then in the order presets are listed. */
+export function nearestPreset(owned: readonly string[], open: readonly StartId[]): { start: Start; need: string[] } | null {
+  const shut = STARTS.filter((s) => !open.includes(s.id)).map((start) => ({ start, need: missing(start, owned) }));
+  return shut.sort((a, b) => a.need.length - b.need.length)[0] ?? null;
+}
+
+/** What progress stood at when a campaign began, to tell what it gave. */
+export interface Before { points: number; hung: number; gold: number; ids: string[] }
+export const before = (p: Progress, ids: readonly string[]): Before => ({ points: budget(p), hung: p.hung, gold: p.gold, ids: [...ids] });
+export function readBefore(x: unknown): Before | null {
+  const b = x as Partial<Before> | null;
+  return b && typeof b === 'object' && Number.isInteger(b.points) && Number.isInteger(b.hung) && Number.isInteger(b.gold) && Array.isArray(b.ids) ? b as Before : null;
+}
+
+/** The paintbox row: points now, gained, and what gives the next. */
+export function pointsLine(p: Progress, was: number | null): string {
+  const now = budget(p), gained = was === null ? 0 : Math.max(0, now - was);
+  const next = sources(p).filter((s) => s.next !== null);
+  const tail = now >= MOST_POINTS ? 'the most there is' : `next: ${next.map((s) => `${s.next} more ${s.next === 1 ? s.one : s.name}`).join(', or ')}`;
+  return `${now} of ${MOST_POINTS} points${gained ? ` (+${gained} this campaign)` : ''}; ${tail}`;
+}

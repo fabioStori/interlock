@@ -3,8 +3,11 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf } from './core/difficulty';
+import { collection } from './core/collections';
+import { budget } from './core/paintbox';
+import { nearestPreset } from './core/progress';
 import { ACT_BOSS, ACT_STRENGTH, PARTS, Tutor } from './tutorial';
 import { CustomUi } from './custom-ui';
 import { DuoUi } from './duo-ui';
@@ -24,7 +27,7 @@ import * as ask from './params';
 import { VERSION } from './patches';
 import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
 import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
-import { BEST, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
+import { BEST, canPack, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, PAINTINGS, paintbox, pastCampaigns, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
@@ -668,9 +671,10 @@ async function main(): Promise<void> {
     $('banner').hidden = true;
     const fan = ['sunflowers', 'great-wave', 'water-pitcher', 'toledo', 'irises'].map((id, i) => `<img src="${base}puzzles/${id}.jpg" alt="" style="--i:${i - 2}">`).join('');
     const camp1 = save ? `Painting ${save.nextUp + 1} of ${STANDARD.length}, ${difficultyOf(save.rules).name}` : `${STANDARD.length} paintings, 3 bosses, saved as you go`;
+    const owned = paintbox(), steps = pastCampaigns().length || canPack() ? nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id)), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn().filter((id) => collection(id).tag).length) : '';
     card(`<div class="menu"><h1>Interlock</h1><p class="tag">Old masters, fast hands. Rebuild paintings against the clock.</p><div class="fan">${fan}</div>
       <section class="camp-panel" aria-label="Campaign"><h3>Campaign</h3>${routeHtml(save)}
-        <div class="camp-go"><button class="mode main" id="campaign"><b>${save ? 'Continue' : 'Start a campaign'}</b><span>${camp1}</span></button>${save ? '<button class="mode" id="fresh"><b>New campaign</b><span>Begins again at painting 1</span></button>' : ''}</div></section>
+        ${steps}<div class="camp-go"><button class="mode main" id="campaign"><b>${save ? 'Continue' : 'Start a campaign'}</b><span>${camp1}</span></button>${save ? '<button class="mode" id="fresh"><b>New campaign</b><span>Begins again at painting 1</span></button>' : ''}</div></section>
       <div class="modes"><button class="mode" id="duo"><b>Two players</b><span>A campaign for two, on one computer or two devices</span></button>
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="go"><b>Arcade</b><span>${best ? `${ROUNDS.length} quick rounds. Best run ${num(best)}` : `${ROUNDS.length} quick rounds. One miss ends it`}</span></button>
@@ -706,7 +710,7 @@ async function main(): Promise<void> {
   }
   function hall(): void {
     const hung = gallery();
-    card(galleryHtml(art, hung, base));
+    card(galleryHtml(art, hung, base, pastCampaigns()));
     $('home').onclick = title;
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => {
       const id = b.dataset.label!, at = $('card').scrollTop;
