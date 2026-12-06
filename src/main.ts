@@ -27,7 +27,7 @@ import * as ask from './params';
 import { VERSION } from './patches';
 import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
 import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
-import { BEST, canPack, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, PAINTINGS, paintbox, pastCampaigns, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { BEST, FURTHEST, canPack, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, PAINTINGS, paintbox, pastCampaigns, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
@@ -663,7 +663,7 @@ async function main(): Promise<void> {
   }
   function newCampaign(): void { unlockAudio(); mode = 'campaign'; camp.fresh(randomSeed(), true); }
   function title(): void {
-    const best = stored(BEST, 0), save = camp.saved(), played = dailyLog(dayKey(new Date()));
+    const best = stored(BEST, 0), furthest = stored(FURTHEST, 0), save = camp.saved(), played = dailyLog(dayKey(new Date()));
     duo.end();
     halt();
     mode = 'arcade';
@@ -677,7 +677,7 @@ async function main(): Promise<void> {
         ${steps}<div class="camp-go"><button class="mode main" id="campaign"><b>${save ? 'Continue' : 'Start a campaign'}</b><span>${camp1}</span></button>${save ? '<button class="mode" id="fresh"><b>New campaign</b><span>Begins again at painting 1</span></button>' : ''}</div></section>
       <div class="modes"><button class="mode" id="duo"><b>Two players</b><span>A campaign for two, on one computer or two devices</span></button>
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
-        <button class="mode" id="go"><b>Arcade</b><span>${best ? `${ROUNDS.length} quick rounds. Best run ${num(best)}` : `${ROUNDS.length} quick rounds. One miss ends it`}</span></button>
+        <button class="mode" id="go"><b>Arcade</b><span>${best ? `${ROUNDS.length} quick rounds. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : `${ROUNDS.length} quick rounds. One miss ends it`}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
       <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="looks">Looks</button><button id="prefs">Settings</button><button id="ideas">New ideas</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
@@ -823,7 +823,8 @@ async function main(): Promise<void> {
   }
 
   function saveBest(): string {
-    const best = stored(BEST, 0);
+    const best = stored(BEST, 0), reached = run.index + 1;
+    if (reached > stored(FURTHEST, 0)) store(FURTHEST, reached);
     if (runScore <= best) return `Best run: ${num(best)}`;
     store(BEST, runScore);
     return 'New best run!';

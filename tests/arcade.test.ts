@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Round, type GameEvent, type RoundSpec } from '../src/core/round';
 import { ROUNDS, Run } from '../src/core/run';
-import { BOOSTERS, CURIOS, CURIO_SHELVES, SHELVES } from '../src/core/items';
+import { BOOSTERS, BOSSES, CURIOS, CURIO_SHELVES, SHELVES, THEMED } from '../src/core/items';
 import { FIZZLE } from '../src/core/round';
 import { EYES, LEVELS, PAIRS, curio, fill } from '../src/core/items';
 
@@ -329,6 +329,27 @@ describe('a run', () => {
     expect(ROUNDS.every((x, i) => !i || x.target > ROUNDS[i - 1]!.target)).toBe(true);
     expect(run.plan(9).target).toBeGreaterThan(run.plan(8).target);
     expect(new Set([2, 5, 8].map((i) => run.boss(i)!.id)).size).toBe(3);
+  });
+  it('meets a boss named after a painting at rounds 3, 6 and 9, gentle to hardest', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const run = new Run(seed);
+      expect([2, 5, 8].map((i) => run.boss(i)!.tier)).toEqual([1, 2, 3]);
+      expect([0, 1, 3, 4, 6, 7].every((i) => run.boss(i) === null)).toBe(true);
+    }
+  });
+  it('in endless takes turns, a painting boss then a first boss, and repeats no painting boss until all have come', () => {
+    const run = new Run(7), named = new Set(THEMED.map((b) => b.id)), first = new Set(BOSSES.map((b) => b.id));
+    const endless = Array.from({ length: THEMED.length * 2 }, (_, k) => run.boss(11 + k * 3)!);
+    expect(endless.every((b, k) => (k % 2 ? first : named).has(b.id))).toBe(true);
+    const painted = endless.filter((_, k) => k % 2 === 0).map((b) => b.id);
+    expect(new Set(painted).size).toBe(THEMED.length);
+  });
+  it('a boss with a bigger canvas grows its round, its clock and its goal', () => {
+    const seed = Array.from({ length: 400 }, (_, s) => s).find((s) => new Run(s).boss(8)!.id === 'salon')!;
+    const p = new Run(seed).plan(8);
+    expect([p.rows, p.cols]).toEqual([ROUNDS[8]!.rows + 1, ROUNDS[8]!.cols + 1]);
+    expect(p.time).toBeGreaterThan(ROUNDS[8]!.time);
+    expect(p.target).toBeGreaterThan(ROUNDS[8]!.target);
   });
   it('shops only within means and slots, and never offers an owned curio', () => {
     const run = new Run(3);

@@ -1,7 +1,7 @@
 // A run: nine timed rounds in three galleries, with a shop between rounds.
 import { makeRng } from './cut.ts';
 import { CUTS, type CutStyle } from './cut.ts';
-import { BOSSES, CURIOS, CURIO_SHELVES, LEVELS, PAIRS, SHELVES, booster, curio, gentleFirst, modsFor, paired, polishCost, shelvesOf, worth, type Boss, type Curio, type ShelfId } from './items.ts';
+import { BOSSES, THEMED, CURIOS, CURIO_SHELVES, LEVELS, PAIRS, SHELVES, booster, curio, gentleFirst, modsFor, paired, polishCost, shelvesOf, worth, type Boss, type Curio, type ShelfId } from './items.ts';
 import type { Round } from './round.ts';
 
 export interface RoundPlan { rows: number; cols: number; time: number; target: number; boss: boolean }
@@ -52,6 +52,10 @@ export class Run {
   readonly seed: number;
   private readonly rng: () => number;
   private readonly bosses: Boss[];
+  /** The bosses of rounds 3, 6 and 9: one named after a painting of each tier. */
+  private readonly ladder: Boss[];
+  /** Endless: the bosses named after paintings, each once before any comes again. */
+  private readonly encores: Boss[];
   private readonly pictures: number[];
 
   constructor(seed: number, pictureCount = 16) {
@@ -59,15 +63,28 @@ export class Run {
     this.rng = makeRng(seed);
     this.bosses = gentleFirst(this.shuffled(BOSSES));
     this.pictures = this.shuffled(Array.from({ length: pictureCount }, (_, i) => i));
+    const rng = makeRng(seed ^ 0x51ed27), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)]!;
+    this.ladder = ([1, 2, 3] as const).map((t) => pick(THEMED.filter((b) => b.tier === t)));
+    const rest = THEMED.filter((b) => !this.ladder.includes(b)).map((b) => [rng(), b] as const).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
+    this.encores = [...rest, ...this.ladder];
   }
 
-  /** Beyond round nine the last plan repeats with steeper targets. */
+  /** Beyond round nine the last plan repeats with steeper targets. A boss with a bigger canvas grows the round, its clock and its goal. */
   plan(i = this.index): RoundPlan {
-    const last = ROUNDS.length - 1;
-    if (i <= last) return ROUNDS[i]!;
-    return { ...ROUNDS[last]!, target: Math.round((ROUNDS[last]!.target * 1.6 ** (i - last)) / 500) * 500, boss: i % 3 === 2 };
+    const last = ROUNDS.length - 1, p = i <= last ? ROUNDS[i]! : { ...ROUNDS[last]!, target: Math.round((ROUNDS[last]!.target * 1.6 ** (i - last)) / 500) * 500, boss: i % 3 === 2 };
+    const g = p.boss ? this.bossAt(i).rules.grow ?? 0 : 0;
+    if (!g) return p;
+    const rows = p.rows + g, cols = p.cols + g, ratio = (rows * cols) / (p.rows * p.cols);
+    return { ...p, rows, cols, time: Math.round((p.time * ratio) / 5) * 5, target: Math.round((p.target * ratio) / 500) * 500 };
   }
-  boss(i = this.index): Boss | null { return this.plan(i).boss ? this.bosses[Math.floor(i / 3) % this.bosses.length]! : null; }
+  /** Rounds 3, 6 and 9 meet a boss named after a painting, gentle to hardest; endless then takes turns, one named after a painting, then one of the first bosses. */
+  private bossAt(i: number): Boss {
+    const k = Math.floor(i / 3);
+    if (k < 3) return this.ladder[k]!;
+    const j = k - 3;
+    return j % 2 === 0 ? this.encores[(j / 2) % this.encores.length]! : this.bosses[((j - 1) / 2) % this.bosses.length]!;
+  }
+  boss(i = this.index): Boss | null { return this.plan(i).boss ? this.bossAt(i) : null; }
   /** A different picture each time, cycling only when all have been used. */
   private drawn = 0;
   nextPicture(): number { return this.pictures[this.drawn++ % this.pictures.length]!; }

@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.50', date: '6 December 2026', title: 'Painting bosses in the arcade',
+    notes: [
+      'Arcade rounds 3, 6 and 9 now meet the bosses named after paintings, the ones campaigns meet: a gentle one first and the hardest last, drawn anew each run, each shown in pictures first.',
+      'The Salon’s bigger, crowded canvas makes its round bigger, with more time and a higher goal.',
+      'In endless, the bosses take turns: one named after a painting, then the Miser, the Draft or the Critic. Each painting boss comes once before any comes again.',
+      'The Arcade button shows the furthest round you reached beside your best run.',
+      'The guide lists which bosses each boss round can meet.',
+      'A long boss line at the start of a round now wraps instead of running off the screen.',
+    ],
+  },
+  {
     version: 'v0.49', date: '6 December 2026', title: 'The paintbox as a book',
     notes: [
       'Press Paintbox on the main menu to see every tool, school by school: those you have kept with what they do, the rest as blanks in their school’s colour.',

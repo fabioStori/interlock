@@ -6,7 +6,7 @@ import { CUTS, CUT_NAMES } from './core/cut';
 import { ALIKE_HELP, DIFFICULTIES, HELP_SPARES, PRESETS, RULE_NAMES, STEPS, type Rules } from './core/difficulty';
 import { GESSO, GRADES, PRIMED } from './core/round';
 import { ALL_BOSSES, BOARDS } from './core/custom';
-import { BOOSTERS, booster, BOSSES, bossOf, curio, fill, modsFor, SHELVES, VILLAINS, type ShelfId } from './core/items';
+import { BOOSTERS, booster, BOSSES, THEMED, bossOf, curio, fill, modsFor, SHELVES, VILLAINS, type ShelfId } from './core/items';
 import { CHALLENGES, type Challenge } from './core/duo';
 import { REST_SECONDS, TRAY_NAMES, WRONG_SECONDS } from './core/trays';
 import { ROUNDS } from './core/run';
@@ -92,11 +92,11 @@ const campaign = () => [
 
 const arcade = () => [
   part('The aim', `<p>Beat <b>${ROUNDS.length} rounds</b> in one sitting. Every third is a boss. Then keep going in endless, with steeper goals.</p>`),
-  part('When it ends', '<p>There are no saves: <b>the first goal you miss ends the run</b>. Your best total is kept.</p>'),
+  part('When it ends', '<p>There are no saves: <b>the first goal you miss ends the run</b>. Your best total and the furthest round you reached are kept, and shown on the Arcade button.</p>'),
   part('A round', '<p>One clock, one goal. Finish a painting under the goal and another is dealt. A finished painting pays <b>10</b> a piece × the flow’s multiplier, <b>doubled</b> with no mistake on it.</p><p>Once the goal is reached the round is won, even if time runs out. <b>Sign it</b> now, or finish the painting.</p>'),
   part('Coins', dl([['$4', 'for the round, <b>$6</b> for a boss'], ['$1', 'per 8s left, up to $5'], ['$1', 'per finished painting'], ['$2', 'for a round with no mistakes']])),
   part('Rounds', `<table><tr><th>Round</th><th>Pieces</th><th>Time</th><th>Goal</th></tr>${ROUNDS.map((p, i) => `<tr><td>${i + 1}${p.boss ? ' ♛' : ''}</td><td>${p.rows * p.cols}</td><td>${p.time}s</td><td>${num(p.target)}</td></tr>`).join('')}</table>`),
-  part('Bosses', dl(BOSSES.map((b) => [b.name, b.text] as const))),
+  part('Bosses', `<p>Rounds 3, 6 and 9 each meet a boss named after a painting, the same bosses as in campaigns: a gentle one first, the hardest last, drawn anew each run. A boss with a bigger canvas makes its round bigger, with more time and a higher goal. In endless, every third round is a boss: one named after a painting, then one of these, in turn. The bosses named after paintings each come once before any comes again.</p>${dl(([[3, 1], [6, 2], [9, 3]] as const).map(([r, t]) => [`Round ${r}`, THEMED.filter((b) => b.tier === t).map((b) => b.name).join(', ')] as const))}<p>And in endless:</p>${dl(BOSSES.map((b) => [b.name, b.text] as const))}`),
 ];
 
 const custom = () => [
