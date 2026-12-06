@@ -18,7 +18,8 @@ import { bindKeys, keysHtml } from './keys';
 import { levelOver, paintingOver, snapshot, step } from './levels';
 import { cleanCode, netHost, netJoin, newCode, qrSvg, tabHost, tabJoin, type Link, type Room } from './net';
 import * as ask from './params';
-import { hang, openPresets, paintbox, store, stored } from './store';
+import { bossDown, hang, keepPast, openPresets, paintbox, store, stored, winIn } from './store';
+import { dayKey } from './core/daily';
 import { isStart, startOf, type StartId } from './core/starts';
 import { commissioned, commissionHtml, commissionResult, extrasFor } from './twists-ui';
 import { themeOf } from './view/finale';
@@ -601,6 +602,7 @@ export class DuoUi {
     const patron = o.met && this.asked && r.commission.size ? commissionResult(this.asked, r.commissionKept, r.spoiled) : '';
     const told = patron + (o.met ? wallLabel(painted, o.gold) : '') + this.creditsHtml(r);
     const advice = o.met ? null : adviceFor(r, c.run), boss = this.bossAt();
+    if (o.met && boss) bossDown(); // a boss beaten counts on each device, for the paintbox points and the looks
     if (o.lost || o.won) { this.over(o, goal, told, advice); return; }
     this.host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, r), null, o.met && boss ? boss.name : null, advice, told));
     this.host.show(c.run, 'duo');
@@ -614,14 +616,23 @@ export class DuoUi {
   }
 
   /** The campaign is over, won or lost. */
+  /** The seed of the campaign last counted here, so a card shown again does not count it twice. */
+  private counted = -1;
   private over(o: Outcome, goal: number, told: string, advice: string | null): void {
-    const c = this.c!, s = this.session!, met = c.gallery.filter((h) => h.met !== false), gold = met.filter((h) => h.gold).length;
+    const c = this.c!, s = this.session!, met = c.gallery.filter((h) => h.met !== false), gold = met.filter((h) => h.gold).length, theme = collection(c.collection);
+    let first = false;
+    if (this.counted !== c.seed) {
+      this.counted = c.seed;
+      keepPast({ day: dayKey(new Date()), collection: theme.id, begun: c.start ?? 'bare', rules: `${difficultyOf(c.rules).name}, for two`, reached: met.length, won: !!o.won, score: c.score, tools: [...c.run.curios] });
+      first = !!o.won && !!theme.tag && winIn(theme.id);
+    }
+    const counts = `<p class="which">Counted on this device: the paintings hung go to your gallery, the bosses beaten to your paintbox points${o.won && theme.tag ? ', and the collection won to the Exhibition' : ''}. It is listed among your past campaigns.</p>${first ? `<div class="unlock big"><div><b>Collection won: ${esc(theme.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}`;
     const wall = `<div class="wall">${met.map((h) => { const a = c.art.find((x) => x.id === h.id); return a ? `<figure class="hung ${h.gold ? 'gold' : 'patched'}"><img src="${this.host.base}${a.file}" alt="${esc(a.title)}"></figure>` : ''; }).join('')}</div>`;
     const text = o.won
       ? `${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.`
       : `${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign for two ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.`;
     if (o.won) sounds.target();
-    this.host.card(`<h2>${o.won ? 'The gallery is complete!' : `${num(Math.max(1, goal - o.score))} short`}</h2>${routeHtml(c)}<p>${text}</p>${advice ? tipHtml(advice) : ''}${told}${wall}
+    this.host.card(`<h2>${o.won ? 'The gallery is complete!' : `${num(Math.max(1, goal - o.score))} short`}</h2>${routeHtml(c)}<p>${text}</p>${advice ? tipHtml(advice) : ''}${told}${wall}${counts}
       <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">New campaign for two</button></div>`);
     $('home').onclick = () => this.leave();
     $('go').onclick = () => {

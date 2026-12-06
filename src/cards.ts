@@ -409,21 +409,21 @@ const listed = (ids: readonly string[]): string => ids.map(named).join(' ');
 export function dailyHtml(c: Custom, a: Art, log: DailyLog, date: string): string {
   const boss = ALL_BOSSES.find((b) => b.id === c.boss), n = c.split === '1' ? 1 : 3;
   return `<h2>Daily challenge</h2><p class="which">${esc(date)}</p>
-    <p>The same painting, pieces, tools and goal for everyone, today only. Play it as often as you like.</p>
+    <p>The same painting, pieces, tools and goal for everyone, today only. Play it as often as you like. Reach the goal and the painting hangs in your gallery.</p>
     <dl class="plain"><dt>Painting</dt><dd>${esc(a.subject)}</dd>
     <dt>Board</dt><dd>${boardName(c.board)}${c.cut === 'classic' ? '' : `, cut in ${CUT_NAMES[c.cut].toLowerCase()}`}</dd>
     <dt>Clock</dt><dd>${n === 1 ? `${c.secs}s, one level` : `${n} levels of ${c.secs}s${c.split === 'outside' ? ', border first' : ''}`}</dd>
     <dt>Goal</dt><dd><b>${num(c.goal)}</b></dd>
     ${boss ? `<dt>Boss</dt><dd><b>${esc(boss.name)}.</b> ${esc(boss.text)}</dd>` : ''}
     <dt>Tools</dt><dd>${listed(c.curios)}</dd><dt>Supplies</dt><dd>${listed(c.boosters)}</dd>
-    <dt>So far</dt><dd>${log.best ? `Best today <b>${num(log.best)}</b>${log.met ? ', goal reached' : ''}. ` : 'Not played yet today. '}${log.streak ? `Goal reached ${plural(log.streak, 'day')} in a row.` : ''}</dd></dl>
+    <dt>So far</dt><dd>${log.best ? `Best today <b>${num(log.best)}</b>${log.met ? ', goal reached' : ''}. ` : 'Not played yet today. '}${log.streak ? `Goal reached ${plural(log.streak, 'day')} in a row.${log.missed ? ' Yesterday was missed, and is forgiven if you reach the goal today: one missed day a week is.' : ''}` : ''}</dd></dl>
     <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Play</button></div>`;
 }
-export function dailyResultHtml(r: Round, a: Art, img: string, met: boolean, log: DailyLog, date: string, best: boolean): string {
+export function dailyResultHtml(r: Round, a: Art, img: string, met: boolean, log: DailyLog, date: string, best: boolean, hung = ''): string {
   const left = r.patched.length;
   return `<h2>${met ? 'Goal reached!' : `${num(r.spec.target - r.score)} short`}</h2><p class="which">Daily challenge, ${esc(date)}</p><figure class="hung ${left ? 'patched' : 'gold'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>${wallLabel(a, !left)}
     <p><b>${num(r.score)}</b> of ${num(r.spec.target)}${best ? ', your best today' : log.best > r.score ? `. Your best today is ${num(log.best)}` : ''}</p>
-    <p>${log.streak ? `Goal reached <b>${plural(log.streak, 'day')} in a row</b>. A new challenge comes tomorrow.` : 'Reach the goal to start a row of days.'}</p>
+    ${hung ? `<p>${hung}</p>` : ''}<p>${log.streak ? `Goal reached <b>${plural(log.streak, 'day')} in a row</b>${log.mended === log.day && log.met ? ', the missed day forgiven' : ''}. A new challenge comes tomorrow.` : 'Reach the goal to start a row of days.'}</p>
     <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="copy">Copy result</button><button class="big-btn" id="go">Again</button></div>`;
 }
 

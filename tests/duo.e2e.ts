@@ -325,3 +325,23 @@ test('before The Magpies, magpies come slowly and a flock shows them coming, and
   await shot(page, 'duo-magpies-coming');
   expect(errors).toEqual([]);
 });
+
+test('a campaign for two counts on this device: listed among past campaigns, and its last card says so', async ({ page }) => {
+  const errors = await open(page, '?auto=duo&seed=7&time=1&acts=halves,relay,sweep');
+  await page.waitForSelector('#lesson-ok');
+  await page.click('#lesson-ok');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await slam(page);
+  await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 30000 });
+  await page.waitForSelector('#card .which:has-text("Counted on this device")', { timeout: 15000 });
+  await shot(page, 'duo-counted');
+  const past = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.past') ?? '[]'));
+  expect(past).toHaveLength(1);
+  expect(past[0]).toMatchObject({ won: false, rules: 'Studio Painter, for two' });
+  await page.goto('/');
+  await page.waitForFunction(() => '__game' in window);
+  await page.click('#hall');
+  await expect(page.locator('.past')).toContainText('Studio Painter, for two');
+  expect(errors).toEqual([]);
+});

@@ -52,17 +52,22 @@ export function daily(day: string, art: readonly Subjects[]): Custom {
 }
 
 /** What is kept about the daily challenges: today's best, and the days in a row whose goal was reached. */
-export interface DailyLog { day: string; best: number; met: boolean; streak: number; last: string | null }
+/** Days between two missed days that are forgiven: one a week. */
+export const MEND_EVERY = 7;
+/** Today's best and the row of days the goal was reached. One missed day a week is forgiven: `mended` is the day that last mended a row, and `missed` says the row holds over a day missed. */
+export interface DailyLog { day: string; best: number; met: boolean; streak: number; last: string | null; mended: string | null; missed: boolean }
+const isDay = (x: unknown): x is string => typeof x === 'string' && dayNumber(x) !== null;
 export function readDaily(x: unknown, today: string): DailyLog {
   const o = (x && typeof x === 'object' ? x : {}) as Partial<DailyLog>;
-  const last = typeof o.last === 'string' && dayNumber(o.last) !== null ? o.last : null;
-  const gap = last ? dayNumber(today)! - dayNumber(last)! : Infinity;
-  const streak = gap <= 1 && gap >= 0 && Number.isInteger(o.streak) ? Math.max(0, o.streak!) : 0;
+  const last = isDay(o.last) ? o.last : null, mended = isDay(o.mended) ? o.mended : null, now = dayNumber(today)!;
+  const gap = last ? now - dayNumber(last)! : Infinity, spare = !mended || now - dayNumber(mended)! >= MEND_EVERY;
+  const holds = gap >= 0 && (gap <= 1 || (gap === 2 && spare));
+  const streak = holds && Number.isInteger(o.streak) ? Math.max(0, o.streak!) : 0;
   const same = o.day === today;
-  return { day: today, best: same && Number.isFinite(o.best) ? Math.max(0, o.best!) : 0, met: same && o.met === true, streak, last: streak ? last : null };
+  return { day: today, best: same && Number.isFinite(o.best) ? Math.max(0, o.best!) : 0, met: same && o.met === true, streak, last: streak ? last : null, mended, missed: !!streak && gap === 2 };
 }
 /** The log after a finished game of today. */
 export function logDaily(log: DailyLog, score: number, met: boolean): DailyLog {
   const first = met && !log.met;
-  return { day: log.day, best: Math.max(log.best, score), met: log.met || met, streak: first ? log.streak + 1 : log.streak, last: first ? log.day : log.last };
+  return { day: log.day, best: Math.max(log.best, score), met: log.met || met, streak: first ? log.streak + 1 : log.streak, last: first ? log.day : log.last, mended: first && log.missed ? log.day : log.mended, missed: first ? false : log.missed };
 }

@@ -175,7 +175,7 @@ export const bestAt = (begun: string, step: number): boolean => raise(BEST_STEP,
 /** Campaigns played to their end, oldest first. */
 export const pastCampaigns = (): Past[] => readPast(stored<unknown>(PAST, []));
 export const keepPast = (p: Past): void => store(PAST, addPast(pastCampaigns(), p));
-/** Collections a campaign was won in, for one player. */
+/** Collections a campaign was won in, alone or for two on this device. */
 export const wonIn = (): string[] => { const v = stored<unknown>(WON, []); return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []; };
 /** Notes a collection won; true if it is the first time. */
 export function winIn(id: string): boolean { const w = wonIn(); if (w.includes(id)) return false; store(WON, [...w, id]); return true; }

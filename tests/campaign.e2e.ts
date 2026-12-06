@@ -415,6 +415,9 @@ test('the daily challenge: the same game twice, kept as today’s best, and the 
     await page.waitForSelector('#overlay:not([hidden]) #go', { state: 'visible' });
     await page.waitForTimeout(800);
     await shot(page, 'd3-over');
+    const [met, hung] = await page.evaluate(() => { const r = (window as any).__game.round; return [r.targetHit, Object.keys(JSON.parse(localStorage.getItem('interlock.gallery') ?? '{}')).length]; });
+    expect(hung).toBe(met ? 1 : 0); // a goal reached hangs the painting
+    if (met) await expect(page.locator('#card')).toContainText('in your gallery');
     const best = (await state(page)).score;
     expect(best).toBeGreaterThan(0);
   }

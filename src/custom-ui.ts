@@ -12,7 +12,7 @@ import { extrasFor } from './twists-ui';
 import { rulesHtml } from './lessons';
 import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
-import { CUSTOM, dailyLog, keepDaily, store, stored, twists } from './store';
+import { CUSTOM, dailyLog, gallery, hang, keepDaily, store, stored, twists } from './store';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -119,9 +119,9 @@ export class CustomUi {
     paintingOver(host, r, this.art!, () => {
       if (this.round !== r) return;
       const met = Number.isFinite(r.spec.target) ? r.targetHit : !r.patched.length;
-      const best = day ? this.logged(day, r.score, met) : false;
+      const best = day ? this.logged(day, r.score, met) : false, hung = day && met && day === dayKey(new Date()) ? this.hangDaily(this.art!.id, !r.patched.length) : '';
       host.view.after(0.3, () => {
-        if (day) return this.dailyOver(day, met, best);
+        if (day) return this.dailyOver(day, met, best, hung);
         host.card(customResultHtml(r, this.art!, snapshot(this.picture!, r), met));
         $('home').onclick = () => host.title();
         $('change').onclick = () => this.form(this.setup);
@@ -136,9 +136,15 @@ export class CustomUi {
     if (day === dayKey(new Date())) keepDaily(logDaily(log, score, met));
     return score > log.best;
   }
-  private dailyOver(day: string, met: boolean, best: boolean): void {
+  /** A daily painting whose goal is reached hangs in the gallery, as a campaign painting does: what to say of it. */
+  private hangDaily(id: string, gold: boolean): string {
+    const was = gallery()[id];
+    hang(id, gold ? 'gold' : 'patched');
+    return !was ? `Hung in your gallery${gold ? ', in gold' : ''}: it counts toward your paintbox points.` : was !== 'gold' && gold ? 'Now in gold in your gallery.' : 'It already hangs in your gallery.';
+  }
+  private dailyOver(day: string, met: boolean, best: boolean, hung = ''): void {
     const { host } = this, r = this.round!, date = dateName(day);
-    host.card(dailyResultHtml(r, this.art!, snapshot(this.picture!, r), met, dailyLog(day), date, best));
+    host.card(dailyResultHtml(r, this.art!, snapshot(this.picture!, r), met, dailyLog(day), date, best, hung));
     $('home').onclick = () => host.title();
     $('copy').onclick = () => void this.copy(`Interlock daily challenge, ${date}: ${num(r.score)} of ${num(r.spec.target)}${met ? ', goal reached' : ''}\n${location.origin}${location.pathname}?mode=daily`);
     $('go').onclick = () => this.playDaily(day);

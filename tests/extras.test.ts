@@ -32,7 +32,7 @@ describe('the daily challenge', () => {
   });
   it('counts the days in a row', () => {
     let log = readDaily(null, '2026-03-01');
-    expect(log).toEqual({ day: '2026-03-01', best: 0, met: false, streak: 0, last: null });
+    expect(log).toEqual({ day: '2026-03-01', best: 0, met: false, streak: 0, last: null, mended: null, missed: false });
     log = logDaily(log, 900, false);
     expect([log.best, log.streak]).toEqual([900, 0]);
     log = logDaily(logDaily(log, 5000, true), 4000, true);
@@ -41,8 +41,21 @@ describe('the daily challenge', () => {
     expect([log.best, log.met, log.streak]).toEqual([0, false, 1]);
     log = logDaily(log, 6000, true);
     expect(log.streak).toBe(2);
-    expect(readDaily(log, '2026-03-04').streak).toBe(0);
+    expect(readDaily(log, '2026-03-05').streak).toBe(0);
     expect(readDaily({ day: 5, streak: 'x', last: 'never' }, '2026-03-04').streak).toBe(0);
+  });
+  it('forgives one missed day a week', () => {
+    const stored = (l: object, day: string) => readDaily(JSON.parse(JSON.stringify(l)), day);
+    let log = logDaily(readDaily({ day: '2026-03-02', streak: 3, last: '2026-03-02' }, '2026-03-02'), 0, false);
+    log = stored(log, '2026-03-04'); // the 3rd missed
+    expect([log.streak, log.missed]).toEqual([3, true]);
+    log = logDaily(log, 5000, true);
+    expect([log.streak, log.mended, log.missed]).toEqual([4, '2026-03-04', false]);
+    log = logDaily(stored(log, '2026-03-05'), 5000, true);
+    expect(stored(log, '2026-03-07').streak).toBe(0); // a second miss within the week
+    log = logDaily(stored(log, '2026-03-09'), 0, false);
+    expect(stored({ ...log, last: '2026-03-09', streak: 6 }, '2026-03-11')).toMatchObject({ streak: 6, missed: true }); // a week on, forgiven again
+    expect(stored(log, '2026-03-12').streak).toBe(0);
   });
 });
 

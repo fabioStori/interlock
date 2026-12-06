@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.56', date: '6 December 2026', title: 'The daily and two players count',
+    notes: [
+      'Reach the goal of today’s daily challenge and its painting hangs in your gallery, gold with no grey patch, and counts toward your paintbox points.',
+      'The row of days forgives one missed day a week: reach the goal the day after it and the row holds. The daily card says when a missed day is waiting to be forgiven.',
+      'A campaign for two counts on each device that plays it: bosses beaten count toward paintbox points and looks, a win counts for its collection and the Exhibition, and it is listed among past campaigns. Its last card says so.',
+      'The guide says how the daily and campaigns for two count.',
+    ],
+  },
+  {
     version: 'v0.55', date: '6 December 2026', title: 'Frames of the ladder',
     notes: [
       'Each step of the ladder has a frame, from Oak at step 1 to Tabernacle at step 8, old frame styles, each a little grander.',
