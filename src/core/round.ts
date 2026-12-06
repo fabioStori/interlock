@@ -164,8 +164,8 @@ export function briefText(b: Brief): string {
     case 'clean': return `No mistakes for ${b.time} seconds`;
   }
 }
-/** A Splash reaches the 8 pieces around it; the Paint Bucket adds the ring beyond, the straight ones first and the corners last, never further. */
-export const splashes = (dr: number, dc: number, reach: number): boolean => { const d = Math.max(Math.abs(dr), Math.abs(dc)); return d <= 1 || (d === 2 && Math.abs(dr) + Math.abs(dc) <= reach); };
+/** A Splash reaches the pieces within `reach` rings of it, 3 at most; a fourth ring adds only the middle three of each side. */
+export const splashes = (dr: number, dc: number, reach: number): boolean => { const d = Math.max(Math.abs(dr), Math.abs(dc)); return d <= Math.min(reach, 3) || (reach >= 4 && d === 4 && Math.min(Math.abs(dr), Math.abs(dc)) <= 1); };
 /** Seconds of warning before the crows or the wind come. */
 export const OMEN_SECONDS = 1.5;
 /** Seconds after a piece is filed in which placing it counts as a relay. */

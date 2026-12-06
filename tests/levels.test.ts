@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Campaign, LEVEL_GOAL, type Art, type Save } from '../src/core/campaign';
+import { Campaign, joinedTime, LEVEL_GOAL, type Art, type Save } from '../src/core/campaign';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
 const at = (n: number) => {
@@ -17,9 +17,16 @@ describe('levels a painting', () => {
     for (const o of [three, two, one]) {
       expect(o.levels.flatMap((l) => l.cells).sort((a, b) => a - b)).toEqual([...o.c.layout(o.x).cells].sort((a, b) => a - b));
       expect(o.c.levelSizes(o.x)).toEqual(o.levels.map((l) => l.cells.length));
-      expect(o.c.levelSecs(o.x).reduce((a, b) => a + b)).toBe(o.x.secs.reduce((a, b) => a + b));
+      expect(o.c.levelSecs(o.x)).toEqual(o.levels.map((l) => l.time));
     }
-    expect(two.levels[0]!.time).toBe(three.levels[0]!.time + three.levels[1]!.time);
+    const [a, b, c] = three.x.secs;
+    expect(two.levels.map((l) => l.time)).toEqual([joinedTime(a + b, 2), c]); // the whole canvas open goes faster, so a joined clock is shorter
+    expect(joinedTime(a + b, 2)).toBeLessThan(a + b);
+    expect(one.levels[0]!.time).toBe(joinedTime(a + b + c, 3));
+    expect(joinedTime(100, 3)).toBe(80);
+    expect(joinedTime(100, 2)).toBe(90);
+    three.c.run.extra = 10; one.c.run.extra = 10; // time a tool adds comes once a level, not once a part
+    expect(one.c.levels(one.x, Array.from({ length: one.cells }, (_, i) => i * 997))[0]!.time).toBe(joinedTime(a + b + c, 3) + 10);
     expect(two.levels[0]!.pace! / two.x.goal).toBeCloseTo(three.levels[1]!.pace! / three.x.goal, 1); // the pace of the second part
     expect(two.levels[1]!.pace).toBeUndefined();
     expect(one.levels[0]!.pace).toBeUndefined();

@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.42', date: '5 December 2026', title: 'Joined clocks, and the Paint Bucket back',
+    notes: [
+      'The Paint Bucket is back to 24 and 48 pieces around a Splash on its first two levels, as before v0.40. Only its last level is smaller: 60 pieces, where it reached 80.',
+      'With fewer levels a painting, a joined level no longer gets its parts’ clocks added up in full: with more of the canvas open at once, places are found faster. Two parts together get 10% less time, and the whole painting on one level 20% less.',
+      'Time a tool or supply adds to each level now comes once a joined level, not once for each part in it.',
+      'The setup card and the guide say so.',
+    ],
+  },
+  {
     version: 'v0.41', date: '5 December 2026', title: 'Crows and wind',
     notes: [
       'The Crows come every 7 seconds, not 8, and the wind bosses every 7 to 9 seconds, not 8 to 10. The practice paintings before them waited up to two and a half times as long as the boss, and now wait less than half as long again: 10, 9 then 8 seconds before the Crows, not 20, 13 then 10.',

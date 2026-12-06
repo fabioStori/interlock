@@ -17,6 +17,8 @@ import { fittedSections, levelSizes, outsideIn } from './sections.ts';
 
 /** Goals with 1, 2 or 3 levels a painting. Fewer levels pay fewer level-end bonuses, so the goals come down to keep the same chance (simulator: average player). */
 export const LEVEL_GOAL = [0.65, 0.9, 1] as const;
+/** A level made of n parts gets this share of their clocks added up: with more of the canvas open at once, places are found faster (playtest, 5 Dec 2026). */
+export const joinedTime = (secs: number, n: number): number => (n <= 1 ? secs : Math.round((secs * (1 - 0.1 * (n - 1))) / 5) * 5);
 export interface PaintingPlan { rows: number; cols: number; secs: readonly [number, number, number]; goal: number; boss: boolean }
 const plan = (rows: number, cols: number, a: number, b: number, c: number, goal: number, boss = false): PaintingPlan => ({ rows, cols, secs: [a, b, c], goal, boss });
 /** Goals come from tools/campaign-check.mjs. */
@@ -267,15 +269,16 @@ export class Campaign {
   parts(c: Canvas, i = this.index): Parts { return partsOf(this.art[c.art]!, this.layout(c, i)); }
   levels(c: Canvas, colors: readonly number[]): Level[] {
     const layout = this.layout(c), parts = c.split === 'outside' ? outsideIn(layout) : fittedSections(layout, colors, this.boardSeed);
-    const each: Level[] = parts.map((cells, i) => ({ cells, time: c.secs[i]! + this.run.extra + this.guard, ...(i < 2 ? { pace: Math.round((c.goal * PACE[i]!) / 100) * 100 } : {}) }));
-    return this.joined(each, (a, b) => ({ cells: [...a.cells, ...b.cells], time: a.time + b.time, ...(b.pace !== undefined ? { pace: b.pace } : {}) }));
+    const each = parts.map((cells, i) => ({ cells, secs: c.secs[i]!, n: 1, ...(i < 2 ? { pace: Math.round((c.goal * PACE[i]!) / 100) * 100 } : {}) }));
+    const joined = this.joined(each, (a, b) => ({ cells: [...a.cells, ...b.cells], secs: a.secs + b.secs, n: a.n + b.n, ...(b.pace !== undefined ? { pace: b.pace } : {}) }));
+    return joined.map(({ secs, n, ...l }) => ({ ...l, time: joinedTime(secs, n) + this.run.extra + this.guard }));
   }
   levelSizes(c: Canvas): number[] {
     const l = this.layout(c);
     return this.joined(c.split === 'outside' ? outsideIn(l).map((x) => x.length) : levelSizes(l), (a, b) => a + b);
   }
   /** Seconds on each level's clock. */
-  levelSecs(c: Canvas): number[] { return this.joined([...c.secs], (a, b) => a + b); }
+  levelSecs(c: Canvas): number[] { return this.joined(c.secs.map((secs) => ({ secs, n: 1 })), (a, b) => ({ secs: a.secs + b.secs, n: a.n + b.n })).map((p) => joinedTime(p.secs, p.n)); }
   /** A painting's three parts, joined into as many levels as the campaign plays: the first two, or all three. */
   private joined<T>(parts: T[], add: (a: T, b: T) => T): T[] {
     if (this.levelCount >= parts.length || parts.length < 3) return parts;
