@@ -45,6 +45,9 @@ export function beforeAt(c: Campaign, on: ReadonlySet<TwistId>, i = c.index): To
   return topicsAt(c, on, i).filter((t) => RULES.includes(t) || !list.includes(t));
 }
 export function markSeen(topics: readonly Topic[]): void { store(SEEN, [...new Set([...seen(), ...topics])]); }
+/** Whether a boss's encore has been told. */
+export const encoreSeen = (id: string): boolean => seen().includes(`encore:${id}`);
+export function markEncore(id: string): void { store(SEEN, [...new Set([...seen(), `encore:${id}`])]); }
 /** The rules a painting brings, for the door card. Bonus pieces and the helper are told once. */
 export const rulesAt = (c: Campaign, on: ReadonlySet<TwistId>, i = c.index): Topic[] => topicsAt(c, on, i).filter((t) => t !== 'sunday' && t !== 'twins' && t !== 'splash' && t !== 'swatch');
 

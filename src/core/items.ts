@@ -262,6 +262,7 @@ export interface Boss {
   /** Whether it comes first, second or last in a campaign. */ tier?: 1 | 2 | 3;
   /** What carries pieces away, or moves them. */ by?: 'crow' | 'wind' | 'hand' | 'wave' | 'dance';
   /** Two players at one screen, where a part it names cannot be played: its name and text there. */ one?: { name: string; text: string };
+  /** With its encore: what the encore adds, in a line. */ encore?: string;
 }
 export const BOSSES: Boss[] = [
   { id: 'miser', name: 'The Miser', text: 'Placing a single piece scores nothing', rules: { solo: 0 }, hard: true },
@@ -295,6 +296,39 @@ export const THEMED: Boss[] = [
   { id: 'forger', name: 'The Forger', art: 'maid-asleep', tier: 2, text: 'Two loose pieces on each level are fakes, a little off in colour. They never join. Drop them in the bin for fakes; placing one is a mistake', rules: { forgeries: 2 } },
   { id: 'salon', name: 'The Salon', art: 'horse-fair', tier: 3, by: 'hand', text: 'A bigger, crowded canvas: a supply for every 6 placements and a bonus piece with each, but every 8 seconds the crowd jostles the loose pieces', rules: { shuffle: 8, grow: 1, chaos: 6 } },
 ];
+/** What a themed boss adds from the encore step on: its rules then, all of them, its text then, and a line on what is new. Tier 3 makes one rule stronger instead of adding one. */
+export interface Encore { line: string; text: string; rules: BossRules; by?: Boss['by'] }
+export const ENCORES: Record<string, Encore> = {
+  kitchen: { line: 'The flow dries faster', text: 'Loose pieces lie in the dark. Only the ones near your hand are lit, and the flow dries faster', rules: { dark: 'lamp', heat: 0.8 } },
+  fog: { line: 'Every 12 seconds the loose pieces change places', text: 'The reference is lost in fog, and every 12 seconds the loose pieces change places', rules: { fog: true, shuffle: 12 } },
+  cards: { line: 'Every 10 seconds a hand slips a loose piece back into the box', text: 'Loose pieces lie face down until you pick them up, and every 10 seconds a hand slips one back into the box', rules: { facedown: true, thief: 10 }, by: 'hand' },
+  star: { line: 'Every 12 seconds the loose pieces change places, like dancers', text: 'The stage is dark. A spotlight wanders over the loose pieces, your hand lights a few, and every 12 seconds they change places', rules: { dark: 'spot', shuffle: 12 }, by: 'dance' },
+  ejiri: { line: 'The reference is lost in mist', text: 'Every 8 seconds the wind blows a loose piece back into the box and knocks the piece you hold from your hand, and the reference is lost in mist', rules: { thief: 8, fog: true } },
+  orion: { line: 'Loose pieces lie in the dark, lit only near your hand', text: 'Orion cannot see: the reference is lost in mist, and loose pieces lie in the dark, lit only near your hand', rules: { fog: true, dark: 'lamp' } },
+  gulf: { line: 'Loose pieces lie upside down until you pick them up', text: 'Every 10 seconds a wave washes the loose pieces to new places, and they lie upside down until you pick them up', rules: { shuffle: 10, mirror: true } },
+  crows: { line: 'The reference is lost in mist', text: 'Every 7 seconds crows fly over the canvas, and one carries a piece back to the box: the one in your hand, if you hold one. The reference is lost in mist', rules: { thief: 7, fog: true } },
+  reflections: { line: 'Every 12 seconds ripples move the loose pieces', text: 'Loose pieces lie upside down, like reflections in the pond, until you pick them up, and every 12 seconds ripples move them', rules: { mirror: true, shuffle: 12 }, by: 'wave' },
+  mountain: { line: 'Every mistake costs 4 seconds', text: 'The reference is broken into blocks of colour, and every mistake costs 4 seconds', rules: { planes: true, mistakeTime: 4 } },
+  class: { line: 'Loose pieces lie upside down until you pick them up', text: 'Every 7 seconds the loose pieces change places, like dancers, and they lie upside down until you pick them up', rules: { shuffle: 7, mirror: true } },
+  wave: { line: 'The reference is lost in spray', text: 'Every 8 seconds a wave washes the loose pieces to new places, and the reference is lost in spray', rules: { shuffle: 8, fog: true } },
+  pickpockets: { line: 'Loose pieces lie face down until you pick them up', text: 'Loose pieces lie face down until you pick them up, and every 8 seconds a pickpocket slips one back into the box', rules: { thief: 8, facedown: true } },
+  northeaster: { line: 'Loose pieces lie upside down until you pick them up', text: 'Every 7 seconds the gale blows a loose piece back into the box and knocks the piece you hold from your hand, and loose pieces lie upside down until you pick them up', rules: { thief: 7, mirror: true } },
+  varnishing: { line: 'A second varnish line comes from the other side', text: 'Two varnish lines cross the canvas each level, one from each side. Places they pass before you fill them go grey', rules: { sweep: 'both' } },
+  forger: { line: 'Three fakes on each level, not two', text: 'Three loose pieces on each level are fakes, a little off in colour. They never join. Drop them in the bin for fakes; placing one is a mistake', rules: { forgeries: 3 } },
+  mistral: { line: 'The wind blows every 6 seconds, not 7', text: 'Every 6 seconds the wind blows the loose pieces to new places and knocks the piece you hold from your hand, and the flow dries faster', rules: { shuffle: 6, heat: 0.7 } },
+  dusk: { line: 'Loose pieces lie face down, not upside down', text: 'The light fades as the clock runs down, and loose pieces lie face down until you pick them up', rules: { dusk: true, facedown: true } },
+  table: { line: 'The pieces roll every 6 seconds, not 8', text: 'Every 6 seconds the loose pieces roll to new places, and the reference is in blocks of colour', rules: { shuffle: 6, planes: true } },
+  opera: { line: 'The dancers move every 7 seconds, not 9', text: 'A dark stage with a wandering spotlight, and every 7 seconds the loose pieces change places', rules: { dark: 'spot', shuffle: 7 } },
+  storm: { line: 'The wind takes a piece every 7 seconds, not 9', text: 'Darkness, lit by lightning every few seconds, and every 7 seconds the wind takes a loose piece and knocks the piece you hold from your hand', rules: { dark: 'storm', thief: 7 } },
+  toledo: { line: 'The wind moves the pieces every 6 seconds, not 8', text: 'Darkness, lit by lightning every few seconds, and every 6 seconds the wind moves the loose pieces and knocks the piece you hold from your hand', rules: { dark: 'storm', shuffle: 6 } },
+  crossing: { line: 'The ice moves the pieces every 7 seconds, not 9', text: 'Loose pieces lie in the dark, lit only near your hand, and every 7 seconds the ice moves them', rules: { dark: 'lamp', shuffle: 7 } },
+  salon: { line: 'The crowd jostles every 6 seconds, not 8', text: 'A bigger, crowded canvas: a supply for every 6 placements and a bonus piece with each, but every 6 seconds the crowd jostles the loose pieces', rules: { shuffle: 6, grow: 1, chaos: 6 } },
+};
+/** A boss with its encore, where it has one. */
+export function encored(b: Boss): Boss {
+  const e = ENCORES[b.id];
+  return e ? { ...b, text: e.text, rules: e.rules, ...(e.by ?? b.by ? { by: e.by ?? b.by } : {}), encore: e.line } : b;
+}
 /** The bosses of the campaign for two: each challenge made harder. What is only for two is in the challenge's own rules (src/core/duo.ts). */
 export const DUO_BOSSES: Boss[] = [
   { id: 'corners', name: 'The Corners Turn', text: 'The corners change hands at each new level: blue becomes orange, and orange blue', rules: {} },

@@ -747,3 +747,25 @@ test('the Exhibition: locked until 5 collections are won, then three of them, on
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.won')!))).toContain('exhibition');
   expect(errors).toEqual([]);
 });
+
+test('boss encores: on the Old Master’s rules the boss comes with its encore, told once on its lesson card', async ({ page }) => {
+  const errors = await open(page, '?seed=11&target=600&painting=4', true, true);
+  await page.click('#campaign');
+  await page.click('[data-level=master]');
+  await expect(page.locator('#card .rules')).toContainText('Each boss comes with its encore');
+  await page.click('#go');
+  await page.waitForSelector('#lesson-ok');
+  await expect(page.locator('#card .callout')).toContainText('Encore.');
+  const [id, line] = await page.evaluate(() => { const b = (window as any).__game.camp.c.boss(); return [b.id, b.encore]; });
+  await expect(page.locator('#card .callout')).toContainText(line);
+  await page.waitForTimeout(300);
+  await shot(page, 'c16-encore-lesson');
+  await page.click('#lesson-ok');
+  await expect(page.locator('#card .act')).toContainText('its boss, with its encore');
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.lessons')))!)).toContain(`encore:${id}`);
+  await page.click('[data-door="0"]');
+  await started(page);
+  expect(await page.evaluate(() => { const g = (window as any).__game; return JSON.stringify(g.round.rules) === JSON.stringify(g.camp.c.boss().rules); })).toBe(true);
+  await painting(page);
+  expect(errors).toEqual([]);
+});

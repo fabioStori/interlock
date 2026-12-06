@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.53', date: '6 December 2026', title: 'Boss encores',
+    notes: [
+      'On the Old Master’s rules, each boss of a campaign comes with its encore.',
+      'The bosses of the first two acts add one rule from their own mood: London Fog moves the loose pieces every 12 seconds, the Card Players bring a hand that slips pieces back into the box, the Crows bring mist.',
+      'The bosses of the last act already have two rules, so the encore makes one stronger instead: the Mistral blows every 6 seconds, Dusk turns the pieces face down.',
+      'The picture lesson says what the encore adds the first time you meet it, and the choice of canvas says the boss comes with its encore.',
+      'Your own rules can turn Boss encores on or off.',
+      'The guide lists every encore, and its campaign bosses by act.',
+    ],
+  },
+  {
     version: 'v0.52', date: '6 December 2026', title: 'The Exhibition',
     notes: [
       'Win a campaign in 5 different collections, at any difficulty, and the Exhibition opens beside the whole gallery when you start a campaign.',

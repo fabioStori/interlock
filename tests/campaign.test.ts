@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Campaign, drawRooms, STANDARD, type Art, type Canvas, type Save } from '../src/core/campaign';
 import { exhibitionOpen, paintingsIn, themedWon } from '../src/core/collections';
-import { PRESETS } from '../src/core/difficulty';
+import { PRESETS, readRules } from '../src/core/difficulty';
 import { ALL_BOSSES, BOARDS, boardLayout, boardName, customLevels, fromQuery, PLAIN, SPLITS, toQuery, type Custom } from '../src/core/custom';
 import { guideHtml } from '../src/guide';
 import { makeCut } from '../src/core/cut';
-import { CHAIN_CAP, curio } from '../src/core/items';
+import { CHAIN_CAP, curio, ENCORES, THEMED } from '../src/core/items';
 import { MASKS, makeLayout, shapeLayout, type Layout, type Shape } from '../src/core/layout';
 import { markedPieces } from '../src/core/marks';
 import { Round, SECOND_POINTS, type GameEvent, type RoundSpec } from '../src/core/round';
@@ -523,5 +523,32 @@ describe('the Exhibition', () => {
     expect(back.rooms).toEqual(c.rooms);
     expect([3, 6, 9].map((i) => back.boss(i)!.id)).toEqual([3, 6, 9].map((i) => c.boss(i)!.id));
     expect(back.deck).toEqual(c.deck);
+  });
+});
+
+describe('boss encores', () => {
+  it('every themed boss has one; tier 3 makes a rule stronger and adds none', () => {
+    for (const b of THEMED) {
+      const e = ENCORES[b.id]!, was = Object.keys(b.rules).sort(), now = Object.keys(e.rules).sort();
+      expect(e, b.id).toBeTruthy();
+      expect(e.rules.thief && e.rules.shuffle, b.id).toBeFalsy();
+      if (b.tier === 3) { expect(now.length, b.id).toBe(was.length); expect(JSON.stringify(e.rules), b.id).not.toBe(JSON.stringify(b.rules)); }
+      else expect(now.length, b.id).toBeGreaterThan(was.length - (b.id === 'varnishing' || b.id === 'forger' ? 1 : 0));
+    }
+  });
+  it('come with the Old Master only, for one player, on the boss painting', () => {
+    const master = new Campaign(3, art, undefined, { ...PRESETS.master }), studio = new Campaign(3, art, undefined, { ...PRESETS.studio });
+    expect(master.boss(3)!.encore).toBeTruthy();
+    expect(master.boss(3)!.rules).toEqual(ENCORES[master.boss(3)!.id]!.rules);
+    expect(studio.boss(3)!.encore).toBeUndefined();
+    expect(master.rulesAt(2)).toEqual(studio.rulesAt(2));
+    const duo = new Campaign(3, art, undefined, { ...PRESETS.master }, 'all', true);
+    expect(duo.boss(3)?.encore).toBeUndefined();
+  });
+  it('old saved rules keep what their preset gives now', () => {
+    const { encore: _m, ...oldMaster } = PRESETS.master, { encore: _s, ...oldStudio } = PRESETS.studio;
+    expect(readRules(oldMaster).encore).toBe(1);
+    expect(readRules(oldStudio).encore).toBe(0);
+    expect(readRules({ ...oldMaster, encore: 0 }).encore).toBe(0);
   });
 });

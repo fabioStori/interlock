@@ -1,6 +1,6 @@
 // Plays a campaign: choosing a canvas, the three levels, the result, the shop, and saving in between.
 import { sounds } from './audio/sounds';
-import { atOf, beforeAt, lessonHtml, markSeen, rulesAt, type Topic } from './lessons';
+import { atOf, beforeAt, encoreSeen, lessonHtml, markEncore, markSeen, rulesAt, type Topic } from './lessons';
 import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
 import { adviceFor, choiceHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
@@ -224,14 +224,15 @@ export class CampaignUi {
   /** Before each painting: its rules in pictures, and anything else met for the first time. */
   private lesson(topics: Topic[]): void {
     const c = this.c!, boss = c.boss(), ahead = c.ahead(), rules = c.rulesAt(), at = atOf(c);
-    const head = boss ? `<h2>${esc(boss.name)}</h2><p>${esc(boss.text)}.</p>`
+    const encore = boss?.encore && !encoreSeen(boss.id) ? `<p class="callout"><b>Encore.</b> ${esc(boss.encore)}.</p>` : '';
+    const head = boss ? `<h2>${esc(boss.name)}</h2><p>${esc(boss.text)}.</p>${encore}`
       : ahead && rules && Object.keys(rules).length ? `<h2>Painting ${c.index + 1}: ahead of ${esc(ahead.name)}</h2><p>${esc(practiceText(ahead, rules))}.</p>`
         : `<h2>New on painting ${c.index + 1}</h2>`;
     document.body.classList.add('title');
     this.host.card(`${head}${topics.map((t) => lessonHtml(t, at)).join('')}<p class="small">These pictures come before each painting. Turn them off in Settings: <b>Picture lessons</b>.</p><div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
     const ok = $('lesson-ok');
     ok.focus();
-    ok.onclick = () => { markSeen(topics); this.readFor = c.index; sounds.pick(); this.choose(); };
+    ok.onclick = () => { markSeen(topics); if (boss?.encore) markEncore(boss.id); this.readFor = c.index; sounds.pick(); this.choose(); };
   }
 
   private async paint(): Promise<void> {
@@ -252,7 +253,7 @@ export class CampaignUi {
     if (time) for (const l of levels) l.time = time;
     const round = new Round({
       board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...(c.rules.helper ? { helper: c.rules.helper } : {}), ...(c.rules.gift ? { gift: c.rules.gift } : {}), ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
-      time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo, ...(practice ? { rules, ...(ahead!.by ? { by: ahead!.by } : {}) } : {}),
+      time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo, ...(boss?.encore ? { rules: boss.rules, ...(boss.by ? { by: boss.by } : {}) } : practice ? { rules, ...(ahead!.by ? { by: ahead!.by } : {}) } : {}),
       levels, settle: true, kinds: c.kinds(), ...(startOf(c.start)?.mods ? { start: startOf(c.start)!.mods } : {}), ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
     this.round = round;

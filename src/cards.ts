@@ -79,7 +79,7 @@ export function routeHtml(c: Campaign | null): string {
 export function rulesText(r: Rules): string {
   const parts = [plural(r.tools, 'tool'), r.supplies ? plural(r.supplies, 'supply', 'supplies') : 'no supplies'];
   const kind = [r.coins !== 100 ? `Pay ${r.coins}%.` : '', r.helper ? `A piece is painted in every ${r.helper}s, never the last ${HELP_SPARES} of a level.` : '', r.gift ? `A loose piece is given a bonus mark every ${r.gift}s, once the last one is used.` : ''].filter(Boolean).join(' ');
-  return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%.${kind ? ` ${kind}` : ''} ${alikeText(r.alike)}`;
+  return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%.${kind ? ` ${kind}` : ''} ${alikeText(r.alike)}${r.encore ? ' Each boss comes with its encore: one more rule, or one made stronger.' : ''}`;
 }
 /** What the help with look-alikes does, in a sentence or two. */
 export function alikeText(help: number): string {
@@ -97,7 +97,7 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
   const level = (d: (typeof DIFFICULTIES)[number]) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === pick.difficulty}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`;
   const own = pick.difficulty !== 'own' ? `<p class="rules">${rulesText(rules)}</p>` : `<div class="rules own">${(Object.keys(STEPS) as (keyof typeof STEPS)[]).map((k) => {
     const [least, most, by] = STEPS[k], v = rules[k], unit = k === 'goal' || k === 'clock' || k === 'coins' ? '%' : k === 'helper' || k === 'gift' ? 's' : '';
-    return `<div class="stock step"><span><b>${k === 'alike' ? ALIKE_HELP[v] : v || !unit.startsWith('s') ? `${v}${unit}` : 'Off'}</b><small>${RULE_NAMES[k]}</small></span><button data-rule="${k},${-by}" ${v > least ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: less">−</button><button data-rule="${k},${by}" ${v < most ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: more">+</button></div>`;
+    return `<div class="stock step"><span><b>${k === 'alike' ? ALIKE_HELP[v] : k === 'encore' ? (v ? 'On' : 'Off') : v || !unit.startsWith('s') ? `${v}${unit}` : 'Off'}</b><small>${RULE_NAMES[k]}</small></span><button data-rule="${k},${-by}" ${v > least ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: less">−</button><button data-rule="${k},${by}" ${v < most ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: more">+</button></div>`;
   }).join('')}</div>`;
   return `<h2>New campaign</h2>
     <details class="how" ${newcomer ? 'open' : ''}><summary>How a campaign works</summary>${howHtml(c)}</details>
@@ -238,7 +238,7 @@ export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, b
 /** Which act a painting is in, and what it practises for the boss at the act's end. */
 function aheadHtml(c: Campaign, boss: Boss | null): string {
   const room = c.rooms[c.act()], act = `Act ${c.act() + 1} of ${ACT_ENDS.length}${room ? `, from ${esc(collection(room).name)}` : ''}`, ahead = c.ahead(), rules = c.rulesAt();
-  if (boss) return `<p class="act">${act}: its boss</p>`;
+  if (boss) return `<p class="act">${act}: its boss${boss.encore ? ', with its encore' : ''}</p>`;
   if (!ahead) return '';
   const practice = rules && Object.keys(rules).length ? ` ${esc(practiceText(ahead, rules))}.` : '';
   return `<p class="act"><b>${act}, ahead of ${esc(ahead.name)}.</b>${practice}</p>`;

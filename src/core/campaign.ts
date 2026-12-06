@@ -3,7 +3,7 @@ import { collection, paintingsIn, themedWon } from './collections.ts';
 import type { Commission } from './mix.ts';
 import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { USUAL, readRules, type Rules } from './difficulty.ts';
-import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, THEMED, type Boss, type BossRules, type Curio, type ShelfId } from './items.ts';
+import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, encored, THEMED, type Boss, type BossRules, type Curio, type ShelfId } from './items.ts';
 import { atScreen, CHALLENGES, drawActs, isChallenge, type Challenge, type DuoAt } from './duo.ts';
 import { TWISTS, type TwistId } from './twists.ts';
 import { makeLayout, MASKS, shapeLayout, type Layout, type Shape } from './layout.ts';
@@ -198,7 +198,8 @@ export class Campaign {
   }
   boss(i = this.index): Boss | null {
     const at = Math.min(i, STANDARD.length - 1), n = STANDARD.slice(0, at + 1).filter((p) => p.boss).length;
-    return STANDARD[at]!.boss ? this.asSeen(this.bosses[n - 1]!) : null;
+    const b = this.bosses[n - 1]!;
+    return STANDARD[at]!.boss ? this.asSeen(this.rules.encore && !this.duo ? encored(b) : b) : null;
   }
   /** At one computer, a boss for two that names a part no one can play there shows its other face. */
   private asSeen(b: Boss): Boss { return this.duo && this.oneScreen && b.one ? { ...b, ...b.one } : b; }
