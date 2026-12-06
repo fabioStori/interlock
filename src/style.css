@@ -289,20 +289,26 @@ body.calm .word { animation: fade 1s forwards !important; }
 #coach .what { flex: 1; min-width: 0; }
 #coach .what > div { display: flex; align-items: center; gap: 12px; }
 #coach p { margin: 3px 0 0; min-height: 2.5em; line-height: 1.25; }
-#coach em { font-style: normal; border-left: 4px solid var(--hint); padding-left: 8px; display: block; }
+#coach em { font-style: normal; border-left: 4px solid var(--hint); padding-left: 8px; display: block; margin-top: 3px; font-size: .92em; }
 #coach-title { font-size: calc(16px * var(--ts, 1)); }
 #coach-dots { display: flex; gap: 5px; }
 #coach-dots i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; opacity: .55; }
 #coach-dots i.past { background: currentColor; }
 #coach-dots i.now { background: var(--hint); opacity: 1; scale: 1.3; }
 #coach .do { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
-#coach-next { font-size: calc(17px * var(--ts, 1)); padding: 7px 18px; }
+#coach-next { font-size: calc(14px * var(--ts, 1)); padding: 5px 12px; opacity: .85; } /* help, never needed: playing does the same */
 #skip { all: unset; cursor: pointer; font-size: calc(12px * var(--ts, 1)); text-decoration: underline; opacity: .8; }
 #skip:hover { opacity: 1; }
 #skip:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 #coach.yes { animation: fire .4s; }
 body.coached:not([data-part="3"]) :is(#curios, #boosters) { visibility: hidden; }
-body:is([data-step="join"], [data-step="palette"], [data-step="score"]) #ticket { outline: 4px solid var(--hint); outline-offset: 3px; }
+body:is([data-step="join"], [data-step="palette"]) #ticket { outline: 4px solid var(--hint); outline-offset: 3px; }
+#ticket.taught, #boosters .chip.taught { animation: fire .45s; }
+/* The tutorial's hand: a fingertip that shows the drag, then goes. */
+#hand { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: radial-gradient(circle, #fffdf4 0 38%, rgb(255 253 244 / .55) 40% 62%, transparent 64%); box-shadow: 0 0 0 3px var(--hint), 0 3px 10px rgb(0 0 0 / .35); pointer-events: none; z-index: 5; }
+#hand[hidden] { display: none; }
+#guide .try { display: none; margin: 6px 6px 0 0; font-size: calc(13px * var(--ts, 1)); padding: 5px 12px; }
+#guide.can-try .try { display: inline-block; }
 body[data-step="supply"] #boosters .chip { outline: 3px solid var(--hint); outline-offset: 2px; }
 #coach-part { display: block; font-size: calc(12px * var(--ts, 1)); opacity: .7; letter-spacing: .02em; }
 .shop .teach { text-align: left; background: rgba(255, 196, 64, .14); background: color-mix(in srgb, var(--hint) 14%, transparent); border-left: 4px solid var(--hint); border-radius: 8px; padding: 8px 14px; margin: 0 0 10px; }

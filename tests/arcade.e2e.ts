@@ -273,9 +273,9 @@ test('a boss with rules of its own comes after them in pictures, and Got it star
 });
 
 const step = (page: Page) => page.evaluate(() => `${document.body.dataset.part ?? ''}-${document.body.dataset.step ?? ''}`);
-/** Waits for the table to take a step, then presses Next. */
+/** Waits for the table to show a step, then presses Show me. */
 const next = async (page: Page) => {
-  await page.waitForFunction(() => { const g = (window as any).__game; return !g.view.blocked && (!!g.view.aim?.(null) || ['score', 'crows', 'supply'].includes(document.body.dataset.step ?? '')); }, null, { timeout: 8000 });
+  await page.waitForFunction(() => { const g = (window as any).__game; return !g.view.blocked && (!!g.view.aim?.(null) || document.body.dataset.step === 'supply'); }, null, { timeout: 8000 });
   await page.waitForTimeout(350);
   await page.click('#coach-next');
 };
@@ -306,16 +306,14 @@ test('the tutorial runs on a first visit, follows what the player does, and lead
   await shot(page, '18-coach-3');
   await slam(page, (await hint())[0]!);
   await expect(page.locator('#coach-title')).toHaveText('Be quick');
-  await expect(coach).toContainText('Masterstroke within 1.3s');
-  await page.click('#coach-next'); // two fits at once
-  await expect(page.locator('#coach-title')).toHaveText('How a placement scores');
+  await expect(page.locator('#coach-text em')).toContainText(/paint × /); // the placement's score, as it happens
+  await slam(page, (await state(page)).loose[0]!.p); // right after the last fit
+  await expect(page.locator('#coach-title')).toHaveText('Finish the painting');
   await expect(coach).toContainText(/That was (a )?(Quick|Brilliant|Masterstroke)/);
-  await expect(page.locator('#coach-next')).toHaveText('Got it');
+  await expect(page.locator('#coach-next')).toHaveText('Show me');
   await page.setViewportSize({ width: 1366, height: 640 });
   await page.waitForTimeout(300);
-  await shot(page, '19-coach-score');
-  await page.click('#coach-next');
-  await expect(page.locator('#coach-title')).toHaveText('Finish the painting');
+  await shot(page, '19-coach-finish');
   await page.click('#skip');
   await expect(page.locator('#card h2')).toHaveText('The rules in short', { timeout: 5000 });
   await page.waitForTimeout(400);
@@ -403,14 +401,14 @@ test('a tutorial of nothing but slams is never stuck: there is always a pair to 
   }
   expect(await step(page)).toBe('1-join');
   await page.waitForFunction(() => { const g = (window as any).__game; return !g.view.blocked && !g.round.complete && g.round.running; });
-  // Next does each step, from wherever the table stands.
-  for (const n of ['1-palette', '1-quick', '1-score', '1-finish']) { await next(page); await expect.poll(() => step(page)).toBe(n); }
+  // Show me does each step, from wherever the table stands.
+  for (const n of ['1-palette', '1-quick', '1-finish']) { await next(page); await expect.poll(() => step(page)).toBe(n); }
   for (let i = 0; i < 20 && (await step(page)).startsWith('1-'); i++) await next(page).catch(() => {});
   await expect.poll(() => step(page), { timeout: 8000 }).toBe('2-block');
   expect(errors).toEqual([]);
 });
 
-test('Next alone walks through the whole tutorial: three paintings, the shop and an act', async ({ page }) => {
+test('Show me alone walks through the whole tutorial: three paintings, the shop and an act', async ({ page }) => {
   test.setTimeout(180000);
   const errors = await open(page, '');
   await page.click('#learn');
@@ -438,14 +436,18 @@ test('Next alone walks through the whole tutorial: three paintings, the shop and
     if (h2) continue;
     const s = await step(page);
     if (s !== '-' && seen.at(-1) !== s) seen.push(s);
-    if (s === '3-crows') {
+    if (s === '3-supply') {
       expect(await page.evaluate(() => (window as any).__game.round.rules.thief)).toBe(10);
       await expect(page.locator('#boosters .chip').first()).toBeVisible();
       await shot(page, '24-tutorial-act-painting');
     }
     if (await page.locator('#coach').isVisible()) await next(page).catch(() => {});
   }
-  expect(seen).toEqual(['1-place', '1-join', '1-palette', '1-quick', '1-score', '1-finish', '2-block', '2-splash', '2-stroke', '2-swatch', '3-crows', '3-supply', '3-goal']);
+  // In order; a step learned in passing (a Splash that sets off a Stroke) may go by unseen.
+  const all = ['1-place', '1-join', '1-palette', '1-quick', '1-finish', '2-block', '2-splash', '2-stroke', '2-swatch', '3-supply', '3-goal'], at = seen.map((s) => all.indexOf(s));
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(at).not.toContain(-1);
+  expect(seen).toEqual(expect.arrayContaining(['1-place', '1-join', '2-block', '3-supply', '3-goal']));
   await expect(page.locator('#card h2')).toHaveText('The rules in short');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.lessons') ?? '[]'))).toEqual(expect.arrayContaining(['splash', 'swatch']));
   await page.click('#go'); // from the title's Tutorial, it leads back there
@@ -473,7 +475,7 @@ test('in the tutorial’s last painting, time running out offers another go', as
   await expect(page.locator('#card h2')).toHaveText('Time!', { timeout: 5000 });
   await page.click('#again');
   await started(page);
-  expect(await step(page)).toBe('3-crows');
+  expect(await step(page)).toBe('3-supply');
   expect((await state(page)).clock).toBe(120);
   expect(errors).toEqual([]);
 });
@@ -629,7 +631,7 @@ test('at The Monet Family visitors stand before the canvas and move along, and a
 
 test('the patch notes open from the main menu and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
-  const version = await page.evaluate(() => document.getElementById('patches')!.textContent!.match(/v0\.\d+/)![0]);
+  const version = await page.evaluate(() => document.getElementById('patches')!.textContent!.match(/v0\.\d+|next/)![0]); // 'next' on a branch, until it is numbered
   await page.click('#patches');
   expect(await page.locator('#card h2').textContent()).toBe('Patch notes');
   expect(await page.locator('.patch.now b').textContent()).toBe(version);

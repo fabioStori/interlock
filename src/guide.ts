@@ -45,6 +45,8 @@ const num = (v: number) => v.toLocaleString('en');
 const part = (title: string, body: string) => `<section><h3>${title}</h3>${body}</section>`;
 const dl = (rows: readonly (readonly [string, string])[]) => `<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 const EASY = DIFFICULTIES.filter((d): d is typeof d & { id: keyof typeof PRESETS } => d.id !== 'own');
+/** Plays a painting of the tutorial again; shown only from the main menu. */
+const tryIt = (part: number, what = 'Try it') => `<button class="quiet try" data-try="${part}">${what}</button>`;
 const listed = (n: readonly number[]) => `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
 
 const basics = () => [
@@ -52,10 +54,10 @@ const basics = () => [
   part('Scoring a placement', `<p class="sum"><b class="c">paint</b> × <b class="m">multiplier</b></p>
   <dl><dt class="c">Paint</dt><dd>The palette, <b>+10</b> a piece, <b>+4</b> for each side touching a placed piece, and the speed bonus</dd>
   <dt class="m">Multiplier</dt><dd>1, <b>+0.5</b> per step of the flow, <b>+1</b> for each piece after the first, <b>+2</b> per bonus piece set off</dd></dl>
-  <p>Tools then change both, from left to right.</p>`),
-  part('Palette', '<p>Each join adds <b>10</b> paint and its speed bonus. Your next placement scores all of it, so fill it, then place something big.</p>'),
+  <p>Tools then change both, from left to right.</p>${tryIt(0)}`),
+  part('Palette', `<p>Each join adds <b>10</b> paint and its speed bonus. Your next placement scores all of it, so fill it, then place something big.</p>${tryIt(0)}`),
   part('Speed bonus', `<p>Time since your last fit. A fit is a join or a placement.</p>
-  <dl>${GRADES.map(([s, g, paint]) => `<dt style="color:var(--${GRADE_COLORS[g]})">${GRADE_NAMES[g as keyof typeof GRADE_NAMES]}</dt><dd>within ${s}s: <b>+${paint}</b> paint</dd>`).join('')}</dl>`),
+  <dl>${GRADES.map(([s, g, paint]) => `<dt style="color:var(--${GRADE_COLORS[g]})">${GRADE_NAMES[g as keyof typeof GRADE_NAMES]}</dt><dd>within ${s}s: <b>+${paint}</b> paint</dd>`).join('')}</dl>${tryIt(0)}`),
   part('Flow', '<p>Each fit adds 1 step, up to 20, and refills the bar. The bar lasts about 4.5s, less as the flow grows. Once it is dry, you lose steps until your next fit.</p>'),
   part('Mistakes', '<p>A wrong place on the canvas, or against a piece it doesn’t fit. You lose the <b>palette</b>, <b>half the flow</b> and <b>3 seconds</b>. Parking on clear table is free.</p>'),
   part('Painted in for you', `<p>Pieces you did not place by hand. Some tools pay for them.</p>${dl([
@@ -67,7 +69,7 @@ const basics = () => [
   <dl class="marks"><dt>${bomb}</dt><dd><b>Splash.</b> Earned by placing a 2×2 block. Places every piece around it.</dd>
   <dt>${comet}</dt><dd><b>Stroke.</b> Earned every 4 joins or placements. Places the row or column it points along.</dd>
   <dt>${prism}</dt><dd><b>Swatch.</b> Earned by placing 5 or more. Places up to 6 pieces that look like it.</dd></dl>
-  <p>A mark with nothing left to place turns, moves to another piece, or adds <b>20</b> paint to the palette.</p>`),
+  <p>A mark with nothing left to place turns, moves to another piece, or adds <b>20</b> paint to the palette.</p>${tryIt(1)}`),
 ];
 
 const campaign = () => [
@@ -129,7 +131,7 @@ const controls = () => [
   part('Controller', `<p>Plug in or pair a controller and press any button. Its signs show on the screen while you use it, and go when you touch the mouse, the screen or the keys.</p>${dl([['Left stick', 'Moves the hand over the table'], ['D-pad', 'Steps the hand one place; what it holds moves a whole place, so it can be put just where it goes'], ['A', 'Picks up the group under the hand, or puts it down'], ['B', 'Puts back what the hand holds'], ['RB, LB', 'The hand goes to the next loose group, or the one before'], ['Y, X', 'Chooses a supply, then uses it'], ['Back', 'Eyes on or off'], ['RT', 'Sign it (Arcade)'], ['Start', 'Pause, and back to the painting']])}<p>On cards, in the shop and in this guide, the D-pad or stick goes from button to button, <b>A</b> presses, and <b>B</b> goes back. In a game for two on one computer, the controller works the cards; the second hand plays with the keys.</p>`),
   part('Buttons', dl([['The main menu', 'The campaign on top, with its ten paintings: <b>Start a campaign</b>, or <b>Continue</b> one, with <b>New campaign</b> beside it to begin again. Below it two players, the daily challenge, arcade and custom; then the tutorial, this guide, the gallery, looks and settings'], ['Settings', 'Volume for all sound, the music and the effects, each on its own, <b>Less motion</b>: fewer sparks, and no shaking, bouncing or swaying, <b>Picture lessons</b>: a painting’s rules in pictures before it starts, <b>Colour marks</b>: a sign or pattern wherever colour alone tells things apart, and <b>Text size</b>: Usual, Large or Largest, for every word outside the canvas'], ['Pause', 'Stops the clock and hides the table. When the painting has rules of its own, it shows them in pictures'], ['The painting’s name', 'With ⓘ beside it, opens its rules in pictures. On a small screen a long rule ends in …: this shows all of it'], ['Guide', 'Stops the clock and opens here']])),
   part('Gallery and looks', '<p>The <b>gallery</b> hangs every painting whose goal you reached in a campaign. It has a room for each collection: each shows how many of its paintings hang and whether you have won a campaign there, and the whole gallery is the first. Open a painting to read its label; the notes of themed campaigns come after the paintings, then your last 20 campaigns: how far each went, where and how it began, its score and the tools it ended with. <b>Save play record</b>, at the bottom, saves those campaigns and your last paintings and rounds as a file, to send to whoever runs a playtest; <b>Copy my log</b> on the main menu copies the same. <b>Looks</b> change the whole scene; each beaten boss hands over the next one.</p>'),
-  part('Tutorial', '<p>Three paintings, a few minutes: placing, joining and scoring; the bonus pieces; then the shop, and the start of an act with its rule, a clock and a goal. It plays before your first game. Start it from the title at any time, from any of its paintings: it leaves a saved campaign alone.</p>'),
+  part('Tutorial', `<p>Three paintings, a few minutes, learned by playing: placing, joining and fitting fast; the bonus pieces; then the shop, and the start of an act with its rule, a clock and a goal. Each step is one short line and a target on the table, done the moment you do it, in any order. Stuck? A hand shows the move, and <b>Show me</b> does it for you.</p><p>It plays before your first game. Start it from the title at any time, from any of its paintings: it leaves a saved campaign alone.</p><p class="tries">${tryIt(0, 'Painting 1')}${tryIt(1, 'Painting 2')}${tryIt(2, 'Painting 3')}</p>`),
 ];
 
 const ids = (list: readonly string[]) => `<p class="ids">${list.map((x) => `<code>${x}</code>`).join(' ')}</p>`;

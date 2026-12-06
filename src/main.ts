@@ -569,7 +569,7 @@ async function main(): Promise<void> {
       rules: () => (rules ? rulesHtml(rules, crows.by) : ''),
       aim: () => (clock ? `<p>${num(r.score)} of ${num(r.spec.target)} points so far.</p>` : '<p>Nothing is timed here.</p>'),
     });
-    tutor = new Tutor(view, r, part, { done: () => lessonDone(part), redeal: () => void nextBoard(), supply: () => useBooster(0) });
+    tutor = new Tutor(view, r, part, { done: () => lessonDone(part), redeal: () => void nextBoard(), supply: () => useBooster(0), supplies: () => run.boosters.filter(Boolean).length });
     drawLevels();
     fit();
     banner(p.title, clock ? `Reach ${num(r.spec.target)}\nThe clock starts with your first piece` : `Painting ${part + 1} of ${PARTS.length}`, 2.2, true);
@@ -919,6 +919,7 @@ async function main(): Promise<void> {
     guideStopped = playing && !paused;
     if (guideStopped) { paused = true; view.release(); }
     const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics', duo: 'duo' };
+    guide.classList.toggle('can-try', !playing && !!document.querySelector('#card .menu')); // Try it: from the main menu only
     turnTo(guide, document.querySelector('#card .form') ? 'custom' : document.body.classList.contains('title') && mode !== 'campaign' ? 'basics' : here[mode]);
     guide.showModal();
     music.hush(true);
@@ -926,7 +927,9 @@ async function main(): Promise<void> {
   guide.addEventListener('close', () => { music.hush(!$('overlay').hidden && !document.body.classList.contains('title')); if (guideStopped) paused = false; guideStopped = false; });
   guide.onclick = (e) => {
     const t = e.target as HTMLElement, page = t.closest<HTMLElement>('[data-page]')?.dataset.page;
+    const tryIt = t.closest<HTMLElement>('[data-try]')?.dataset.try;
     if (page) turnTo(guide, page as Page);
+    else if (tryIt !== undefined) { if (guide.classList.contains('can-try')) { guide.close(); practice('title', +tryIt); } }
     else if (t.closest('[data-close]')) guide.close();
   };
   guide.onkeydown = (e) => {

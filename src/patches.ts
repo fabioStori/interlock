@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'next', date: '6 December 2026', title: 'Learning by playing',
+    notes: [
+      'The tutorial is learned by doing. Each step is one short line and a target on the table, and it is done the moment you do it, in any order. No step waits for a button: the step that only asked you to read how a placement scores is gone, and the score card shows it as you place.',
+      'The tutorial never stops moving on. Finishing the painting early, doing steps out of order, or holding no supply no longer leaves it stuck, and the table always offers what the step needs.',
+      'The coach only speaks of the yellow outline when one is drawn. After a slip, a short word sits under the step’s line and goes once you play well.',
+      'A hand shows the move the first time, after a slip, and after about 20 seconds without a move. Show me is still there, and does the move for you.',
+      'When a crow takes a piece in the third painting, the coach says joined pieces are safe.',
+      'In the guide, opened from the main menu, Try it plays a painting of the tutorial again.',
+    ],
+  },
+  {
     version: 'v0.69', date: '6 December 2026', title: 'No words cut off',
     notes: [
       'On a phone held sideways, a long boss rule over the table now ends in an ellipsis, so Pause stays on screen. Tap the rule to read all of it.',
