@@ -1,9 +1,10 @@
-// Settings: how loud the game is, how much it moves, and how much it explains. Kept between visits.
+// Settings: how loud the game is, how much it moves, how much it draws, and how much it explains. Kept between visits.
 import { music } from './audio/music';
 import { setVolume, sounds } from './audio/sounds';
 import { MUSIC, store, stored } from './store';
+import { GRAPHICS, type Graphics } from './view/quality';
 
-export interface Settings { all: number; music: number; effects: number; still: boolean; /** Pictures of a painting's rules before it starts. */ lessons: boolean; /** How large the words are: 1, 1.15 or 1.3. */ text: number; /** Marks and patterns wherever a colour alone tells things apart. */ marks: boolean }
+export interface Settings { all: number; music: number; effects: number; still: boolean; graphics: Graphics; /** Pictures of a painting's rules before it starts. */ lessons: boolean; /** How large the words are: 1, 1.15 or 1.3. */ text: number; /** Marks and patterns wherever a colour alone tells things apart. */ marks: boolean }
 /** The text sizes offered. */
 export const TEXT_SIZES = [[1, 'Usual'], [1.15, 'Large'], [1.3, 'Largest']] as const;
 const KEY = 'interlock.settings', EFFECTS = 0.6;
@@ -17,42 +18,48 @@ export function readSettings(): Settings {
     music: share(s?.music, stored(MUSIC, true) ? 1 : 0),
     effects: share(s?.effects, 1),
     still: typeof s?.still === 'boolean' ? s.still : matchMedia('(prefers-reduced-motion: reduce)').matches,
+    graphics: GRAPHICS.includes(s?.graphics as Graphics) ? s!.graphics! : 'auto',
     lessons: typeof s?.lessons === 'boolean' ? s.lessons : true,
     text: TEXT_SIZES.find(([v]) => v === s?.text)?.[0] ?? 1,
     marks: typeof s?.marks === 'boolean' ? s.marks : false,
   };
 }
 
-let now: Settings = { all: 1, music: 1, effects: 1, still: false, lessons: true, text: 1, marks: false };
+let now: Settings = { all: 1, music: 1, effects: 1, still: false, graphics: 'auto', lessons: true, text: 1, marks: false };
 /** Whether colours come with marks and patterns. */
 export const marksOn = (): boolean => now.marks;
 /** Whether a painting's rules are shown in pictures before it starts. */
 export const lessonsOn = (): boolean => now.lessons;
 let motion: (still: boolean) => void = () => {}, looked: () => void = () => {}, shown = { text: 1, marks: false };
+let drawing: (graphics: Graphics) => void = () => {};
 function apply(): void {
   setVolume(EFFECTS * now.all * now.effects);
   music.volume(now.all * now.music);
   motion(now.still);
+  drawing(now.graphics);
   document.documentElement.style.setProperty('--ts', String(now.text));
   document.body.classList.toggle('marks', now.marks);
   if (shown.text !== now.text || shown.marks !== now.marks) { shown = { text: now.text, marks: now.marks }; looked(); }
 }
-/** Reads the settings and puts them in force. `onLook` is told when the text size or the colour marks change. */
-export function startSettings(onMotion: (still: boolean) => void, onLook: () => void = () => {}): void {
+/** Reads the settings and puts them in force. `onLook` is told when the text size or the colour marks change, `onGraphics` the graphics chosen. */
+export function startSettings(onMotion: (still: boolean) => void, onLook: () => void = () => {}, onGraphics: (graphics: Graphics) => void = () => {}): void {
   motion = onMotion;
   looked = onLook;
+  drawing = onGraphics;
   now = readSettings();
   apply();
 }
 
 const SLIDERS = [['all', 'All sound'], ['music', 'Music'], ['effects', 'Effects']] as const;
+const DRAWN: Record<Graphics, string> = { auto: 'Auto', full: 'Full', light: 'Light' };
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 export const settingsHtml = (): string => `<div class="settings">${SLIDERS.map(([k, name]) =>
   `<label class="slider"><span>${name}</span><input type="range" min="0" max="100" step="5" value="${Math.round(now[k] * 100)}" data-set="${k}"><output>${percent(now[k])}</output></label>`).join('')}
   <label class="check"><input type="checkbox" data-set="still" ${now.still ? 'checked' : ''}><span><b>Less motion</b><small>Fewer sparks, and no shaking, bouncing or swaying</small></span></label>
   <label class="check"><input type="checkbox" data-set="lessons" ${now.lessons ? 'checked' : ''}><span><b>Picture lessons</b><small>Before each painting or boss, its rules in pictures</small></span></label>
   <label class="check"><input type="checkbox" data-set="marks" ${now.marks ? 'checked' : ''}><span><b>Colour marks</b><small>A sign or pattern wherever colour alone tells things apart: the Eyes’ places, fakes, and each player’s side</small></span></label>
-  <div class="sizes" role="radiogroup" aria-label="Text size"><span>Text size</span>${TEXT_SIZES.map(([v, name]) => `<label><input type="radio" name="text-size" data-set="text" value="${v}" ${now.text === v ? 'checked' : ''}><b style="font-size:${Math.round(13 * v)}px">${name}</b></label>`).join('')}</div></div>`;
+  <div class="sizes" role="radiogroup" aria-label="Text size"><span>Text size</span>${TEXT_SIZES.map(([v, name]) => `<label><input type="radio" name="text-size" data-set="text" value="${v}" ${now.text === v ? 'checked' : ''}><b style="font-size:${Math.round(13 * v)}px">${name}</b></label>`).join('')}</div>
+  <div class="sizes" role="radiogroup" aria-label="Graphics"><span>Graphics<small>Light draws fewer pixels, smaller pieces and fewer sparks, for slower devices. Auto turns it on when the game runs slowly. Smooth edges change after a reload.</small></span>${GRAPHICS.map((g) => `<label><input type="radio" name="graphics" data-set="graphics" value="${g}" ${now.graphics === g ? 'checked' : ''}><b>${DRAWN[g]}</b></label>`).join('')}</div></div>`;
 
 /** Makes the controls of settingsHtml work. */
 export function bindSettings(root: HTMLElement): void {
@@ -61,6 +68,7 @@ export function bindSettings(root: HTMLElement): void {
     el.oninput = () => {
       if (k === 'still' || k === 'lessons' || k === 'marks') now[k] = el.checked;
       else if (k === 'text') now.text = Number(el.value);
+      else if (k === 'graphics') { if (el.checked) now.graphics = el.value as Graphics; }
       else { now[k] = Number(el.value) / 100; el.nextElementSibling!.textContent = percent(now[k]); }
       apply();
       store(KEY, now);

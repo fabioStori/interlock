@@ -25,7 +25,8 @@ import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run'
 import * as ask from './params';
 import { VERSION } from './patches';
 import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
-import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
+import { bindSettings, lessonsOn, readSettings, settingsHtml, startSettings } from './settings';
+import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
 import { BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { museumCard } from './trials';
@@ -45,7 +46,8 @@ const randomSeed = () => ask.whole('seed', 0, 2 ** 31 - 1) ?? Math.floor(Math.ra
 
 async function main(): Promise<void> {
   const app = new Application();
-  await app.init({ backgroundAlpha: 0, resizeTo: window, antialias: true, autoDensity: true, resolution: Math.min(2, devicePixelRatio), preference: 'webgl' });
+  // Light graphics draw without smooth edges; that is chosen here, so a change to it waits for a reload.
+  await app.init({ backgroundAlpha: 0, resizeTo: window, antialias: readSettings().graphics !== 'light', autoDensity: true, resolution: Math.min(2, devicePixelRatio), preference: 'webgl' });
   $('stage').append(app.canvas);
   const fx = new Fx($('words')), view = new TableView(app, fx);
   const art = (await (await fetch(`${base}puzzles/puzzles.json`)).json()) as Art[];
@@ -313,7 +315,7 @@ async function main(): Promise<void> {
     const r = round!;
     stop();
     runScore += r.score;
-    store(LOG, [...stored<object[]>(LOG, []).slice(-199), { round: run.index + 1, won, score: r.score, target: r.spec.target, secondsLeft: Math.round(r.clock), slams: r.slams, mistakes: r.mistakes, paintings: r.paintings, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...run.curios] }]);
+    store(LOG, [...stored<object[]>(LOG, []).slice(-199), { round: run.index + 1, won, score: r.score, target: r.spec.target, secondsLeft: Math.round(r.clock), slams: r.slams, mistakes: r.mistakes, paintings: r.paintings, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...run.curios], ...view.pace.report() }]);
     if (!won) { sounds.lose(); banner('Time!', '', 1); }
     const wait = r.complete ? 2.3 : 1.1;
     view.after(wait, () => (won ? (run.index === ROUNDS.length - 1 ? victory(r) : arcadeShop(r)) : defeat(r)));
@@ -870,7 +872,21 @@ async function main(): Promise<void> {
   // ---- settings and keys
 
   keptOpen(); // presets opened before v0.47 are noted before anything new is done
-  startSettings((still) => { fx.reduced = still; document.body.classList.toggle('calm', still); }, () => { view.restyle(); dispatchEvent(new Event('resize')); });
+  /** Light graphics, on or off: the drawing resolution changes at once, piece sizes from the next board. */
+  let slowSeen = false; // Auto saw slow frames this visit
+  const drawLight = (on: boolean) => {
+    quality.light = fx.light = on;
+    const res = resolutionFor(on, devicePixelRatio);
+    if (app.renderer.resolution !== res) { app.renderer.resize(app.screen.width, app.screen.height, res); fit(); }
+  };
+  startSettings((still) => { fx.reduced = still; document.body.classList.toggle('calm', still); }, () => { view.restyle(); dispatchEvent(new Event('resize')); }, (g) => { quality.mode = g; drawLight(g === 'light' || (g === 'auto' && slowSeen)); });
+  /** Auto: frames stayed slow, so Light is on for the rest of the visit. */
+  const slowFrames = () => {
+    if (quality.mode !== 'auto' || quality.light) return;
+    slowSeen = true;
+    drawLight(true);
+    tip('light', 'The game was running slowly here, so it now draws <b>Light</b> graphics. Settings can change it.');
+  };
   /** The column's settings open beside it, and the game goes on. */
   const panel = $('settings-panel'), gear = $('settings');
   const showPanel = (open: boolean) => {
@@ -980,6 +996,8 @@ async function main(): Promise<void> {
     clockTime += dt;
     if (!paused) {
       if (round && playing && !(mode === 'duo' && duo.session)) { const events = (clockless && (round.clock = 1), round.tick(dt)); if (events.length) { view.react(events); view.onEvents(events); } }
+      view.pace.tick();
+      if (round && playing && view.pace.frame(dt)) slowFrames();
       view.update(dt);
     }
     if (mode === 'duo') duo.session?.frame(paused ? 0 : dt, !paused && !!round && playing);
@@ -987,7 +1005,9 @@ async function main(): Promise<void> {
   });
 
   title();
-  Object.assign(window, { __game: { view, camp, own, duo, get round() { return round; }, get run() { return run; } } });
+  Object.assign(window, { __game: { view, camp, own, duo, quality, get round() { return round; }, get run() { return run; },
+    /** Textures held by the renderer: flat from board to board when nothing is left behind. */
+    get textures() { return (app.renderer.texture as { managedTextures?: readonly unknown[] }).managedTextures?.filter(Boolean).length ?? -1; }, get resolution() { return app.renderer.resolution; } } });
   const auto = ask.text('auto');
   if (ask.daily) {
     const asked = ask.text('day'), day = asked && dayNumber(asked) !== null ? asked : undefined;

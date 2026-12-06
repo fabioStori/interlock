@@ -20,6 +20,10 @@ function blobTexture(): Texture {
 export class Fx {
   readonly layer = new Container();
   reduced = false;
+  /** Light graphics: fewer sparks, no shake, no varnish reveal, without the stillness of Less motion. */
+  light = false;
+  /** Fewer effects, for Less motion or for Light graphics. */
+  get lean(): boolean { return this.reduced || this.light; }
   shakeX = 0;
   shakeY = 0;
   private readonly words: HTMLElement;
@@ -32,7 +36,7 @@ export class Fx {
   constructor(words: HTMLElement) { this.words = words; }
 
   splash(x: number, y: number, color: number, count: number, power = 1): void {
-    if (this.reduced) count = Math.ceil(count / 4);
+    if (this.lean) count = Math.ceil(count / 4);
     for (let i = 0; i < count && this.dots.length < 600; i++) {
       const s = this.pool.pop() ?? new Sprite(this.blob), a = Math.random() * Math.PI * 2, v = (120 + Math.random() * 420) * power;
       s.anchor.set(0.5);
@@ -65,7 +69,7 @@ export class Fx {
     this.beams.push({ g, life: max, max });
   }
 
-  shake(power: number): void { if (!this.reduced) this.shakePower = Math.min(14, Math.max(this.shakePower, power)); }
+  shake(power: number): void { if (!this.lean) this.shakePower = Math.min(14, Math.max(this.shakePower, power)); }
 
   /** A floating word at a screen position. `kind` is a CSS class. */
   word(text: string, x: number, y: number, kind = ''): void {

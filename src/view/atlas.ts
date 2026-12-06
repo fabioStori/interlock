@@ -1,5 +1,6 @@
 import { Rectangle, Texture } from 'pixi.js';
 import { TAB_REACH, type Cut, type Path } from '../core/cut';
+import { atlasSize } from './quality';
 
 /** Padding around a cell, in cells: tab reach plus room for shadow blur. */
 export const PAD = TAB_REACH + 0.1;
@@ -22,9 +23,9 @@ function trace(g: CanvasRenderingContext2D, o: Path, map: (x: number, y: number)
 }
 
 /** Clips every piece once into one atlas, with bevel baked in; shadows go in a smaller second atlas. */
-export function buildAtlas(cut: Cut, image: CanvasImageSource, maxSize = 4096): Atlas {
+export function buildAtlas(cut: Cut, image: CanvasImageSource, maxSize = atlasSize().max, cellMax = atlasSize().cell): Atlas {
   const perRow = cut.cols;
-  const scale = Math.min(256, Math.floor(maxSize / (Math.max(perRow, cut.rows) * TILE)));
+  const scale = Math.min(cellMax, Math.floor(maxSize / (Math.max(perRow, cut.rows) * TILE)));
   const draw = (s: number, paint: (g: CanvasRenderingContext2D, p: number, ox: number, oy: number, map: (x: number, y: number) => [number, number]) => void) => {
     const tile = Math.ceil(TILE * s);
     const canvas = document.createElement('canvas');

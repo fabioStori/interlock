@@ -12,6 +12,8 @@ export const PATCHES: Patch[] = [
       'When a crow takes a piece in the third painting, the coach says joined pieces are safe.',
       'In the guide, opened from the main menu, Try it plays a painting of the tutorial again.',
       'While the game opens, four pieces of a small painting come together on the screen, where an empty bar used to sit. If the game cannot start in your browser, that screen now says so.',
+      'Settings has Graphics: Auto, Full or Light. Light is for slower devices: it draws fewer pixels, makes the pieces from smaller pictures and shows fewer sparks, and the painting plays exactly the same. Auto starts Full and turns Light on if the game runs slowly, with a tip to say so. Smooth edges change after a reload.',
+      'Each painting now notes how smoothly it ran and how long its board took to make, in the log you can copy from the main menu.',
     ],
   },
   {

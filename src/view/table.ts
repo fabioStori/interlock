@@ -12,7 +12,8 @@ import { LOOKS, type TableLook } from './looks';
 import { sounds, unlockAudio } from '../audio/sounds';
 import { buildAtlas, PAD, type Atlas } from './atlas';
 import type { Fx } from './fx';
-import type { Picture } from './picture';
+import { preparedMs, type Picture } from './picture';
+import { Pace } from './quality';
 import { Varnish } from './varnish';
 import { Finale, leadOf, type Flourish } from './finale';
 import { marksOn } from '../settings';
@@ -102,6 +103,8 @@ export class TableView {
   private cut!: Cut;
   private atlas: Atlas | null = null;
   private picture!: Picture;
+  /** Frame times and build time of this board, for the painting log and Auto graphics. */
+  readonly pace = new Pace();
   /** While a piece is held: what placing it would score, and what joining pays. */
   private ahead: Container | null = null;
   private aheadKey = '';
@@ -228,6 +231,7 @@ export class TableView {
 
   /** Shows the round's current board. `sketch` is the strength of the grey underdrawing. */
   load(round: Round, picture: Picture, sketch: number): void {
+    const t0 = performance.now();
     this.clear();
     this.round = round;
     this.picture = picture;
@@ -269,6 +273,7 @@ export class TableView {
     this.syncTwists();
     this.showPrimed(round.primed);
     this.pourIn(this.pieces.map((_, p) => p).filter((p) => round.isLoose(p)));
+    this.pace.start(performance.now() - t0 + preparedMs);
   }
 
   resetCamera(): void {
@@ -426,7 +431,7 @@ export class TableView {
     for (const g of [this.places, this.numbers, this.guesses, this.twinMarks]) if (g) g.visible = false;
     sounds.varnish();
     this.unveiled = then;
-    if (this.fx.reduced || this.app.renderer.type !== RendererType.WEBGL || !this.finished) {
+    if (this.fx.lean || this.app.renderer.type !== RendererType.WEBGL || !this.finished) {
       this.revealing = true;
       if (this.patches) this.world.addChild(this.patches, this.fx.layer);
       this.after(1, () => this.rest());
@@ -448,7 +453,7 @@ export class TableView {
     this.varnish = null;
     const f = this.flourish;
     this.flourish = null;
-    if (!f || this.fx.reduced || !then) { then?.(); return; }
+    if (!f || this.fx.lean || !then) { then?.(); return; }
     this.flourishing(f);
     this.flourished = then;
     this.after(leadOf(f), () => this.flourishDone());

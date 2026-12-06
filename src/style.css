@@ -103,6 +103,7 @@ body.right #settings-panel { left: auto; right: 14px; }
 .check input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
 .sizes { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .sizes > span { flex: 1 0 100%; }
+.sizes > span small { display: block; font-weight: 400; font-size: calc(12px * var(--ts, 1)); opacity: .85; }
 .sizes label { flex: 1 1 0; min-width: 0; }
 .sizes input { position: absolute; opacity: 0; pointer-events: none; }
 .sizes b { display: block; text-align: center; padding: 6px 4px; border-radius: 8px; border: 2px solid #8889; cursor: pointer; white-space: nowrap; }

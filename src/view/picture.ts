@@ -1,6 +1,7 @@
 // Crops a painting to the grid, brightens it a little, and reads each piece's colours.
 import type { Overpaint } from '../core/earlier';
 import { cropOf } from '../core/marks';
+import { pictureSize } from './quality';
 
 export interface Picture { canvas: HTMLCanvasElement; sketch: HTMLCanvasElement; looks: Float32Array[]; colors: number[] }
 
@@ -32,7 +33,13 @@ function surface(w: number, h: number, readBack = false) {
   return { c, g: c.getContext('2d', { willReadFrequently: readBack })! };
 }
 
+/** Milliseconds the last picture took to prepare, for the painting log. */
+export let preparedMs = 0;
 export function preparePicture(img: HTMLImageElement | HTMLCanvasElement, rows: number, cols: number): Picture {
+  const t0 = performance.now();
+  try { return prepare(img, rows, cols); } finally { preparedMs = performance.now() - t0; }
+}
+function prepare(img: HTMLImageElement | HTMLCanvasElement, rows: number, cols: number): Picture {
   const cell = Math.min(256, Math.floor(1536 / cols)), w = cols * cell, h = rows * cell;
   const crop = img instanceof HTMLImageElement ? cropOf(img.naturalWidth, img.naturalHeight, rows, cols) : cropOf(img.width, img.height, rows, cols);
   const a = surface(w, h);
@@ -45,7 +52,12 @@ export function preparePicture(img: HTMLImageElement | HTMLCanvasElement, rows: 
   a.g.filter = `brightness(${Math.min(1.5, Math.max(1.02, 0.54 / light)).toFixed(2)}) saturate(1.4) contrast(1.04)`;
   a.g.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
 
-  return { canvas: a.c, sketch: sketchOf(a.c), ...measure(a.c, rows, cols) };
+  // Colours are always read at full size, so Light plays exactly like Full; only what is drawn is smaller.
+  const looks = measure(a.c, rows, cols), k = pictureSize().scale;
+  if (k >= 1) return { canvas: a.c, sketch: sketchOf(a.c), ...looks };
+  const s = surface(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+  s.g.drawImage(a.c, 0, 0, s.c.width, s.c.height);
+  return { canvas: s.c, sketch: sketchOf(s.c), ...looks };
 }
 
 /** The pencil-grey underdrawing of a prepared picture. */
