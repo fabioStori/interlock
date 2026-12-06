@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Campaign, STANDARD, type Art, type Canvas, type Save } from '../src/core/campaign';
+import { Campaign, drawRooms, STANDARD, type Art, type Canvas, type Save } from '../src/core/campaign';
+import { exhibitionOpen, paintingsIn, themedWon } from '../src/core/collections';
 import { PRESETS } from '../src/core/difficulty';
 import { ALL_BOSSES, BOARDS, boardLayout, boardName, customLevels, fromQuery, PLAIN, SPLITS, toQuery, type Custom } from '../src/core/custom';
 import { guideHtml } from '../src/guide';
@@ -493,5 +494,34 @@ describe('the paintbox', () => {
     // an older save with the same supply twice holds it once, a level higher
     const old = Campaign.fromJSON({ ...JSON.parse(JSON.stringify(c.toJSON())), boosters: ['turps', 'turps', 'clamp'], strength: undefined }, art)!;
     expect([old.run.boosters, old.run.strength]).toEqual([['turps', 'clamp'], { turps: 2 }]);
+  });
+});
+
+describe('the Exhibition', () => {
+  const won = ['all', 'monet', 'vangogh', 'japan', 'water', 'blue'];
+  it('opens with campaigns won in 5 collections, the whole gallery not counting', () => {
+    expect(exhibitionOpen(won)).toBe(true);
+    expect(exhibitionOpen(won.slice(0, 5))).toBe(false);
+    expect(themedWon(['all', 'exhibition', 'red'])).toEqual(['red']);
+  });
+  it('draws three different collections won, one per act, with bosses that grow and paintings only from them', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const rooms = drawRooms(won, seed, art);
+      expect(new Set(rooms).size).toBe(3);
+      expect(rooms.every((id) => won.includes(id) && id !== 'all')).toBe(true);
+      const c = new Campaign(seed, art, undefined, undefined, 'exhibition');
+      c.useRooms(rooms);
+      expect([3, 6, 9].map((i) => c.boss(i)!.tier)).toEqual([1, 2, 3]);
+      const mine = new Set(rooms.flatMap((id) => paintingsIn(id, art)));
+      expect(c.deck.every((i) => mine.has(i))).toBe(true);
+    }
+  });
+  it('keeps its collections and bosses through a save', () => {
+    const c = new Campaign(3, art, undefined, undefined, 'exhibition');
+    c.useRooms(drawRooms(won, 3, art));
+    const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())), art)!;
+    expect(back.rooms).toEqual(c.rooms);
+    expect([3, 6, 9].map((i) => back.boss(i)!.id)).toEqual([3, 6, 9].map((i) => c.boss(i)!.id));
+    expect(back.deck).toEqual(c.deck);
   });
 });

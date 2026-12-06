@@ -5,7 +5,6 @@ import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
 import { adviceFor, bookHtml, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf } from './core/difficulty';
-import { collection } from './core/collections';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
 import { ACT_BOSS, ACT_STRENGTH, PARTS, Tutor } from './tutorial';
@@ -671,7 +670,7 @@ async function main(): Promise<void> {
     $('banner').hidden = true;
     const fan = ['sunflowers', 'great-wave', 'water-pitcher', 'toledo', 'irises'].map((id, i) => `<img src="${base}puzzles/${id}.jpg" alt="" style="--i:${i - 2}">`).join('');
     const camp1 = save ? `Painting ${save.nextUp + 1} of ${STANDARD.length}, ${difficultyOf(save.rules).name}` : `${STANDARD.length} paintings, 3 bosses, saved as you go`;
-    const owned = paintbox(), steps = pastCampaigns().length || canPack() ? nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id)), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn().filter((id) => collection(id).tag).length) : '';
+    const owned = paintbox(), steps = pastCampaigns().length || canPack() ? nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id)), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn()) : '';
     card(`<div class="menu"><h1>Interlock</h1><p class="tag">Old masters, fast hands. Rebuild paintings against the clock.</p><div class="fan">${fan}</div>
       <section class="camp-panel" aria-label="Campaign"><h3>Campaign</h3>${routeHtml(save)}
         ${steps}<div class="camp-go"><button class="mode main" id="campaign"><b>${save ? 'Continue' : 'Start a campaign'}</b><span>${camp1}</span></button>${save ? '<button class="mode" id="fresh"><b>New campaign</b><span>Begins again at painting 1</span></button>' : ''}</div></section>

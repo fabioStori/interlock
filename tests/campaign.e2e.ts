@@ -716,3 +716,34 @@ test('look-alikes on Sunday: their places outlined while one is held, and a drop
   expect(n).toBeGreaterThan(1);
   expect(errors).toEqual([]);
 });
+
+test('the Exhibition: locked until 5 collections are won, then three of them, one an act, and a closing card', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('interlock.won', localStorage.getItem('interlock.won') ?? '["all","monet","vangogh","japan","water"]'); localStorage.setItem('interlock.paintbox', '["glue"]'); });
+  const errors = await open(page, '?seed=5&target=600&painting=10');
+  await expect(page.locator('.next-steps')).toContainText('4 of 5 collections won for the Exhibition');
+  await page.click('#campaign');
+  await expect(page.locator('[data-theme=exhibition]')).toBeDisabled();
+  await expect(page.locator('[data-theme=exhibition]')).toContainText('4 of 5 collections won');
+  await page.click('#home');
+  await page.evaluate(() => localStorage.setItem('interlock.won', '["all","monet","vangogh","japan","water","blue"]'));
+  await page.reload();
+  await page.waitForFunction(() => '__game' in window);
+  await expect(page.locator('.next-steps')).toContainText('The Exhibition is open');
+  await page.click('#campaign');
+  await page.click('[data-theme=exhibition]');
+  await page.locator('[data-theme=exhibition]').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await shot(page, 'c15-exhibition-setup');
+  await page.click('#go');
+  const rooms: string[] = await page.evaluate(() => (window as any).__game.camp.c.rooms);
+  expect(rooms).toHaveLength(3);
+  expect(rooms.every((id) => ['monet', 'vangogh', 'japan', 'water', 'blue'].includes(id))).toBe(true);
+  await expect(page.locator('#card .act')).toContainText('Act 3 of 3, from');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await painting(page);
+  await expect(page.locator('#card h2')).toHaveText('The Exhibition is hung!');
+  await shot(page, 'c15b-exhibition-hung');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.won')!))).toContain('exhibition');
+  expect(errors).toEqual([]);
+});

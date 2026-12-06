@@ -1,9 +1,9 @@
 // A campaign: ten paintings from one box, three levels each, a shop after each painting, two covered canvases to choose from.
-import { collection, paintingsIn } from './collections.ts';
+import { collection, paintingsIn, themedWon } from './collections.ts';
 import type { Commission } from './mix.ts';
 import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { USUAL, readRules, type Rules } from './difficulty.ts';
-import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, type Boss, type BossRules, type Curio, type ShelfId } from './items.ts';
+import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, THEMED, type Boss, type BossRules, type Curio, type ShelfId } from './items.ts';
 import { atScreen, CHALLENGES, drawActs, isChallenge, type Challenge, type DuoAt } from './duo.ts';
 import { TWISTS, type TwistId } from './twists.ts';
 import { makeLayout, MASKS, shapeLayout, type Layout, type Shape } from './layout.ts';
@@ -68,6 +68,8 @@ export interface Save {
   gallery: Hung[]; used: number[]; won: boolean; gift: string[];
   polish?: Record<string, number>; strength?: Record<string, number>; extra?: number; guard?: number; lifted?: boolean;
   rules?: Rules; collection?: string;
+  /** For the Exhibition, the collection of each act. */
+  rooms?: string[];
   /** The bosses it meets, so a change to the list of bosses leaves a campaign under way alone. */
   bosses?: string[];
   /** The campaign for two. */
@@ -97,6 +99,14 @@ const DOOR_PAY = [0, 1, 3];
 const mix = (seed: number, n: number) => (Math.imul(seed ^ (n * 0x9e3779b1), 0x85ebca6b) ^ (n * 7919)) | 0;
 
 /** The pieces that show each subject. */
+/** Three of the collections won, for the Exhibition's acts, each with a boss of its act's strength where it has one. */
+export function drawRooms(won: readonly string[], seed: number, art: readonly Art[]): string[] {
+  const rng = makeRng(mix(seed, 13)), left = shuffled(themedWon(won), rng);
+  return ([1, 2, 3] as const).flatMap((tier) => {
+    const at = left.findIndex((id) => { const held = new Set(paintingsIn(id, art).map((i) => art[i]!.id)); return THEMED.some((b) => b.tier === tier && held.has(b.art!)); });
+    return left.splice(at < 0 ? 0 : at, 1);
+  });
+}
 export function marksOn(a: Art, layout: Layout): Partial<Record<Subject, number[]>> {
   return Object.fromEntries(SUBJECTS.map((s) => {
     const list = markedPieces(a.marks[s] ?? [], s, a.w, a.h, layout);
@@ -118,7 +128,9 @@ export class Campaign {
   readonly rules: Rules;
   /** The themed campaign, and its paintings. */
   readonly collection: string;
-  readonly deck: readonly number[];
+  deck: readonly number[];
+  /** For the Exhibition: the collection each act comes from. */
+  rooms: string[] = [];
   index = 0;
   phase: Phase = 'choice';
   score = 0;
@@ -220,6 +232,19 @@ export class Campaign {
     return this.oneScreen && act === 'eyes' ? g - 0.15 : g;
   }
   /** For two, sets the challenge of each act, with their bosses. */
+  /** The Exhibition: its paintings come from the collections of its acts, and each act's boss from its own collection. */
+  useRooms(rooms: readonly string[]): void {
+    this.rooms = rooms.slice(0, ACT_ENDS.length);
+    const deck = [...new Set(this.rooms.flatMap((id) => paintingsIn(id, this.art)))].sort((a, b) => a - b);
+    if (deck.length) this.deck = deck;
+    const rng = makeRng(mix(this.seed, 11)), used = new Set<string>();
+    this.bosses = this.rooms.map((id, k) => {
+      const held = new Set(paintingsIn(id, this.art).map((i) => this.art[i]!.id)), all = THEMED.filter((b) => b.tier === k + 1 && !used.has(b.id));
+      const here = all.filter((b) => held.has(b.art!)), from = here.length ? here : all, b = from[Math.floor(rng() * from.length)]!;
+      used.add(b.id);
+      return b;
+    });
+  }
   useActs(acts: readonly Challenge[]): void {
     this.acts = [...acts];
     this.bosses = acts.map((c) => bossOf(CHALLENGES[c].boss)!);
@@ -393,7 +418,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -409,6 +434,7 @@ export class Campaign {
       const c = new Campaign(s.seed, art, undefined, readRules(s.rules), collection(s.collection).id, !!s.duo), copy = structuredClone(s);
       if (s.duo) c.useActs(s.acts as Challenge[]);
       else {
+        if (c.collection === 'exhibition' && copy.rooms?.length === ACT_ENDS.length) c.useRooms(copy.rooms.map((id) => collection(id).id));
         const bosses = (copy.bosses ?? []).map(bossOf);
         if (bosses.length === c.bosses.length && bosses.every(Boolean)) c.bosses = bosses as Boss[];
       }

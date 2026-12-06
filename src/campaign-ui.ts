@@ -4,11 +4,11 @@ import { atOf, beforeAt, lessonHtml, markSeen, rulesAt, type Topic } from './les
 import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
 import { adviceFor, choiceHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
-import { collection, paintingsIn } from './core/collections';
+import { collection, EXHIBITION, exhibitionOpen, paintingsIn } from './core/collections';
 import { dayKey } from './core/daily';
 import { difficultyOf } from './core/difficulty';
 import { pointsLine } from './core/progress';
-import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
+import { Campaign, drawRooms, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { rulesOf, STEPS, type DifficultyId, type Rules } from './core/difficulty';
 import { isStart, startOf } from './core/starts';
 import { curio, practiceText, type ShelfId } from './core/items';
@@ -19,7 +19,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bossDown, canPack, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMuseumStore, readSave, twists, winIn, writeSave } from './store';
+import { bossDown, canPack, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMuseumStore, readSave, twists, winIn, wonIn, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -95,6 +95,7 @@ export class CampaignUi {
     const rules = () => rulesOf(choice.difficulty, choice.own);
     const start = (pack: Pack) => {
       const c = intro ? new Campaign(seed, this.host.art, pack, rules(), choice.collection) : new Campaign(seed, this.host.art, pack);
+      if (intro && choice.collection === EXHIBITION.id && exhibitionOpen(wonIn())) c.useRooms(drawRooms(wonIn(), seed, this.host.art));
       if (intro && isStart(choice.start)) c.useStart(choice.start);
       if (intro && choice.start === 'custom') c.packed = true;
       if (intro) markBefore();
@@ -117,7 +118,7 @@ export class CampaignUi {
     let first = true, open = newcomer();
     const sample = new Campaign(seed, this.host.art), hung = gallery();
     // A preset, or the paintbox (Custom), never both.
-    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const };
+    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn() };
     const draw = (focus = '') => {
       sample.levelCount = choice.levels;
       const html = setupHtml(sample, choice, hung, this.host.base, begin, open);

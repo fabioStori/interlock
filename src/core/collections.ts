@@ -88,7 +88,14 @@ export const COLLECTIONS: Collection[] = [
     'Some reds do not last. The pink behind Van Gogh’s irises has faded almost to white.',
   ] },
 ];
-export const collection = (id: string | null | undefined): Collection => COLLECTIONS.find((c) => c.id === id) ?? COLLECTIONS[0]!;
+/** The last campaign: an act from each of three collections won. Not a room of the gallery. */
+export const EXHIBITION: Collection = { id: 'exhibition', name: 'The Exhibition', kind: 'All', tag: null, text: 'Three collections you have won, one for each act', notes: null };
+/** Campaigns won in this many collections open the Exhibition; the whole gallery is not one. */
+export const EXHIBITION_OPENS = 5;
+export const collection = (id: string | null | undefined): Collection => (id === EXHIBITION.id ? EXHIBITION : COLLECTIONS.find((c) => c.id === id) ?? COLLECTIONS[0]!);
+/** The collections won that count toward the Exhibition. */
+export const themedWon = (won: readonly string[]): string[] => won.filter((id) => !!COLLECTIONS.find((c) => c.id === id)?.tag);
+export const exhibitionOpen = (won: readonly string[]): boolean => themedWon(won).length >= EXHIBITION_OPENS;
 /** The paintings of a collection, by their place in the gallery. */
 export function paintingsIn(id: string | null | undefined, art: readonly Themed[]): number[] {
   const { tag } = collection(id);

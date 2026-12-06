@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.52', date: '6 December 2026', title: 'The Exhibition',
+    notes: [
+      'Win a campaign in 5 different collections, at any difficulty, and the Exhibition opens beside the whole gallery when you start a campaign.',
+      'It draws three of the collections you have won, one for each act. Its paintings come from those three, and each act’s boss from its own collection, gentle first and hardest last.',
+      'The choice of canvas names each act’s collection. Painting 10 closes it, with a closing card: the end of the road. Every campaign stays open after it.',
+      'The main menu counts the collections won toward it, then says when it is open and when it is won.',
+      'The guide has a part on the Exhibition.',
+    ],
+  },
+  {
     version: 'v0.51', date: '6 December 2026', title: 'A room for each collection',
     notes: [
       'The gallery has a room for each collection, from the whole gallery to Red. Each shows how many of its paintings hang, with blanks for the rest.',

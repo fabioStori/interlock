@@ -1,6 +1,6 @@
 // What is kept between visits, all in local storage.
 import type { Save } from './core/campaign';
-import { collection, type Collection } from './core/collections';
+import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
 import { isDifficulty, type DifficultyId } from './core/difficulty';
 import { curio } from './core/items';
@@ -44,7 +44,7 @@ export interface Choice { difficulty: DifficultyId; own: unknown; collection: st
 export function lastChoice(): Choice {
   const kept = keptOpen(), c = stored<Partial<Choice>>(CHOICE, {}), owned = paintbox();
   const start = c.start === 'custom' && canPack() ? 'custom' : isStart(c.start) && presetOpen(STARTS.find((s) => s.id === c.start)!, owned, kept) ? c.start : null;
-  return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: collection(c.collection).id, start, levels: c.levels === 1 || c.levels === 2 ? c.levels : 3 };
+  return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: c.collection === EXHIBITION.id && !exhibitionOpen(wonIn()) ? 'all' : collection(c.collection).id, start, levels: c.levels === 1 || c.levels === 2 ? c.levels : 3 };
 }
 /** True until a campaign was set up once. */
 export const newcomer = (): boolean => stored<unknown>(CHOICE, null) === null;
