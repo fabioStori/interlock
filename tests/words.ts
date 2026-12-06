@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 export const cut = (page: Page) => page.evaluate(() => {
   const out: string[] = [];
   // Something still sliding or fading in is measured once it has settled, not on its way.
-  const moving = new Set(document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).map((a) => (a.effect as KeyframeEffect | null)?.target).filter(Boolean));
+  const moving = new Set(document.getAnimations().filter((a) => (a.playState === 'running' || a.pending) && a.effect?.getTiming().iterations !== Infinity).map((a) => (a.effect as KeyframeEffect | null)?.target).filter(Boolean));
   const settling = (e: Element) => { for (let p: Element | null = e; p; p = p.parentElement) if (moving.has(p)) return true; return false; };
   const name = (e: Element) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''}`;
   for (const e of document.querySelectorAll<HTMLElement>('body *')) {

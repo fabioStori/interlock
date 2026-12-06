@@ -7,6 +7,7 @@ export const PATCHES: Patch[] = [
     notes: [
       'On a phone held sideways, a long boss rule over the table now ends in an ellipsis, so Pause stays on screen. Tap the rule to read all of it.',
       'Every boss, every page of the guide, Arcade, the daily challenge and the cards for two players were checked at the largest text, on phones and on a computer: no other words were cut off.',
+      'A tip no longer stays on screen over the pause card or the card that waits for the other player.',
     ],
   },
   {

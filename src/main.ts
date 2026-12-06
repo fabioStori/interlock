@@ -888,6 +888,7 @@ async function main(): Promise<void> {
     if (!playing || paused) return;
     paused = true;
     view.release();
+    hideTip(); // a tip left over the pause card reads as part of it
     const s = mode === 'duo' ? duo.session : null;
     if (s && !quiet) s.send({ t: 'pause', on: true });
     const leave = mode === 'campaign' ? 'Save and quit' : s ? (s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit') : 'Quit';

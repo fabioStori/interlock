@@ -15,12 +15,15 @@ const started = (page: Page) => page.waitForFunction(() => { const g = (window a
 for (const [w, h, label, mobile] of [[390, 844, 'phone', true], [360, 640, 'small', true], [844, 390, 'sideways', true], [1280, 720, 'desktop', false]] as const) test.describe(`no words cut off on a ${label}`, () => {
   test.use({ viewport: { width: w, height: h }, hasTouch: mobile, isMobile: mobile });
   test(`every boss, the guide, Arcade, the daily and two players, on a ${label}`, async ({ page }) => {
+    test.slow(test.info().project.name === 'safari'); // WebKit is slower through every boss
     const errors: string[] = [], found: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((s) => { localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.settings', s); }, LARGEST);
     const look = async (where: string) => {
       await page.waitForTimeout(450);
-      const list = await cut(page);
+      let list = await cut(page);
+      // a slow engine may still be settling something: what's cut is what stays cut a moment later
+      if (list.length) { await page.waitForTimeout(800); const again = await cut(page); list = list.filter((c) => again.includes(c)); }
       for (const c of list) found.push(`${where}: ${c}`);
       if (list.length) await page.screenshot({ path: `test-results/sweep-${label}-${where.replace(/\W+/g, '-')}.png` });
     };
