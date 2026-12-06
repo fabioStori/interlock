@@ -91,10 +91,9 @@ test('colour marks: the Eyes’ places carry their signs, fakes are striped, and
   await page.click('#settings');
   expect((await stripes())[1]).toBe(0);
   errors = errors.concat(await open(page, '?auto=duo&seed=7&target=2500&acts=halves,relay,sweep'));
-  await page.waitForSelector('#lesson-ok');
-  await page.click('#lesson-ok');
   await page.waitForSelector('[data-door="0"]');
   await page.click('[data-door="0"]');
+  await page.click('#lesson-ok');
   await started(page);
   await shot(page, 't-marks-duo');
   expect(errors).toEqual([]);

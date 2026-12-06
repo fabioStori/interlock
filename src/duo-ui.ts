@@ -292,7 +292,7 @@ export class DuoUi {
     this.redraw = null;
     this.host.show(c.run, 'duo');
     if (c.phase === 'choice') this.choose();
-    else if (c.phase === 'level') this.host.once(() => this.paint());
+    else if (c.phase === 'level') { if (c.resume || this.readAll) this.host.once(() => this.paint()); else this.teach(); }
     else if (c.phase === 'shop') this.shop();
   }
 
@@ -322,13 +322,10 @@ export class DuoUi {
     const c = this.c!, s = this.session!, pair = this.pair;
     for (const x of pair) { const a = c.art[x.art]; if (a) void loadImage(this.host.base + a.file); }
     document.body.classList.add('title');
-    this.readUp();
-    if (this.fresh.length && !this.reads[s.me]) { this.lesson(); return; }
+    this.teaching = -1;
     this.host.card(choiceHtml(c, pair, this.host.base, this.bossAt()));
     pair.forEach((x, i) => { if (x.commission) $('card').querySelector(`[data-door="${i}"]`)?.insertAdjacentHTML('beforeend', commissionHtml(x.commission, this.host.art)); });
-    const other = 1 - s.me, waiting = !this.readAll;
-    $('card').querySelector('.doors')?.insertAdjacentHTML('beforebegin', `${this.planHtml()}${this.swapHtml()}${this.lessonsHtml()}<p class="${waiting ? 'lesson-wait' : ''}">${waiting ? `Waiting for ${nameTag(s.names, other)} to read the new rule` : 'Either of you can choose.'}</p>`);
-    if (waiting) for (const b of $('card').querySelectorAll<HTMLButtonElement>('[data-door]')) b.disabled = true;
+    $('card').querySelector('.doors')?.insertAdjacentHTML('beforebegin', `${this.planHtml()}${this.swapHtml()}${this.lessonsHtml()}<p>Either of you can choose.</p>`);
     const quit = $('quit');
     quit.textContent = s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit';
     quit.onclick = () => this.leave();
@@ -348,9 +345,44 @@ export class DuoUi {
   private readUp(): void { if (this.c && this.readsFor !== this.c.index) { this.readsFor = this.c.index; this.reads = [false, false]; } }
   /** Both have read the new rules, or there are none: the doors open. */
   private get readAll(): boolean { this.readUp(); return !this.fresh.length || (this.reads[0]! && this.reads[1]!); }
-  /** Before a painting with a rule met for the first time: how it goes, in pictures. Both read it before either chooses. */
+  /** The painting chosen, not yet begun, whose new rules are being read. */
+  private teaching = -1;
+  /** The host, once a painting is chosen with a rule met for the first time: both devices show how it goes. */
+  private teach(): void {
+    const c = this.c!, s = this.session!;
+    this.teaching = c.index;
+    this.readUp();
+    s.send({ t: 'teach', camp: this.snap(), names: s.names, swap: this.swapped, reads: this.reads });
+    this.lessonOrWait();
+  }
+  /** The guest: the host chose a painting with a new rule. */
+  private taught(m: Record<string, unknown>): void {
+    if (!this.mirror(m.camp)) return;
+    const c = this.c!;
+    this.token++;
+    this.readNames(m.names);
+    this.swapAt = m.swap === true ? c.index : -1;
+    this.redraw = null;
+    this.host.stop();
+    this.teaching = c.index;
+    this.readUp();
+    if (Array.isArray(m.reads)) this.reads = [m.reads[0] === true, m.reads[1] === true];
+    this.lessonOrWait();
+  }
+  /** The lesson, or, once read here, the wait for the other. */
+  private lessonOrWait(): void {
+    const s = this.session!;
+    if (!this.reads[s.me]) { this.lesson(); return; }
+    const left = !this.readAll;
+    document.body.classList.add('title');
+    this.host.card(`<h2>${this.fresh.length > 1 ? 'New rules' : 'A new rule'}</h2><p class="lesson-wait">${left ? `Waiting for ${nameTag(s.names, 1 - s.me)} to read it` : 'The painting is on its way'}</p>${this.swapHtml()}${this.lessonsHtml()}<div class="row"><button class="quiet" id="quit">${s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit'}</button></div>`);
+    $('quit').onclick = () => this.leave();
+    this.bindSwap();
+  }
+  /** Once a painting is chosen, before it starts, if it brings a rule met for the first time: how it goes, in pictures. Both read it before it starts. */
   private lesson(): void {
     const c = this.c!, s = this.session!, fresh = this.fresh;
+    document.body.classList.add('title');
     this.host.card(`<h2>${fresh.length > 1 ? 'New rules' : 'A new rule'}</h2>
       <p class="lesson-roles">${roleLines(this.at(), s.names, marksOn()).map((l) => this.named(l)).join('<br>')}</p>
       ${fresh.map((f) => lessonHtml(f, this.at(c.index), s.names, this.one)).join('')}
@@ -371,17 +403,22 @@ export class DuoUi {
       else s.send({ t: 'read', index: c.index, reads: this.reads });
     }
     sounds.pick();
-    this.doors();
+    this.afterRead();
   }
-  /** The other read the new rules: the doors open, or they wait on. */
+  /** Both have read: the host begins the painting. Otherwise the wait. */
+  private afterRead(): void {
+    if (!this.session!.guest && this.readAll) { this.host.once(() => this.paint()); return; }
+    this.lessonOrWait();
+  }
+  /** The other read the new rules: the painting begins, or the wait goes on. */
   private otherRead(index: number, reads: unknown): void {
     const c = this.c, s = this.session;
-    if (!c || !s || index !== c.index || c.phase !== 'choice') return;
+    if (!c || !s || index !== c.index || this.teaching !== c.index) return;
     this.readUp();
     const r = Array.isArray(reads) ? reads : [];
     if (s.guest) this.reads[0] = this.reads[0] || r[0] === true;
     else { this.reads[1] = true; s.send({ t: 'read', index: c.index, reads: this.reads }); }
-    if (this.reads[s.me]) this.doors();
+    if (this.reads[s.me]) this.afterRead();
   }
   /** Names in a line of text, each in its player's colour. */
   private named(line: string): string {
@@ -398,8 +435,7 @@ export class DuoUi {
   private get swapped(): boolean { return !!this.c && this.swapAt === this.c.index; }
   /** Before a painting starts, either player may swap parts with the other. */
   private swapHtml(row = true): string {
-    const c = this.c!;
-    if (c.phase !== 'choice' || !swappable(this.at())) return '';
+    if (!this.beforeStart || !swappable(this.at())) return '';
     const b = `<button class="quiet" id="swap-parts" title="Swap who does what in this painting">Swap parts</button>`;
     return row ? `<div class="row swap-row">${b}</div>` : b;
   }
@@ -416,21 +452,25 @@ export class DuoUi {
   /** The host swaps the parts at this painting, and tells the other device. */
   private swapParts(): void {
     const c = this.c, s = this.session;
-    if (!c || !s || c.phase !== 'choice' || !swappable(c.duoAt(c.index))) return;
+    if (!c || !s || !this.beforeStart || !swappable(c.duoAt(c.index))) return;
     this.swapAt = this.swapped ? -1 : c.index;
     this.save();
     s.send({ t: 'swap', index: c.index, on: this.swapped });
     sounds.pick();
-    this.doors();
+    this.again();
   }
   /** The guest: the host swapped the parts. */
   private otherSwapped(index: unknown, on: unknown): void {
     const c = this.c;
-    if (!c || index !== c.index || c.phase !== 'choice') return;
+    if (!c || index !== c.index || !this.beforeStart) return;
     this.swapAt = on === true ? c.index : -1;
     sounds.pick();
-    this.doors();
+    this.again();
   }
+  /** On the doors, or on a chosen painting's lesson: before it starts. */
+  private get beforeStart(): boolean { const c = this.c; return !!c && (c.phase === 'choice' || (c.phase === 'level' && this.teaching === c.index)); }
+  /** The card before a painting, drawn again. */
+  private again(): void { if (this.c?.phase === 'choice') this.doors(); else this.lessonOrWait(); }
   /** Both at one screen: nothing can be hidden from either. */
   private get one(): boolean { return !this.session?.link; }
   /** A painting's boss, as it is at this screen. */
@@ -449,11 +489,11 @@ export class DuoUi {
   private pick(i: number): void {
     this.host.once(async () => {
       const c = this.c, x = this.pair[i];
-      if (!c || c.phase !== 'choice' || !x || !this.readAll) return;
+      if (!c || c.phase !== 'choice' || !x) return;
       c.choose(x);
       this.save();
       sounds.pick();
-      await this.paint();
+      if (this.readAll) await this.paint(); else this.teach();
     });
   }
 
@@ -464,6 +504,7 @@ export class DuoUi {
   /** The host sets the painting up, plays it, and sends it whole, so both rounds are the same. */
   private async paint(): Promise<void> {
     const c = this.c!, s = this.session!, t = this.token, x = c.canvas!, layout = c.layout(x), { rows, cols } = layout, boss = c.boss(), art = c.art[x.art]!;
+    this.teaching = -1;
     const img = await loadImage(this.host.base + art.file);
     if (!this.still(t)) return;
     const plain = preparePicture(img, rows, cols);
@@ -821,7 +862,8 @@ export class DuoUi {
           this.host.stop();
           try { this.doors(); } catch (e) { console.error(e); this.broken(); }
           return;
-        case 'paint': void this.painted(m); return;
+        case 'paint': this.teaching = -1; void this.painted(m); return;
+        case 'teach': try { this.taught(m); } catch (e) { console.error(e); this.broken(); } return;
         case 'result': {
           if (!this.mirror(m.camp)) return;
           const o = readOutcome(m.o);
@@ -914,6 +956,8 @@ export class DuoUi {
         this.host.pause(false);
         if (!$('overlay').hidden && !r.over) $('overlay').hidden = true; // the waiting card, if the painting was not paused
       });
+    } else if (c.phase === 'level' && this.teaching === c.index) {
+      this.teach();
     } else if (c.phase === 'choice') {
       s.send({ t: 'doors', camp: this.snap(), pair: this.pair, names: s.names, swap: this.swapped });
       this.doors();

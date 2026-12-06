@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.72', date: '6 December 2026', title: 'Lessons after the choice, for two',
+    notes: [
+      'Two players now choose a painting first; a new rule is shown in pictures after the choice, just before the painting starts. On two devices, the painting starts once both of you have read it.',
+      'Swap parts is on the lesson card too, so you can see who does what and change it.',
+      'If the other device drops while the lesson is open, it comes back to the lesson, and a lesson already read stays read.',
+    ],
+  },
+  {
     version: 'v0.71', date: '6 December 2026', title: 'Lessons after the choice',
     notes: [
       'In a campaign, the picture lessons now come once you have chosen a painting, just before it starts, instead of before the choice. The doors still keep the rules, folded, under How it works, in pictures.',

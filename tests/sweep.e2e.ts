@@ -50,14 +50,14 @@ for (const [w, h, label, mobile] of [[390, 844, 'phone', true], [360, 640, 'smal
     await open(page, '?auto=daily');
     await started(page).catch(() => {});
     await look('daily');
-    // two players at one computer: the lesson, the doors, the table, the pause
+    // two players at one computer: the doors, the lesson, the table, the pause
     await open(page, '?auto=duo&seed=7&acts=halves,relay,sweep');
-    await page.waitForSelector('#lesson-ok');
-    await look('duo lesson');
-    await page.click('#lesson-ok');
     await page.waitForSelector('[data-door="0"]');
     await look('duo doors');
     await page.click('[data-door="0"]');
+    await page.waitForSelector('#lesson-ok');
+    await look('duo lesson');
+    await page.click('#lesson-ok');
     await started(page);
     await page.waitForTimeout(500);
     await look('duo table');
