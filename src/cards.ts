@@ -4,7 +4,7 @@ import { COLLECTIONS, collection, EXHIBITION, EXHIBITION_OPENS, exhibitionOpen, 
 import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custom';
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
 import type { DailyLog } from './core/daily';
-import { ALIKE_HELP, DIFFICULTIES, difficultyOf, HELP_SPARES, RULE_NAMES, rulesOf, STEPS, type Rules } from './core/difficulty';
+import { DIFFICULTIES, difficultyOf, HELP_SPARES, RULE_NAMES, ruleValue, STEP_ADDS, stepName, STEPS, TOP_STEP, type Rules } from './core/difficulty';
 import { BOOSTERS, booster, CURIO_SHELVES, curio, fill, polishCost, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
 import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
@@ -14,7 +14,7 @@ import { BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Run } from './
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
-import { notesOf, type BeginWith, type Choice, type Frame } from './store';
+import { choiceRules, notesOf, type BeginWith, type Choice, type Frame } from './store';
 import { missing, STARTS, type Start, type StartId } from './core/starts';
 import { PAST_KEPT, type Past } from './core/progress';
 import { FRAME_ORDER, FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
@@ -79,7 +79,7 @@ export function routeHtml(c: Campaign | null): string {
 export function rulesText(r: Rules): string {
   const parts = [plural(r.tools, 'tool'), r.supplies ? plural(r.supplies, 'supply', 'supplies') : 'no supplies'];
   const kind = [r.coins !== 100 ? `Pay ${r.coins}%.` : '', r.helper ? `A piece is painted in every ${r.helper}s, never the last ${HELP_SPARES} of a level.` : '', r.gift ? `A loose piece is given a bonus mark every ${r.gift}s, once the last one is used.` : ''].filter(Boolean).join(' ');
-  return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%.${kind ? ` ${kind}` : ''} ${alikeText(r.alike)}${r.encore ? ' Each boss comes with its encore: one more rule, or one made stronger.' : ''}`;
+  return `${parts.join(', ')}; tools up to level ${r.level}. Goals ${r.goal}%, clocks ${r.clock}%.${kind ? ` ${kind}` : ''} ${alikeText(r.alike)}${r.encore ? ' Each boss comes with its encore: one more rule, or one made stronger.' : ''}${r.price ? ` Shop prices $${r.price} higher.` : ''}${r.early ? ' Painting 2 brings the second boss’s rule early, gently.' : ''}${r.whole ? ' The last painting is one level, the whole canvas.' : ''}`;
 }
 /** What the help with look-alikes does, in a sentence or two. */
 export function alikeText(help: number): string {
@@ -87,21 +87,26 @@ export function alikeText(help: number): string {
 }
 /** Difficulty and collection, before anything is packed. The rules of a campaign are told on the same card. */
 export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>, base: string, begin: Begins, newcomer: boolean): string {
-  const rules = rulesOf(pick.difficulty, pick.own), kinds = [...new Set(COLLECTIONS.map((x) => x.kind))];
+  const rules = choiceRules(pick), kinds = [...new Set(COLLECTIONS.map((x) => x.kind))];
   const chip = (x: Collection) => {
     const list = paintingsIn(x.id, c.art).map((i) => c.art[i]!), n = list.filter((a) => hung[a.id]).length, face = list.find((a) => hung[a.id]) ?? list[0]!;
     return `<button class="stock theme" data-theme="${x.id}" aria-pressed="${x.id === pick.collection}"><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${esc(x.name)}</b><small>${esc(x.text)}</small><small class="count">${n} of ${list.length} hung${x.notes ? ` · notes ${notesOf(x)} of ${x.notes.length}` : ''}</small></span></button>`;
   };
   const won = begin.won ?? [], n = Math.min(EXHIBITION_OPENS, themedWon(won).length), open = exhibitionOpen(won), face = c.art.find((a) => hung[a.id] === 'gold') ?? c.art.find((a) => hung[a.id]) ?? c.art[0]!;
   const exhibit = `<button class="stock theme exhibit" data-theme="${EXHIBITION.id}" aria-pressed="${pick.collection === EXHIBITION.id}" ${open ? '' : 'disabled'}><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${EXHIBITION.name}</b><small>${open ? `${EXHIBITION.text}. Its paintings come from those three, each act’s boss from its own collection, and painting 10 closes it` : `Locked. Win a campaign in ${EXHIBITION_OPENS} different collections to open it`}</small><small class="count">${n} of ${EXHIBITION_OPENS} collections won${won.includes(EXHIBITION.id) ? ' · Won' : ''}</small></span></button>`;
-  const level = (d: (typeof DIFFICULTIES)[number]) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === pick.difficulty}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`;
-  const own = pick.difficulty !== 'own' ? `<p class="rules">${rulesText(rules)}</p>` : `<div class="rules own">${(Object.keys(STEPS) as (keyof typeof STEPS)[]).map((k) => {
-    const [least, most, by] = STEPS[k], v = rules[k], unit = k === 'goal' || k === 'clock' || k === 'coins' ? '%' : k === 'helper' || k === 'gift' ? 's' : '';
-    return `<div class="stock step"><span><b>${k === 'alike' ? ALIKE_HELP[v] : k === 'encore' ? (v ? 'On' : 'Off') : v || !unit.startsWith('s') ? `${v}${unit}` : 'Off'}</b><small>${RULE_NAMES[k]}</small></span><button data-rule="${k},${-by}" ${v > least ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: less">−</button><button data-rule="${k},${by}" ${v < most ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: more">+</button></div>`;
+  const top = begin.top ?? 0, step = pick.step;
+  const level = (d: (typeof DIFFICULTIES)[number]) => d.id === 'studio'
+    ? `<button class="stock level" data-level="studio" aria-pressed="${pick.difficulty === 'studio'}"><span><b>The ladder</b><small>The usual rules at step 0, and a step harder each time you win at the highest open. Step ${top} of ${TOP_STEP} open</small></span></button>`
+    : `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === pick.difficulty}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`;
+  const ladder = `<div class="rules ladder"><div class="stock step"><span><b>${stepName(step)}</b><small>${step ? STEP_ADDS[step - 1] : 'The usual rules'}</small></span><button data-climb="-1" ${step > 0 ? '' : 'disabled'} aria-label="A step lower">−</button><button data-climb="1" ${step < top ? '' : 'disabled'} aria-label="A step higher">+</button></div>
+    ${step > 1 ? `<p class="small">With the steps below: ${esc(STEP_ADDS.slice(0, step - 1).map((s, i) => (i ? s[0]!.toLowerCase() + s.slice(1) : s)).join('; '))}.</p>` : ''}<p class="small">${step === top ? (top < TOP_STEP ? `Win a campaign here to open Step ${top + 1}. ${esc(STEP_ADDS[top]!)}.` : 'The top step.') : `Step ${top} is open.`}</p><p class="rules">${rulesText(rules)}</p></div>`;
+  const own = pick.difficulty === 'studio' ? ladder : pick.difficulty !== 'own' ? `<p class="rules">${rulesText(rules)}</p>` : `<div class="rules own">${(Object.keys(STEPS) as (keyof typeof STEPS)[]).map((k) => {
+    const [least, most, by] = STEPS[k], v = rules[k];
+    return `<div class="stock step"><span><b>${ruleValue(k, v)}</b><small>${RULE_NAMES[k]}</small></span><button data-rule="${k},${-by}" ${v > least ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: less">−</button><button data-rule="${k},${by}" ${v < most ? '' : 'disabled'} aria-label="${RULE_NAMES[k]}: more">+</button></div>`;
   }).join('')}</div>`;
   return `<h2>New campaign</h2>
     <details class="how" ${newcomer ? 'open' : ''}><summary>How a campaign works</summary>${howHtml(c)}</details>
-    <h3>Difficulty</h3><div class="stocks four">${DIFFICULTIES.map(level).join('')}</div>${own}
+    <h3>Difficulty</h3><div class="stocks four">${DIFFICULTIES.filter((d) => d.id !== 'master').map(level).join('')}</div>${own}
     <h3>Levels a painting <small>a trial: fewer levels join a painting's parts, and their clocks, a little shorter: more of the canvas open goes faster</small></h3><div class="stocks four">${LEVEL_CHOICES.map(([n, name, text]) => `<button class="stock level" data-levels="${n}" aria-pressed="${n === pick.levels}"><span><b>${name}</b><small>${text}</small></span></button>`).join('')}</div>
     <h3>How you begin <small>a preset, with its tools and a rule of its own; or Custom, your paintbox packed with points</small></h3>
     ${startsHtml(pick.start, begin)}
@@ -111,7 +116,7 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
 }
 const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together on a clock 10% shorter, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock, 20% shorter; goals 35% lower']];
 /** What the ways to begin need to know: the presets open, the tools kept, those opened since last time, and the points for Custom (false: nothing to pack yet; left out: no Custom, as for two players). */
-export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[] }
+export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[]; /** The highest step of the ladder open. */ top?: number }
 /** The ways to begin: Bare canvas, the presets, and Custom; a locked preset names the tools it still needs. */
 export const startsHtml = (chosen: BeginWith, b: Begins): string => `<div class="stocks starts">${startHtml(null, chosen, b)}${STARTS.map((s) => startHtml(s, chosen, b)).join('')}${b.points === undefined ? '' : ownPackHtml(chosen, b.points)}</div>`;
 const list = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
@@ -132,20 +137,23 @@ export const opensHtml = (opened: readonly Start[]): string => opened.map((s) =>
 const startText = (s: Start): string => [list(s.tools.map((id) => curio(id).name)), s.rule].filter(Boolean).join('. ');
 
 /** The menu's next step on each track. */
-export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], wonIds: readonly string[]): string {
+export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], wonIds: readonly string[], top = 0, climbed = false): string {
   const won = themedWon(wonIds).length, show = wonIds.includes(EXHIBITION.id) ? ' · The Exhibition won' : exhibitionOpen(wonIds) ? ' · The Exhibition is open' : won ? ` · ${won} of ${EXHIBITION_OPENS} collections won for the Exhibition` : '';
   const box = near ? `Keep ${esc(list(near.need.map((id) => curio(id).name)))} to open ${esc(near.start.name)}` : 'Every preset is open';
-  return `<ul class="next-steps" aria-label="Your progress"><li><button class="link" id="book" aria-label="Paintbox: see every tool">Paintbox</button> ${box} · ${points} of ${MOST_POINTS} points</li><li><b>Gallery</b> ${hung[0]} of ${hung[1]} hung${show}</li></ul>`;
+  return `<ul class="next-steps" aria-label="Your progress"><li><button class="link" id="book" aria-label="Paintbox: see every tool">Paintbox</button> ${box} · ${points} of ${MOST_POINTS} points</li><li><b>Gallery</b> ${hung[0]} of ${hung[1]} hung${show}</li><li><b>Ladder</b> ${climbed ? `every step won, up to Step ${TOP_STEP}` : `Step ${top} of ${TOP_STEP} open${top < TOP_STEP ? `: win there to open Step ${top + 1}` : ''}`}</li></ul>`;
 }
 
 const dl = (rows: readonly (readonly [string, string])[]): string => `<dl class="plain">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 
 /** What a campaign gave, on each track. */
-export interface Tracks { points: string; hung: number; /** Null when it is not known what hung before. */ fresh: number | null; freshGold: number; all: [number, number]; theme: { name: string; n: number; of: number } | null; won: { name: string; img: string } | null }
+export interface Tracks { points: string; hung: number; /** Null when it is not known what hung before. */ fresh: number | null; freshGold: number; all: [number, number]; theme: { name: string; n: number; of: number } | null; won: { name: string; img: string } | null; /** On the ladder: the step played, and the one it opened ('top' for the top step won). */ step?: { at: number; won: boolean; opened: number | 'top' | null; top: number } }
 export function tracksHtml(t: Tracks, more: readonly (readonly [string, string])[] = []): string {
   const here = t.hung ? `${plural(t.hung, 'painting')} hung this campaign${t.fresh === null ? '' : t.fresh ? `, ${t.fresh} new to your gallery` : ', none new to your gallery'}${t.freshGold ? `, ${t.freshGold} newly in gold` : ''}. ` : 'No painting hung this campaign. ';
   const where = `Your gallery: ${t.all[0]} of ${t.all[1]}${t.theme ? `; ${esc(t.theme.name)}: ${t.theme.n} of ${t.theme.of}` : ''}.`;
-  return `<section class="tracks" aria-label="What this campaign gave">${t.won ? `<div class="unlock big"><img class="mini" src="${t.won.img}" alt=""><div><b>Collection won: ${esc(t.won.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}
+  const s = t.step, climbLine = s ? (s.won ? `Won at ${stepName(s.at)}.${s.opened === 'top' ? ' The top step: the ladder is climbed.' : s.opened !== null ? ` Step ${s.opened} is open.` : ''}` : `Played at ${stepName(s.at)}.${s.at === s.top && s.top < TOP_STEP ? ` Win here to open Step ${s.top + 1}.` : ''}`) : '';
+  const opened = s?.opened === 'top' ? `<div class="unlock big"><span class="mini step-mark">${TOP_STEP}</span><div><b>The ladder is climbed</b><span>Every step won, up to Step ${TOP_STEP}</span></div></div>` : s && s.opened !== null ? `<div class="unlock big"><span class="mini step-mark">${s.opened}</span><div><b>Step ${s.opened} opens</b><span>${esc(STEP_ADDS[s.opened - 1]!)}</span></div></div>` : '';
+  if (climbLine) more = [['Ladder', climbLine], ...more];
+  return `<section class="tracks" aria-label="What this campaign gave">${opened}${t.won ? `<div class="unlock big"><img class="mini" src="${t.won.img}" alt=""><div><b>Collection won: ${esc(t.won.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}
     ${dl([['Paintbox', t.points], ['Gallery', here + where], ...more])}</section>`;
 }
 function howHtml(c: Campaign): string {
@@ -229,7 +237,7 @@ export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, b
   return `<h2>Painting ${c.index + 1} of ${STANDARD.length}</h2><p class="which">${whichText(c)}</p>${routeHtml(c)}
     ${aheadHtml(c, boss)}
     ${boss ? `<p class="villain"><b>Boss: ${esc(boss.name)}</b> ${esc(boss.text)}.${c.chainCap === undefined ? '' : ' The flow stops at ×3 on the last level.'}</p>` : ''}
-    <p>Choose a canvas. Reach its goal${c.levelCount === 1 ? '' : ` over its ${c.levelCount === 2 ? 'two' : 'three'} levels together`}. <b>Miss it and the campaign ends.</b></p>
+    <p>Choose a canvas. Reach its goal${c.levelsAt() === 1 ? '' : ` over its ${c.levelsAt() === 2 ? 'two' : 'three'} levels together`}.${c.levelsAt() < c.levelCount ? ' The last painting is one level: the whole canvas.' : ''} <b>Miss it and the campaign ends.</b></p>
     <div class="row doors ${pair.length > 2 ? 'three' : ''}">${pair.map(option).join('')}</div>
     <p>Coins <b>$${c.run.coins}</b></p>
     <div class="row"><button class="quiet" data-guide>Guide</button><button class="quiet" id="quit">Save and quit</button></div>`;
@@ -241,7 +249,7 @@ function aheadHtml(c: Campaign, boss: Boss | null): string {
   if (boss) return `<p class="act">${act}: its boss${boss.encore ? ', with its encore' : ''}</p>`;
   if (!ahead) return '';
   const practice = rules && Object.keys(rules).length ? ` ${esc(practiceText(ahead, rules))}.` : '';
-  return `<p class="act"><b>${act}, ahead of ${esc(ahead.name)}.</b>${practice}</p>`;
+  return `<p class="act"><b>${act}, ${c.early() ? 'an early taste of' : 'ahead of'} ${esc(ahead.name)}.</b>${practice}</p>`;
 }
 
 /** The pause card's account of where things stand. */

@@ -49,6 +49,8 @@ export class Run {
   toolSlots = CURIO_SLOTS;
   supplySlots = BOOSTER_SLOTS;
   topLevel = LEVELS;
+  /** Coins added to every price in the shop. */
+  markup = 0;
   readonly seed: number;
   private readonly rng: () => number;
   private readonly bosses: Boss[];
@@ -201,7 +203,7 @@ export class Run {
   open(id: ShelfId, pool: readonly Curio[] = PLAIN_POOL, rng = this.rng): boolean {
     if (!this.shelves.includes(id)) return false;
     const kind = id === 'boosters' ? 'booster' : 'curio', { discount } = modsFor(this.curios, this.polish);
-    this.offers = this.weighted(this.goods(id, pool), (x) => (kind === 'curio' && curio(x).pair ? PAIR_WEIGHT : 1), rng).slice(0, SHELF_SIZE).map((x): Offer => ({ kind, id: x, price: Math.max(1, (kind === 'curio' ? curio(x) : booster(x)).price - discount), sold: false }));
+    this.offers = this.weighted(this.goods(id, pool), (x) => (kind === 'curio' && curio(x).pair ? PAIR_WEIGHT : 1), rng).slice(0, SHELF_SIZE).map((x): Offer => ({ kind, id: x, price: Math.max(1, (kind === 'curio' ? curio(x) : booster(x)).price - discount) + this.markup, sold: false }));
     this.shelf = id;
     this.shelves = [];
     return true;

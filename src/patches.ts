@@ -3,6 +3,18 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.54', date: '6 December 2026', title: 'The ladder',
+    notes: [
+      'The ladder replaces the Studio Painter and Old Master choices for one player: step 0 is the usual rules, then 8 steps, each keeping the rules below it and adding one.',
+      'Win a campaign at the highest step open, with any way of beginning and any paintings, and the next step opens. Any lower step can still be played.',
+      'The steps: clocks 90%; one supply fewer; goals 110% and tools up to level 2; the Old Master’s rules, with boss encores (Step 4 · Old Master); shop prices $1 higher and clocks 80%; only one supply held; painting 2 brings the second boss’s rule early; the last painting in one level, goals 120%.',
+      'A Studio win from before opens step 1, and an Old Master win step 5. A saved Old Master campaign plays on as it was, and counts as step 4.',
+      'The main menu shows the step open, and the last card of a campaign the step it opened. Your own rules can set the new rules too.',
+      'Sunday wins and your own rules still count for the paintbox, the gallery and the Exhibition, not for the ladder. Two players keep their three difficulties.',
+      'The guide has a part on the ladder.',
+    ],
+  },
+  {
     version: 'v0.53', date: '6 December 2026', title: 'Boss encores',
     notes: [
       'On the Old Master’s rules, each boss of a campaign comes with its encore.',

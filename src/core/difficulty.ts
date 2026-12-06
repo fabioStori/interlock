@@ -12,6 +12,12 @@ export interface Rules {
   alike: number;
   /** 1: each boss of a campaign for one comes with its encore. */
   encore: number;
+  /** Coins added to every price in the shop. */
+  price: number;
+  /** 1: painting 2 brings the second boss's rule early, gently. */
+  early: number;
+  /** 1: the last painting is one level, the whole canvas. */
+  whole: number;
 }
 export type DifficultyId = 'sunday' | 'studio' | 'master' | 'own';
 export interface Difficulty { id: DifficultyId; name: string; text: string }
@@ -22,21 +28,21 @@ export const DIFFICULTIES: Difficulty[] = [
   { id: 'own', name: 'Your own', text: 'Set every rule yourself' },
 ];
 export const PRESETS: Record<Exclude<DifficultyId, 'own'>, Rules> = {
-  sunday: { tools: 5, supplies: 4, level: 3, goal: 60, clock: 120, coins: 125, helper: 15, gift: 25, alike: 2, encore: 0 },
-  studio: { tools: 5, supplies: 3, level: 3, goal: 100, clock: 100, coins: 100, helper: 0, gift: 0, alike: 1, encore: 0 },
-  master: { tools: 4, supplies: 2, level: 2, goal: 110, clock: 85, coins: 100, helper: 0, gift: 0, alike: 0, encore: 1 },
+  sunday: { tools: 5, supplies: 4, level: 3, goal: 60, clock: 120, coins: 125, helper: 15, gift: 25, alike: 2, encore: 0, price: 0, early: 0, whole: 0 },
+  studio: { tools: 5, supplies: 3, level: 3, goal: 100, clock: 100, coins: 100, helper: 0, gift: 0, alike: 1, encore: 0, price: 0, early: 0, whole: 0 },
+  master: { tools: 4, supplies: 2, level: 2, goal: 110, clock: 85, coins: 100, helper: 0, gift: 0, alike: 0, encore: 1, price: 0, early: 0, whole: 0 },
 };
 export const USUAL: Rules = PRESETS.studio;
 
 /** The steps of each rule: lowest, highest, and how far one step goes. Goals stop at 120%: above it an expert on the hardest rules otherwise misses late paintings more than 1 time in 10 (tools/cap-check.mjs). */
 export const STEPS: Record<keyof Rules, readonly [number, number, number]> = {
   tools: [1, 6, 1], supplies: [0, 5, 1], level: [1, 3, 1], goal: [50, 120, 10], clock: [60, 160, 10],
-  coins: [75, 150, 25], helper: [0, 30, 5], gift: [0, 60, 5], alike: [0, 2, 1], encore: [0, 1, 1],
+  coins: [75, 150, 25], helper: [0, 30, 5], gift: [0, 60, 5], alike: [0, 2, 1], encore: [0, 1, 1], price: [0, 2, 1], early: [0, 1, 1], whole: [0, 1, 1],
 };
 /** The help with look-alikes, by step. */
 export const ALIKE_HELP = ['None', 'Forgiven', 'Outlined'] as const;
 export const RULE_NAMES: Record<keyof Rules, string> = {
-  tools: 'Tools held', supplies: 'Supplies held', level: 'Highest tool level', goal: 'Goals', clock: 'Clocks', coins: 'Pay', helper: 'A piece painted in every', gift: 'A bonus mark every', alike: 'Help with look-alikes', encore: 'Boss encores',
+  tools: 'Tools held', supplies: 'Supplies held', level: 'Highest tool level', goal: 'Goals', clock: 'Clocks', coins: 'Pay', helper: 'A piece painted in every', gift: 'A bonus mark every', alike: 'Help with look-alikes', encore: 'Boss encores', price: 'Shop prices', early: 'A boss rule on painting 2', whole: 'The last painting in one level',
 };
 export const isDifficulty = (x: unknown): x is DifficultyId => DIFFICULTIES.some((d) => d.id === x);
 /** Stored rules, as far as they can be read. */
@@ -61,6 +67,46 @@ export function readRules(x: unknown): Rules {
   return out;
 }
 export const rulesOf = (id: DifficultyId, own: unknown): Rules => (id === 'own' ? readRules(own) : { ...PRESETS[id] });
+/** A rule's value as the setup card and the guide show it. */
+export function ruleValue(k: keyof Rules, v: number): string {
+  if (k === 'alike') return ALIKE_HELP[v] ?? '';
+  if (k === 'encore' || k === 'early' || k === 'whole') return v ? 'On' : 'Off';
+  if (k === 'price') return v ? `+$${v}` : 'Usual';
+  if (k === 'goal' || k === 'clock' || k === 'coins') return `${v}%`;
+  if (k === 'helper' || k === 'gift') return v ? `${v}s` : 'Off';
+  return String(v);
+}
+
+// ---- the ladder: the Studio Painter's rules at step 0, then 8 steps, each keeping the rules below it and adding one.
+export const TOP_STEP = 8;
+/** The step Old Master's name moves to. */
+export const MASTER_STEP = 4;
+/** What each step adds, from step 1. */
+export const STEP_ADDS: readonly string[] = [
+  'Clocks 90%',
+  'One supply fewer held',
+  'Goals 110%, and tools up to level 2',
+  'The Old Master’s rules: one tool fewer held, clocks 85%, no help with look-alikes, and each boss comes with its encore',
+  'Shop prices $1 higher, and clocks 80%',
+  'Only one supply held',
+  'Painting 2 brings the second boss’s rule early, gently',
+  'The last painting is one level, the whole canvas, and goals 120%',
+];
+export function stepRules(n: number): Rules {
+  const r: Rules = { ...PRESETS.studio };
+  if (n >= 1) r.clock = 90;
+  if (n >= 2) r.supplies = 2;
+  if (n >= 3) Object.assign(r, { goal: 110, level: 2 });
+  if (n >= 4) Object.assign(r, { tools: 4, clock: 85, alike: 0, encore: 1 });
+  if (n >= 5) Object.assign(r, { price: 1, clock: 80 });
+  if (n >= 6) r.supplies = 1;
+  if (n >= 7) r.early = 1;
+  if (n >= 8) Object.assign(r, { whole: 1, goal: 120 });
+  return r;
+}
+export const stepName = (n: number): string => (n === 0 ? 'Step 0 · Studio Painter' : n === MASTER_STEP ? `Step ${n} · Old Master` : `Step ${n}`);
+/** The step a campaign was won at, for the ladder: its own step, or for a campaign begun before the ladder, Studio at 0 and Old Master at 4. */
+export const stepOf = (step: number | null, r: Rules): number | null => step ?? (difficultyOf(r).id === 'studio' ? 0 : difficultyOf(r).id === 'master' ? MASTER_STEP : null);
 /** The name of a set of rules. */
 export function difficultyOf(r: Rules): Difficulty {
   const same = (a: Rules) => (Object.keys(a) as (keyof Rules)[]).every((k) => a[k] === r[k]);

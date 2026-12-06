@@ -2,7 +2,9 @@
 import { collection, paintingsIn, themedWon } from './collections.ts';
 import type { Commission } from './mix.ts';
 import { CUTS, makeRng, type CutStyle } from './cut.ts';
-import { USUAL, readRules, type Rules } from './difficulty.ts';
+import { TOP_STEP, USUAL, readRules, type Rules } from './difficulty.ts';
+/** On the ladder's step 7, the painting that brings the second boss's rule early, and how strongly. */
+export const EARLY_AT = 1, EARLY_STRENGTH = 0.6;
 import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, encored, THEMED, type Boss, type BossRules, type Curio, type ShelfId } from './items.ts';
 import { atScreen, CHALLENGES, drawActs, isChallenge, type Challenge, type DuoAt } from './duo.ts';
 import { TWISTS, type TwistId } from './twists.ts';
@@ -82,6 +84,8 @@ export interface Save {
   packed?: boolean;
   /** Levels a painting, if not 3. */
   levels?: number;
+  /** The step of the ladder it was begun at. */
+  step?: number;
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; /** More, or less, by the rules of the campaign. */ rules: number; total: number }
 export interface Outcome { met: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number;
@@ -151,6 +155,8 @@ export class Campaign {
   packed = false;
   /** Levels a painting: 3 as usual, or its parts joined into 2 or 1. */
   levelCount = 3;
+  /** The step of the ladder it was begun at; null off the ladder. */
+  step: number | null = null;
   private used: number[] = [];
   private rerolls = 0;
   private bosses: Boss[];
@@ -172,7 +178,7 @@ export class Campaign {
     this.deck = paintingsIn(collection, art);
     if (!this.deck.length) this.deck = art.map((_, i) => i);
     this.run = new Run(seed, art.length);
-    Object.assign(this.run, { toolSlots: rules.tools, supplySlots: rules.supplies, topLevel: rules.level });
+    Object.assign(this.run, { toolSlots: rules.tools, supplySlots: rules.supplies, topLevel: rules.level, markup: rules.price });
     if (pack) {
       this.run.curios = pack.curios.slice(0, rules.tools);
       this.run.polish = Object.fromEntries(Object.entries(pack.polish ?? {}).filter(([id, l]) => this.run.curios.includes(id) && l > 1).map(([id, l]) => [id, Math.min(rules.level, l)]));
@@ -193,7 +199,7 @@ export class Campaign {
 
   plan(i = this.index): PaintingPlan {
     const at = Math.min(i, STANDARD.length - 1), grow = this.boss(i)?.rules.grow ?? 0, p = grow ? grown(STANDARD[at]!, grow) : STANDARD[at]!, clock = this.rules.clock * (startOf(this.start)?.clock ?? 1);
-    const goal = this.rules.goal * (this.duo ? this.duoGoal(i) : 1) * LEVEL_GOAL[this.levelCount - 1]!;
+    const goal = this.rules.goal * (this.duo ? this.duoGoal(i) : 1) * LEVEL_GOAL[this.levelsAt(i) - 1]!;
     return { ...p, goal: Math.round((p.goal * goal) / 10000) * 100, secs: p.secs.map((s) => Math.round((s * clock) / 500) * 5) as unknown as [number, number, number] };
   }
   boss(i = this.index): Boss | null {
@@ -213,14 +219,18 @@ export class Campaign {
     const end = ACT_ENDS[this.act(at)]!;
     return Math.round((0.8 - 0.2 * (end - 1 - at)) * 10) / 10;
   }
+  /** Levels painting `i` plays: as the campaign chose, but the last painting is one level on the ladder's top step. */
+  levelsAt(i = this.index): number { return this.rules.whole && !this.duo && i >= STANDARD.length - 1 ? 1 : this.levelCount; }
+  /** On the ladder's step 7, painting 2 brings the second boss's rule early. */
+  early(i = this.index): boolean { return !!this.rules.early && !this.duo && i === EARLY_AT; }
   /** For one player, the paintings before a boss practise its main rule, gently at first. Bosses bring their own rules. */
   rulesAt(i = this.index): BossRules | undefined {
     if (this.duo || this.boss(i)) return undefined;
-    const b = this.bosses[this.act(i)];
-    return b ? gentle(b, this.strength(i)) : undefined;
+    const b = this.bosses[this.early(i) ? 1 : this.act(i)];
+    return b ? gentle(b, this.early(i) ? EARLY_STRENGTH : this.strength(i)) : undefined;
   }
   /** The boss an ordinary painting practises for. */
-  ahead(i = this.index): Boss | null { const b = this.boss(i) ? undefined : this.bosses[this.act(i)]; return b ? this.asSeen(b) : null; }
+  ahead(i = this.index): Boss | null { const b = this.boss(i) ? undefined : this.bosses[this.early(i) ? 1 : this.act(i)]; return b ? this.asSeen(b) : null; }
   /** For two, what a painting asks of the pair. */
   duoAt(i = this.index, swap = false): DuoAt {
     const act = this.acts[this.act(i)] ?? 'halves';
@@ -311,8 +321,9 @@ export class Campaign {
   levelSecs(c: Canvas): number[] { return this.joined(c.secs.map((secs) => ({ secs, n: 1 })), (a, b) => ({ secs: a.secs + b.secs, n: a.n + b.n })).map((p) => joinedTime(p.secs, p.n)); }
   /** A painting's three parts, joined into as many levels as the campaign plays: the first two, or all three. */
   private joined<T>(parts: T[], add: (a: T, b: T) => T): T[] {
-    if (this.levelCount >= parts.length || parts.length < 3) return parts;
-    return this.levelCount === 1 ? [parts.reduce(add)] : [add(parts[0]!, parts[1]!), ...parts.slice(2)];
+    const n = this.levelsAt();
+    if (n >= parts.length || parts.length < 3) return parts;
+    return n === 1 ? [parts.reduce(add)] : [add(parts[0]!, parts[1]!), ...parts.slice(2)];
   }
   /** The bonus pieces taught by this painting. Those a tool makes come anyway. */
   kinds(i = this.index): Special[] { return ['row', 'col', ...(i >= TAUGHT.splash ? ['bomb' as const] : []), ...(i >= TAUGHT.swatch ? ['prism' as const] : [])]; }
@@ -335,7 +346,7 @@ export class Campaign {
     const c = this.canvas!, met = r.targetHit, boss = this.plan().boss, gold = r.patched.length === 0, lost = !met;
     this.score += r.score;
     this.gallery.push({ id: this.art[c.art]!.id, score: r.score, gold, met });
-    const pay: Pay = { base: (boss && met ? 6 : 4) + this.doorPay, pace: r.paces + (met ? 3 - this.levelCount : 0), time: Math.min(4, Math.floor(r.secondsLeft / 12)), whole: gold ? r.mods.clearCoins + 1 : 0, clean: met && r.mistakes === 0 ? 2 : 0, rules: 0, total: 0 };
+    const pay: Pay = { base: (boss && met ? 6 : 4) + this.doorPay, pace: r.paces + (met ? 3 - this.levelsAt() : 0), time: Math.min(4, Math.floor(r.secondsLeft / 12)), whole: gold ? r.mods.clearCoins + 1 : 0, clean: met && r.mistakes === 0 ? 2 : 0, rules: 0, total: 0 };
     const sum = pay.base + pay.pace + pay.time + pay.whole + pay.clean;
     pay.rules = Math.round((sum * (this.rules.coins - 100)) / 100);
     pay.total = sum + pay.rules;
@@ -419,7 +430,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -451,6 +462,7 @@ export class Campaign {
       // Bosses at paintings 4 and 7 grew a size with the acts: a level left there starts its painting again on the new canvas.
       if (!s.duo && !s.acts && s.phase === 'level' && s.canvas?.shape === 'rect' && STANDARD[s.index]!.boss && s.index < STANDARD.length - 1) copy.resume = null;
       if (copy.levels === 1 || copy.levels === 2) c.levelCount = copy.levels;
+      if (typeof copy.step === 'number' && copy.step >= 0 && copy.step <= TOP_STEP) c.step = Math.round(copy.step);
       if (copy.packed === true) c.packed = true;
       if (isStart(copy.start)) { c.start = copy.start; c.run.toolSlots += startOf(c.start)!.slots ?? 0; }
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0, lifted: copy.lifted ?? false });

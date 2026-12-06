@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Campaign, drawRooms, STANDARD, type Art, type Canvas, type Save } from '../src/core/campaign';
 import { exhibitionOpen, paintingsIn, themedWon } from '../src/core/collections';
-import { PRESETS, readRules } from '../src/core/difficulty';
+import { MASTER_STEP, PRESETS, readRules, STEP_ADDS, stepName, stepOf, stepRules, STEPS, TOP_STEP } from '../src/core/difficulty';
 import { ALL_BOSSES, BOARDS, boardLayout, boardName, customLevels, fromQuery, PLAIN, SPLITS, toQuery, type Custom } from '../src/core/custom';
 import { guideHtml } from '../src/guide';
 import { makeCut } from '../src/core/cut';
@@ -523,6 +523,42 @@ describe('the Exhibition', () => {
     expect(back.rooms).toEqual(c.rooms);
     expect([3, 6, 9].map((i) => back.boss(i)!.id)).toEqual([3, 6, 9].map((i) => c.boss(i)!.id));
     expect(back.deck).toEqual(c.deck);
+  });
+});
+
+describe('the ladder', () => {
+  it('each step keeps every rule of the step below and makes one thing harder', () => {
+    expect(STEP_ADDS.length).toBe(TOP_STEP);
+    expect(stepRules(0)).toEqual(PRESETS.studio);
+    for (let n = 1; n <= TOP_STEP; n++) {
+      const was = stepRules(n - 1), now = stepRules(n);
+      expect(JSON.stringify(now), String(n)).not.toBe(JSON.stringify(was));
+      for (const k of Object.keys(STEPS) as (keyof typeof STEPS)[]) {
+        if (['goal', 'encore', 'price', 'early', 'whole'].includes(k)) expect(now[k], `${n} ${k}`).toBeGreaterThanOrEqual(was[k]);
+        else expect(now[k], `${n} ${k}`).toBeLessThanOrEqual(was[k]);
+      }
+    }
+  });
+  it('step 4 is the Old Master, and old campaigns find their step', () => {
+    expect(stepRules(MASTER_STEP)).toEqual(PRESETS.master);
+    expect(stepName(MASTER_STEP)).toBe('Step 4 · Old Master');
+    expect(stepName(0)).toBe('Step 0 · Studio Painter');
+    expect(stepName(6)).toBe('Step 6');
+    expect(stepOf(null, PRESETS.master)).toBe(MASTER_STEP);
+    expect(stepOf(null, PRESETS.studio)).toBe(0);
+    expect(stepOf(7, stepRules(7))).toBe(7);
+  });
+  it('the shop asks more, painting 2 meets a taste of a boss, and the last painting is one level', () => {
+    const low = new Campaign(3, art, undefined, stepRules(4)), high = new Campaign(3, art, undefined, stepRules(TOP_STEP));
+    expect(high.run.markup - low.run.markup).toBe(1);
+    expect(low.early(1)).toBe(false);
+    expect(high.early(1)).toBe(true);
+    expect(high.ahead(1)?.id).toBe((high as any).bosses[1].id);
+    expect(low.ahead(1)?.id).toBe((low as any).bosses[0].id);
+    expect(high.levelsAt(STANDARD.length - 1)).toBe(1);
+    expect(low.levelsAt(STANDARD.length - 1)).toBe(low.levelCount);
+    const duo = new Campaign(3, art, undefined, stepRules(TOP_STEP), 'all', true);
+    expect([duo.early(1), duo.levelsAt(STANDARD.length - 1)]).toEqual([false, duo.levelCount]);
   });
 });
 

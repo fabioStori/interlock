@@ -342,11 +342,12 @@ test('odd shapes are played, and an Eye lights pieces and can be switched off', 
 });
 
 test('a themed campaign by your own rules: its paintings only, the label beside each, and the rules kept', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('interlock.step', '4'));
   const errors = await open(page, '?seed=11&target=3000');
   await page.click('#campaign');
   await page.click('[data-theme=japan]');
-  await page.click('[data-level=master]');
-  await page.click('[data-level=own]'); // starts from Old Master
+  await page.click('[data-level=studio]'); // the ladder, at its highest open step: 4, the Old Master
+  await page.click('[data-level=own]'); // starts from step 4
   await page.click('[data-rule="supplies,1"]');
   await page.click('[data-rule="alike,1"]');
   await page.waitForTimeout(400);
@@ -749,10 +750,12 @@ test('the Exhibition: locked until 5 collections are won, then three of them, on
 });
 
 test('boss encores: on the Old Master’s rules the boss comes with its encore, told once on its lesson card', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('interlock.step', '4'));
   const errors = await open(page, '?seed=11&target=600&painting=4', true, true);
   await page.click('#campaign');
-  await page.click('[data-level=master]');
-  await expect(page.locator('#card .rules')).toContainText('Each boss comes with its encore');
+  await page.click('[data-level=studio]');
+  await expect(page.locator('#card .ladder b')).toHaveText('Step 4 · Old Master');
+  await expect(page.locator('#card .ladder')).toContainText('Each boss comes with its encore');
   await page.click('#go');
   await page.waitForSelector('#lesson-ok');
   await expect(page.locator('#card .callout')).toContainText('Encore.');
@@ -767,5 +770,39 @@ test('boss encores: on the Old Master’s rules the boss comes with its encore, 
   await started(page);
   expect(await page.evaluate(() => { const g = (window as any).__game; return JSON.stringify(g.round.rules) === JSON.stringify(g.camp.c.boss().rules); })).toBe(true);
   await painting(page);
+  expect(errors).toEqual([]);
+});
+
+test('the ladder: the setup shows the step and what it adds, a win at the highest step opens the next, the menu counts it', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('interlock.step', '3'); sessionStorage.setItem('seeded', '1'); } });
+  const errors = await open(page, '?seed=3&painting=10&target=3000');
+  await expect(page.locator('.next-steps')).toContainText('Step 3 of 8 open: win there to open Step 4');
+  await page.click('#campaign');
+  await page.click('[data-level=studio]');
+  const step = page.locator('#card .ladder b');
+  await expect(step).toHaveText('Step 3');
+  await expect(page.locator('[data-climb="1"]')).toBeDisabled();
+  await page.click('[data-climb="-1"]');
+  await expect(step).toHaveText('Step 2');
+  await expect(page.locator('#card .ladder')).toContainText('One supply fewer held');
+  await page.click('[data-climb="1"]');
+  await expect(step).toHaveText('Step 3');
+  await expect(page.locator('#card .ladder')).toContainText('Goals 110%');
+  await page.waitForTimeout(300);
+  await shot(page, 'c17-ladder-setup');
+  await page.click('#go');
+  expect(await page.evaluate(() => (window as any).__game.camp.c.step)).toBe(3);
+  await page.click('[data-door="0"]');
+  await started(page);
+  await painting(page);
+  await expect(page.locator('.unlock.big')).toContainText('Step 4 opens');
+  await expect(page.locator('.unlock.big .step-mark')).toHaveText('4');
+  await page.waitForTimeout(300);
+  await shot(page, 'c18-ladder-opened');
+  expect(await page.evaluate(() => localStorage.getItem('interlock.step'))).toBe('4');
+  await page.click('#home');
+  await expect(page.locator('.next-steps')).toContainText('Step 4 of 8 open');
+  await page.click('#campaign');
+  await expect(step).toHaveText('Step 4 · Old Master');
   expect(errors).toEqual([]);
 });

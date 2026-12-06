@@ -9,7 +9,7 @@ import { dayKey } from './core/daily';
 import { difficultyOf } from './core/difficulty';
 import { pointsLine } from './core/progress';
 import { Campaign, drawRooms, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
-import { rulesOf, STEPS, type DifficultyId, type Rules } from './core/difficulty';
+import { stepName, stepOf, STEPS, TOP_STEP, type DifficultyId, type Rules } from './core/difficulty';
 import { isStart, startOf } from './core/starts';
 import { curio, practiceText, type ShelfId } from './core/items';
 import { budget, EMPTY, keeps, readPack, type Pack, type Progress } from './core/paintbox';
@@ -19,7 +19,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bossDown, canPack, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMuseumStore, readSave, twists, winIn, wonIn, writeSave } from './store';
+import { bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMuseumStore, readSave, twists, winIn, wonIn, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -92,7 +92,7 @@ export class CampaignUi {
     const owned = paintbox(), have = progress(), asked = ask.curiosAsked(CURIO_SLOTS);
     const packs = !asked && canPack();
     let choice = lastChoice();
-    const rules = () => rulesOf(choice.difficulty, choice.own);
+    const rules = () => choiceRules(choice);
     const start = (pack: Pack) => {
       const c = intro ? new Campaign(seed, this.host.art, pack, rules(), choice.collection) : new Campaign(seed, this.host.art, pack);
       if (intro && choice.collection === EXHIBITION.id && exhibitionOpen(wonIn())) c.useRooms(drawRooms(wonIn(), seed, this.host.art));
@@ -100,6 +100,7 @@ export class CampaignUi {
       if (intro && choice.start === 'custom') c.packed = true;
       if (intro) markBefore();
       if (intro) c.levelCount = choice.levels;
+      if (intro && choice.difficulty === 'studio') c.step = choice.step;
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
       c.run.curios = asked ?? c.run.curios;
       c.run.boosters = ask.boostersAsked(BOOSTER_SLOTS) ?? c.run.boosters;
@@ -118,7 +119,7 @@ export class CampaignUi {
     let first = true, open = newcomer();
     const sample = new Campaign(seed, this.host.art), hung = gallery();
     // A preset, or the paintbox (Custom), never both.
-    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn() };
+    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn(), top: topStep() };
     const draw = (focus = '') => {
       sample.levelCount = choice.levels;
       const html = setupHtml(sample, choice, hung, this.host.base, begin, open);
@@ -133,6 +134,7 @@ export class CampaignUi {
       };
       each('theme', (id) => { choice = { ...choice, collection: id }; });
       each('levels', (n) => { choice = { ...choice, levels: Number(n) }; });
+      each('climb', (by) => { choice = { ...choice, step: Math.min(begin.top, Math.max(0, choice.step + Number(by))) }; });
       each('start', (id) => { choice = { ...choice, start: id === 'custom' ? 'custom' : isStart(id) ? id : null }; });
       // Your own rules start from the ones they replace.
       each('level', (id) => { choice = { ...choice, difficulty: id as DifficultyId, own: id === 'own' && !choice.own ? rules() : choice.own }; });
@@ -348,13 +350,15 @@ export class CampaignUi {
   private tracks(won: boolean): Tracks {
     const c = this.c!, art = this.host.art, hung = gallery(), was = readBeforeStore(), theme = collection(c.collection);
     const met = c.gallery.filter((h) => h.met !== false), first = won && !c.duo && winIn(theme.id) && !!theme.tag;
-    keepPast({ day: dayKey(new Date()), collection: theme.id, begun: c.start ?? (c.packed ? 'custom' : 'bare'), rules: difficultyOf(c.rules).name, reached: met.length, won, score: c.score, tools: [...c.run.curios] });
+    keepPast({ day: dayKey(new Date()), collection: theme.id, begun: c.start ?? (c.packed ? 'custom' : 'bare'), rules: c.step !== null ? stepName(c.step) : difficultyOf(c.rules).name, reached: met.length, won, score: c.score, tools: [...c.run.curios] });
+    const at = c.duo ? null : stepOf(c.step, c.rules), top = topStep(), opened = won && at !== null ? climb(at) : null;
     const fresh = was ? Object.keys(hung).filter((id) => !was.ids.includes(id)).length : null, mine = paintingsIn(theme.id, art);
     const picture = art[mine[0] ?? 0]!;
     return {
       points: pointsLine(progress(), was?.points ?? null), hung: met.length, fresh, freshGold: was ? Math.max(0, progress().gold - was.gold) : 0,
       all: [Object.keys(hung).length, art.length], theme: theme.tag ? { name: theme.name, n: mine.filter((i) => hung[art[i]!.id]).length, of: mine.length } : null,
       won: first ? { name: theme.name, img: this.host.base + picture.file } : null,
+      ...(at !== null && at <= TOP_STEP ? { step: { at, won, opened, top } } : {}),
     };
   }
 

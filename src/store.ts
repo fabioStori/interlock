@@ -2,7 +2,7 @@
 import type { Save } from './core/campaign';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
-import { isDifficulty, type DifficultyId } from './core/difficulty';
+import { isDifficulty, MASTER_STEP, rulesOf, stepRules, TOP_STEP, type DifficultyId, type Rules } from './core/difficulty';
 import { curio } from './core/items';
 import { readMuseum, type Museum } from './core/museum';
 import type { Progress } from './core/paintbox';
@@ -39,12 +39,16 @@ export const keepPack = (p: object): void => store(PACK, p);
 
 /** How a campaign begins: a preset, a paintbox packed by points, or nothing (Bare canvas). */
 export type BeginWith = StartId | 'custom' | null;
-/** How the last campaign was set up: its difficulty, its collection, the player's own rules, and how it began. */
-export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: BeginWith; levels: number }
+/** How the last campaign was set up: its difficulty, its collection, the player's own rules, and how it began. The Studio Painter is the ladder, at `step`. */
+export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: BeginWith; levels: number; step: number }
+/** The rules a choice gives. */
+export const choiceRules = (c: Choice): Rules => (c.difficulty === 'studio' ? stepRules(c.step) : rulesOf(c.difficulty, c.own));
 export function lastChoice(): Choice {
   const kept = keptOpen(), c = stored<Partial<Choice>>(CHOICE, {}), owned = paintbox();
   const start = c.start === 'custom' && canPack() ? 'custom' : isStart(c.start) && presetOpen(STARTS.find((s) => s.id === c.start)!, owned, kept) ? c.start : null;
-  return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: c.collection === EXHIBITION.id && !exhibitionOpen(wonIn()) ? 'all' : collection(c.collection).id, start, levels: c.levels === 1 || c.levels === 2 ? c.levels : 3 };
+  const top = topStep(), master = c.difficulty === 'master', step = master ? Math.min(MASTER_STEP, top) : typeof c.step === 'number' && Number.isFinite(c.step) ? Math.min(top, Math.max(0, Math.round(c.step))) : top;
+  // Old Master is step 4 of the ladder now.
+  return { difficulty: isDifficulty(c.difficulty) && !master ? c.difficulty : 'studio', own: c.own ?? null, step, collection: c.collection === EXHIBITION.id && !exhibitionOpen(wonIn()) ? 'all' : collection(c.collection).id, start, levels: c.levels === 1 || c.levels === 2 ? c.levels : 3 };
 }
 /** True until a campaign was set up once. */
 export const newcomer = (): boolean => stored<unknown>(CHOICE, null) === null;
@@ -134,7 +138,27 @@ export function newPresets(): StartId[] {
   return Array.isArray(seen) ? open.filter((id) => !seen.includes(id)) : [];
 }
 
-const PAST = 'interlock.past', WON = 'interlock.won', BEFORE = 'interlock.before';
+const PAST = 'interlock.past', WON = 'interlock.won', BEFORE = 'interlock.before', STEP = 'interlock.step';
+/** One more than the highest step won, so 0 before any; past the top step, the ladder is climbed. Before the ladder, a Studio win opens step 1 and an Old Master win step 5. */
+function climbed(): number {
+  const v = stored<unknown>(STEP, null);
+  if (typeof v === 'number' && Number.isFinite(v)) return Math.min(TOP_STEP + 1, Math.max(0, Math.round(v)));
+  const won = pastCampaigns().filter((p) => p.won).map((p) => p.rules);
+  return won.includes('Old Master') ? MASTER_STEP + 1 : won.includes('Studio Painter') ? 1 : 0;
+}
+/** The highest step open. */
+export const topStep = (): number => Math.min(TOP_STEP, climbed());
+/** Whether the top step has been won. */
+export const ladderClimbed = (): boolean => climbed() > TOP_STEP;
+/** After a win at `step`: the next step opens if this was the highest open. The step opened, or null. */
+export function climb(step: number): number | 'top' | null {
+  const was = climbed();
+  if (step + 1 <= was) return null;
+  store(STEP, Math.min(TOP_STEP + 1, step + 1));
+  const c = stored<Partial<Choice>>(CHOICE, {});
+  if (c.difficulty === 'studio' && c.step === step && step < TOP_STEP) store(CHOICE, { ...c, step: step + 1 });
+  return step < TOP_STEP ? step + 1 : 'top';
+}
 /** Campaigns played to their end, oldest first. */
 export const pastCampaigns = (): Past[] => readPast(stored<unknown>(PAST, []));
 export const keepPast = (p: Past): void => store(PAST, addPast(pastCampaigns(), p));

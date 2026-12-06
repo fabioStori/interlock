@@ -335,3 +335,6 @@ body.phone .book li small { font-size: 11.5px; }
 body.phone .rooms { gap: 5px; }
 body.phone .rooms .room { min-width: 0; flex: 1 1 30%; padding: 5px 6px; }
 body.phone .rooms .room b { font-size: 12px; }
+.unlock.big .step-mark { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; font-weight: 700; line-height: 1; background: var(--head); color: var(--panel); }
+.rules.ladder { max-width: 640px; margin: 8px auto; }
+.rules.ladder .stock.step { margin: 0 auto; max-width: 520px; }
