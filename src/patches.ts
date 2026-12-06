@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.61', date: '6 December 2026', title: 'Tidying the studio',
+    notes: [
+      'Nothing changes in play. The outlines of levels, of parts that come alive and of the part that stirs are now drawn by one shared piece of code.',
+      'The stirring part is redrawn only when it or its seconds change, with less work done on every frame.',
+    ],
+  },
+  {
     version: 'v0.60', date: '6 December 2026', title: 'The tutorial says more',
     notes: [
       'The tutorial’s goal step says that once the goal is reached, the rest of the painting places itself.',

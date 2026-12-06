@@ -37,6 +37,15 @@ const CROWD_SHADES = [0x2b2238, 0x3a2f2a, 0x26323a, 0x3b2a33];
 const EDGES = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]] as const;
 const FAKE_RED = 0xff4b3e;
 
+/** Traces the outer edge of a group of places: each side that does not touch another place of the group. */
+function traceEdge(line: Graphics, cells: Iterable<number>, inside: (p: number) => boolean, cols: number): Graphics {
+  for (const p of cells) {
+    const x = p % cols, y = Math.floor(p / cols), around = [y > 0 ? p - cols : -1, x < cols - 1 ? p + 1 : -1, p + cols, x > 0 ? p - 1 : -1];
+    EDGES.forEach(([a, b, c, d], i) => { if (!inside(around[i]!)) line.moveTo((x + a) * CELL, (y + b) * CELL).lineTo((x + c) * CELL, (y + d) * CELL); });
+  }
+  return line;
+}
+
 interface PieceView {
   sprite: Sprite; shadow: Sprite; flash: Sprite; mark: Graphics | null; rim: Container | null; tag: Container | null; handed: Graphics | null;
   /** Its back, shown while it lies face down. */
@@ -104,7 +113,7 @@ export class TableView {
   private stirView: Container | null = null;
   /** Visitors before the canvas, at a crowded gallery. */
   private crowdView: Container | null = null;
-  private stirKey = '';
+  private stirShown: { at: object | null; left: number; tall: boolean } = { at: null, left: 0, tall: false };
   private partCells = new WeakMap<Container, ReadonlySet<number>>();
   private binView: Container | null = null;
   private hue: ColorMatrixFilter | null = null;
@@ -845,12 +854,7 @@ export class TableView {
       if (round.spec.levels) {
         for (const p of round.waiting) cover.rect((p % cols) * CELL - 0.5, Math.floor(p / cols) * CELL - 0.5, CELL + 1, CELL + 1);
         if (round.waiting.size) cover.fill(this.look.blank);
-        const edges = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]] as const;
-        if (round.active.size < round.layout.cells.length)
-          for (const p of round.active) {
-            const x = p % cols, y = Math.floor(p / cols), around = [y > 0 ? p - cols : -1, x < cols - 1 ? p + 1 : -1, p + cols, x > 0 ? p - 1 : -1];
-            edges.forEach(([a, b, c, d], i) => { if (!round.active.has(around[i]!)) cover.moveTo((x + a) * CELL, (y + b) * CELL).lineTo((x + c) * CELL, (y + d) * CELL); });
-          }
+        if (round.active.size < round.layout.cells.length) traceEdge(cover, round.active, (q) => round.active.has(q), cols);
         cover.stroke({ width: 5, color: this.look.section, cap: 'round' });
       }
     }
@@ -893,13 +897,7 @@ export class TableView {
     for (const s of marked) {
       const { color } = s, set = new Set(s.cells);
       // A stroke uses up its path, so the dark edge and the colour each trace the outline.
-      const trace = (line: Graphics) => {
-        for (const p of s.cells) {
-          const x = p % cols, y = Math.floor(p / cols), around = [y > 0 ? p - cols : -1, x < cols - 1 ? p + 1 : -1, p + cols, x > 0 ? p - 1 : -1];
-          EDGES.forEach(([a, b, c, d], i) => { if (!set.has(around[i]!)) line.moveTo((x + a) * CELL, (y + b) * CELL).lineTo((x + c) * CELL, (y + d) * CELL); });
-        }
-        return line;
-      };
+      const trace = (line: Graphics) => traceEdge(line, s.cells, (q) => set.has(q), cols);
       const part = new Container();
       this.partCells.set(part, set);
       part.addChild(trace(new Graphics()).stroke({ width: 8, color: 0x15102b, alpha: 0.4, cap: 'round' }), trace(new Graphics()).stroke({ width: 4, color, cap: 'round' }));
@@ -917,23 +915,18 @@ export class TableView {
   private syncStir(): void {
     const g = this.stirView, a = this.round?.astir, { cols } = this.cut;
     if (!g) return;
-    const left = a ? Math.ceil(a.left) : 0, key = a ? `${a.cells.join()}:${left}:${this.tall}` : '';
-    if (key !== this.stirKey) {
-      this.stirKey = key;
+    const left = a ? Math.ceil(a.left) : 0, s = this.stirShown;
+    if (a !== s.at || left !== s.left || this.tall !== s.tall) { // drawn again only when the part, its seconds or the layout change
+      this.stirShown = { at: a, left, tall: this.tall };
       for (const c of g.removeChildren()) c.destroy({ children: true });
       if (a) {
-        const set = new Set(a.cells), trace = (line: Graphics) => {
-          for (const p of a.cells) {
-            const x = p % cols, y = Math.floor(p / cols), around = [y > 0 ? p - cols : -1, x < cols - 1 ? p + 1 : -1, p + cols, x > 0 ? p - 1 : -1];
-            EDGES.forEach(([q, r, s, t], i) => { if (!set.has(around[i]!)) line.moveTo((x + q) * CELL, (y + r) * CELL).lineTo((x + s) * CELL, (y + t) * CELL); });
-          }
-          return line;
-        };
+        const set = new Set(a.cells), trace = (line: Graphics) => traceEdge(line, a.cells, (q) => set.has(q), cols);
         const fill = new Graphics();
         for (const p of a.cells) fill.poly(this.cut.polygons[p]!.flatMap(([x, y]) => [x * CELL, y * CELL]));
         fill.fill({ color: STIR_COLOR, alpha: 0.12 });
         g.addChild(fill, trace(new Graphics()).stroke({ width: 10, color: 0x15102b, alpha: 0.5, cap: 'round' }), trace(new Graphics()).stroke({ width: 5, color: STIR_COLOR, cap: 'round' }));
-        const mid = this.middle(a.cells), at = a.cells.reduce((b, p) => (Math.hypot((p % cols) + 0.5 - mid[0], Math.floor(p / cols) + 0.5 - mid[1]) < Math.hypot((b % cols) + 0.5 - mid[0], Math.floor(b / cols) + 0.5 - mid[1]) ? p : b));
+        const mid = this.middle(a.cells), far = (p: number) => Math.hypot((p % cols) + 0.5 - mid[0], Math.floor(p / cols) + 0.5 - mid[1]);
+        const at = a.cells.reduce((b, p) => (far(p) < far(b) ? p : b));
         const tag = regionTag(`Alive: ${left} s`, this.tall ? '' : 'finish it in time', STIR_COLOR);
         tag.position.set(...this.home(at));
         tag.scale.set(this.tall ? 1.25 : 1);
@@ -1448,7 +1441,7 @@ export class TableView {
     this.stirView = null;
     this.crowdView?.destroy({ children: true });
     this.crowdView = null;
-    this.stirKey = '';
+    this.stirShown = { at: null, left: 0, tall: false };
     this.spotGlow?.destroy();
     this.bolt?.destroy();
     this.spotGlow = this.bolt = null;
