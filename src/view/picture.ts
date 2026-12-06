@@ -1,4 +1,5 @@
 // Crops a painting to the grid, brightens it a little, and reads each piece's colours.
+import type { Overpaint } from '../core/earlier';
 import { cropOf } from '../core/marks';
 
 export interface Picture { canvas: HTMLCanvasElement; sketch: HTMLCanvasElement; looks: Float32Array[]; colors: number[] }
@@ -44,11 +45,37 @@ export function preparePicture(img: HTMLImageElement | HTMLCanvasElement, rows: 
   a.g.filter = `brightness(${Math.min(1.5, Math.max(1.02, 0.54 / light)).toFixed(2)}) saturate(1.4) contrast(1.04)`;
   a.g.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
 
-  const b = surface(w, h); // pencil-grey underdrawing
-  b.g.filter = 'grayscale(1) contrast(1.15) brightness(1.2)';
-  b.g.drawImage(a.c, 0, 0);
+  return { canvas: a.c, sketch: sketchOf(a.c), ...measure(a.c, rows, cols) };
+}
 
-  return { canvas: a.c, sketch: b.c, ...measure(a.c, rows, cols) };
+/** The pencil-grey underdrawing of a prepared picture. */
+function sketchOf(c: HTMLCanvasElement): HTMLCanvasElement {
+  const b = surface(c.width, c.height);
+  b.g.filter = 'grayscale(1) contrast(1.15) brightness(1.2)';
+  b.g.drawImage(c, 0, 0);
+  return b.c;
+}
+
+/** The reference as it was before: each block painted over with another passage of the picture, its edges feathered. */
+export function overpainted(p: Picture, cols: number, parts: readonly Overpaint[]): { canvas: HTMLCanvasElement; sketch: HTMLCanvasElement } {
+  const cell = p.canvas.width / cols, out = surface(p.canvas.width, p.canvas.height);
+  out.g.drawImage(p.canvas, 0, 0);
+  for (const o of parts) {
+    const pad = Math.round(cell * 0.18), w = o.w * cell + pad * 2, h = o.h * cell + pad * 2, patch = surface(w, h), fade = surface(w, h);
+    patch.g.save();
+    if (o.flip) { patch.g.translate(w, 0); patch.g.scale(-1, 1); }
+    patch.g.drawImage(p.canvas, o.fromX * cell - pad, o.fromY * cell - pad, w, h, 0, 0, w, h);
+    patch.g.restore();
+    // Rings of faint black, each a little smaller, make a soft edge; no canvas filter, so Safari draws it the same.
+    const steps = 8;
+    fade.g.fillStyle = `rgba(0,0,0,${1 / steps})`;
+    fade.g.globalCompositeOperation = 'lighter'; // the rings add up, to solid in the middle
+    for (let k = 0; k < steps; k++) { const i = (pad * 2 * k) / steps; fade.g.fillRect(i, i, w - i * 2, h - i * 2); }
+    patch.g.globalCompositeOperation = 'destination-in';
+    patch.g.drawImage(fade.c, 0, 0);
+    out.g.drawImage(patch.c, o.x * cell - pad, o.y * cell - pad);
+  }
+  return { canvas: out.c, sketch: sketchOf(out.c) };
 }
 
 /** Each piece's colours, read from a prepared picture. */

@@ -30,7 +30,8 @@ import { BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firs
 import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
-import { loadImage, preparePicture, type Picture } from './view/picture';
+import { loadImage, overpainted, preparePicture, type Picture } from './view/picture';
+import { earlierCount, overpaints } from './core/earlier';
 import { EYE_COLORS, TableView } from './view/table';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -165,7 +166,9 @@ async function main(): Promise<void> {
     clockless = !!b.clockless;
     $('hud').classList.toggle('boss', b.boss);
     $('target').textContent = Number.isFinite(round.spec.target) ? num(round.spec.target) : 'None';
-    showLid(b.info, b.picture, round.rules);
+    // Pentimento: the reference and the underdrawing show an earlier version in places; the pieces stay as the painting is.
+    const before = round.rules.earlier ? overpainted(b.picture, round.board.cols, overpaints(round.layout.cells, round.board.rows, round.board.cols, earlierCount(round.rules.strength), round.board.seed, round.board.looks)) : null;
+    showLid(b.info, before ? { ...b.picture, canvas: before.canvas } : b.picture, round.rules);
     // The tutorial and the first few paintings explain each score; later, a tap on the ticket does.
     explaining = mode === 'practice' || stored<number>(EXPLAINED, 0) < EXPLAIN_FOR;
     if (explaining && mode !== 'practice') store(EXPLAINED, stored<number>(EXPLAINED, 0) + 1);
@@ -180,7 +183,7 @@ async function main(): Promise<void> {
     closeCard();
     hideTip();
     fit();
-    view.load(round, b.picture, b.sketch);
+    view.load(round, before ? { ...b.picture, sketch: before.sketch } : b.picture, b.sketch);
     syncEyes();
     view.blocked = false;
     playing = true;

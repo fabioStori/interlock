@@ -587,6 +587,25 @@ test('at The Harvesters a part of the canvas comes alive, and its placed pieces 
   expect(errors).toEqual([]);
 });
 
+test('at The Musicians parts of the reference show an earlier version, and the pieces stay true', async ({ page }) => {
+  const q = '/?auto=custom&board=6x8&levels=1&secs=90&goal=99999&seed=4&art=musicians';
+  const lid = async (boss: string) => {
+    await page.goto(q + boss);
+    await page.waitForFunction(() => '__game' in window);
+    await started(page);
+    return page.evaluate(() => (document.getElementById('lid') as HTMLImageElement).src);
+  };
+  const errors = await open(page, '');
+  const plain = await lid('');
+  const earlier = await lid('&boss=musicians');
+  expect(earlier.length).toBeGreaterThan(1000);
+  expect(earlier).not.toBe(plain);
+  await shot(page, '65-earlier');
+  for (const { p } of (await state(page)).loose.slice(0, 6)) await slam(page, p);
+  expect((await state(page)).mistakes).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('the patch notes open from the main menu and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
   const version = await page.evaluate(() => document.getElementById('patches')!.textContent!.match(/v0\.\d+/)![0]);

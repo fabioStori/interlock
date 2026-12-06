@@ -3,6 +3,7 @@
 import { esc } from './cards';
 import { IDEA_FROM, type Campaign } from './core/campaign';
 import { HELP_SPARES } from './core/difficulty';
+import { earlierCount } from './core/earlier';
 import type { Boss, BossRules } from './core/items';
 import type { TwistId } from './core/twists';
 import { arrow, bird, canvas, GREY, hand as pointer, INK, LEAF, no, painting, piece, SAND, shape, side, SKY, svg, word } from './duo-lessons';
@@ -15,7 +16,7 @@ interface Lesson { title: string; steps: [string, string][] }
 export interface At { rules: BossRules; by?: Boss['by']; helper: number; gift: number; /** Help with look-alikes, as in `Rules.alike`. */ alike: number }
 
 const SEEN = 'interlock.lessons', HAND = '#e0568a', GOLD = '#e0a91f', OFF = '#b4cde4';
-const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog', 'planes', 'facedown', 'mirror', 'dusk', 'sweep', 'wake', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
+const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog', 'planes', 'earlier', 'facedown', 'mirror', 'dusk', 'sweep', 'wake', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
 
 // ---- what each painting brings
 
@@ -204,6 +205,18 @@ function lesson(t: Topic, at: At): Lesson {
       steps: [[svg(`<rect x="30" y="14" width="100" height="40" fill="${SKY}"/><rect x="105" y="14" width="25" height="20" fill="#f6e27a"/><rect x="30" y="54" width="100" height="32" fill="${SAND}"/><rect x="55" y="54" width="25" height="16" fill="${LEAF}"/>`),
         'The reference is broken into blocks of colour. It still shows where each colour goes.']],
     };
+    case 'earlier': {
+      const n = earlierCount(r.strength), tree = (x: number, y: number) => `<rect x="${x}" y="${y}" width="26" height="26" fill="${SKY}"/><rect x="${x + 11}" y="${y + 14}" width="4" height="12" fill="#7a5230"/><circle cx="${x + 13}" cy="${y + 11}" r="9" fill="${LEAF}"/>`;
+      return {
+        title: 'An earlier version',
+        steps: [
+          [svg(painting(30, 14, 100, 72) + tree(92, 22) + side(89, 19, 32, 32, GOLD)),
+            `${n === 1 ? 'One part' : `${n} parts`} of the reference ${n === 1 ? 'shows' : 'show'} the painting as it was before: what the painter first put there, painted over since.`],
+          [svg(tree(36, 30) + word(49, 74, 'reference', INK, 11) + arrow(70, 43, 92, 43) + piece(104, 34, SKY) + piece(120, 34, SKY) + word(120, 74, 'pieces', INK, 11)),
+            'The pieces show the painting as it is now. Where they and the reference disagree, go by the pieces and the edges they share.'],
+        ],
+      };
+    }
     case 'facedown': return {
       title: 'Face down',
       steps: [[svg(back(20, 40) + back(48, 60) + back(76, 30) + arrow(98, 44, 116, 44) + piece(122, 36) + hand(130, 44)),
