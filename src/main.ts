@@ -26,6 +26,7 @@ import * as ask from './params';
 import { VERSION } from './patches';
 import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
 import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
+import { startPad } from './pad';
 import { BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, PAINTINGS, paintbox, pastCampaigns, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { museumCard } from './trials';
 import { Fx } from './view/fx';
@@ -949,6 +950,14 @@ async function main(): Promise<void> {
   });
 
   addEventListener('keyup', (e) => { if (mode === 'duo') duo.session?.keys?.key(e.code, false); });
+  startPad({
+    view,
+    live: () => !!round && playing && !paused && !view.blocked && !round.over && !guide.open && $('overlay').hidden && !(mode === 'duo' && duo.session),
+    pause: () => pause(), paused: () => paused, resume: () => resume(),
+    supplies: () => (mode === 'duo' ? 0 : run.boosters.length), useSupply: (i) => { view.hurry(); useBooster(i); },
+    flipEyes: () => flipEyes(ownedEyes()),
+    sign: () => { if (!$('cash').hidden) cashIn(); },
+  });
 
   app.ticker.add((t) => {
     const dt = t.deltaMS / 1000;

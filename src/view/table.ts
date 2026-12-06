@@ -19,6 +19,7 @@ import { marksOn } from '../settings';
 
 const CELL = 100; // world units per cell
 const GOLD = 0xf2c14e;
+const PAD_ID = -7; // the pointer a controller plays with
 const FINGER = 46; // how far above a finger a held piece floats, in px
 /** One colour and one icon per Eye, so colour is never the only signal. */
 export const EYE_COLORS: Record<Eye, number> = { face: 0xff2f86, tree: 0x2fd45b, edge: 0xffc21f, colour: 0xa56bff };
@@ -512,6 +513,15 @@ export class TableView {
   get canvasRect(): { x: number; y: number; w: number; h: number } {
     return { ...this.toScreen(0, 0), w: this.cut.cols * this.cellPx, h: this.cut.rows * this.cellPx };
   }
+
+  /** A controller's hand, at a point on the screen: it presses, moves and lets go just as a mouse does. */
+  pad(what: 'down' | 'move' | 'up' | 'cancel', clientX: number, clientY: number): void {
+    const e = { pointerId: PAD_ID, pointerType: 'pad', button: 0, clientX, clientY } as unknown as PointerEvent;
+    if (what === 'down') { this.down(e); if (this.held) this.moved(e); } // on a whole place at once
+    else if (what === 'move') this.moved(e); else if (what === 'up') this.up(e); else this.drop(e);
+  }
+  /** True while the controller holds a group. */
+  get padHolds(): boolean { return !!this.held && this.pointerId === PAD_ID; }
 
   /** Screen centre of a piece, or of its place on the canvas. */
   screen(p: number, home = false): { x: number; y: number } {
@@ -1106,7 +1116,7 @@ export class TableView {
     }
     if (!cluster) return;
     this.pointerId = e.pointerId;
-    this.app.canvas.setPointerCapture(e.pointerId);
+    if (e.pointerId !== PAD_ID) this.app.canvas.setPointerCapture(e.pointerId);
     for (const p of cluster.members) { const v = this.pieces[p]!; v.ox = v.oy = v.wait = 0; }
     this.hand = w;
     if (!duo) this.round.holding.add(cluster);
@@ -1146,7 +1156,9 @@ export class TableView {
     const { cluster, dx, dy, rise, downX, downY } = this.held;
     // A finger hides what it holds, so the piece rises above it over the first stretch of a drag.
     this.held.risen = Math.max(this.held.risen, Math.min(1, Math.max(0, Math.hypot(e.clientX - downX, e.clientY - downY) - 6) / 34));
-    const d = this.duo, x = d ? this.round.reachX(d.me, cluster, w.x / CELL - dx) : w.x / CELL - dx, y = w.y / CELL - dy - rise * this.held.risen;
+    const d = this.duo, pad = e.pointerId === PAD_ID; // a controller puts groups on whole places, so that it can aim
+    let x = d ? this.round.reachX(d.me, cluster, w.x / CELL - dx) : w.x / CELL - dx, y = w.y / CELL - dy - rise * this.held.risen;
+    if (pad) { x = Math.round(x); y = Math.round(y); }
     this.round.table.move(cluster, x, y);
     d?.act(['m', d.me, x, y]);
     this.place(cluster); // position is exact and immediate; only tilt, lift and shadow are sprung

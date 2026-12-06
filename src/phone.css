@@ -231,3 +231,9 @@ body.phone #breakdown { position: fixed; top: auto; left: max(8px, env(safe-area
 body.phone #breakdown p { margin: 0 0 1px; }
 body.phone #breakdown .total { margin: 2px 0 0; font-size: calc(13px * var(--ts, 1)); }
 body.phone .door .commission { font-size: calc(12px * var(--ts, 1)); padding: 3px 5px; }
+
+/* A controller on a small screen: its signs are small badges under the button or on the supply's corner, never pushing words off. */
+body:is(.phone, .short).pad #tools #pause { position: relative; overflow: visible; }
+body:is(.phone, .short).pad #pause::after { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); margin: 0; color: #fff; background: #14101fc0; white-space: nowrap; }
+body:is(.phone, .short).pad #boosters .chip::before { position: absolute; left: -5px; top: -7px; font: 800 calc(11px * var(--ts, 1))/1 var(--font); color: #fff; background: #14101f; border-radius: 4px; padding: 2px 5px; content: 'Y'; opacity: .7; }
+body:is(.phone, .short).pad #boosters .chip.pad-chosen::before { content: 'X'; opacity: 1; }

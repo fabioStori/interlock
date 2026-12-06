@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.66', date: '6 December 2026', title: 'A controller',
+    notes: [
+      'A whole campaign can be played with a controller. The left stick moves a hand over the table and the D-pad steps it one place at a time; what it holds moves a whole place, so it can be put just where it goes.',
+      'A picks up and puts down, B puts back, RB and LB go to the next loose group, Y chooses a supply and X uses it, Back turns the Eyes on or off, and Start pauses.',
+      'On cards, in the shop and in the guide, the D-pad goes from button to button, A presses and B goes back.',
+      'The controller’s signs show only while it is being used. The guide has a part on it.',
+    ],
+  },
+  {
     version: 'v0.65', date: '6 December 2026', title: 'Colour marks and larger text',
     notes: [
       'Colour marks, in Settings: wherever colour alone tells things apart, a sign or pattern too. The places an Eye lights carry its sign; a fake still in play is striped; the second player’s side is outlined in dashes.',
