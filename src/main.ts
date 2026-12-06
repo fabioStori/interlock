@@ -26,7 +26,7 @@ import * as ask from './params';
 import { VERSION } from './patches';
 import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
 import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
-import { BEST, FURTHEST, canPack, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, PAINTINGS, paintbox, pastCampaigns, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, PAINTINGS, paintbox, pastCampaigns, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
@@ -715,7 +715,7 @@ async function main(): Promise<void> {
   }
   function hall(shown = 'all'): void {
     const hung = gallery();
-    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn()));
+    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn(), framed()));
     $('home').onclick = title;
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-room]')) b.onclick = () => {
       const at = $('card').scrollTop, id = b.dataset.room!;
@@ -725,7 +725,7 @@ async function main(): Promise<void> {
     };
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => {
       const id = b.dataset.label!, at = $('card').scrollTop;
-      card(labelHtml(art.find((a) => a.id === id)!, hung[id]!, base));
+      card(labelHtml(art.find((a) => a.id === id)!, hung[id]!, base, framed()[id]));
       $('card').scrollTop = 0;
       $('back').onclick = () => {
         hall(shown);

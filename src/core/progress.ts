@@ -41,8 +41,8 @@ export function nearestPreset(owned: readonly string[], open: readonly StartId[]
 }
 
 /** What progress stood at when a campaign began, to tell what it gave. */
-export interface Before { points: number; hung: number; gold: number; ids: string[] }
-export const before = (p: Progress, ids: readonly string[]): Before => ({ points: budget(p), hung: p.hung, gold: p.gold, ids: [...ids] });
+export interface Before { points: number; hung: number; gold: number; ids: string[]; /** The best step each painting was hung at. */ framed?: Record<string, number> }
+export const before = (p: Progress, ids: readonly string[], framed: Record<string, number> = {}): Before => ({ points: budget(p), hung: p.hung, gold: p.gold, ids: [...ids], framed: { ...framed } });
 export function readBefore(x: unknown): Before | null {
   const b = x as Partial<Before> | null;
   return b && typeof b === 'object' && Number.isInteger(b.points) && Number.isInteger(b.hung) && Number.isInteger(b.gold) && Array.isArray(b.ids) ? b as Before : null;

@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.55', date: '6 December 2026', title: 'Frames of the ladder',
+    notes: [
+      'Each step of the ladder has a frame, from Oak at step 1 to Tabernacle at step 8, old frame styles, each a little grander.',
+      'A painting hung at a step takes its frame in the gallery, and keeps the frame of the highest step it was ever hung at. A gold painting stays gold inside it. Its label says which frame and which step.',
+      'The last card of a campaign counts the paintings it raised to a better frame. The gallery’s first line counts the paintings in frames of the ladder.',
+      'Each preset, Bare canvas and Custom shows the highest step won with it.',
+      'The guide lists the frames.',
+    ],
+  },
+  {
     version: 'v0.54', date: '6 December 2026', title: 'The ladder',
     notes: [
       'The ladder replaces the Studio Painter and Old Master choices for one player: step 0 is the usual rules, then 8 steps, each keeping the rules below it and adding one.',

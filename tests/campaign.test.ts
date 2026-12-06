@@ -12,7 +12,7 @@ import { markedPieces } from '../src/core/marks';
 import { Round, SECOND_POINTS, type GameEvent, type RoundSpec } from '../src/core/round';
 import { connected, fittedSections, islands, levelSizes, outsideIn } from '../src/core/sections';
 import { EMPTY, allowed, budget, cost, readPack, sources } from '../src/core/paintbox';
-import { firstMine, FRAMES, isMine, LOOK_ORDER, resolve, unlocked } from '../src/view/looks';
+import { firstMine, FRAMES, STEP_FRAMES, isMine, LOOK_ORDER, resolve, unlocked } from '../src/view/looks';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
 const SHAPES = Object.keys(MASKS) as Exclude<Shape, 'rect'>[];
@@ -538,6 +538,10 @@ describe('the ladder', () => {
         else expect(now[k], `${n} ${k}`).toBeLessThanOrEqual(was[k]);
       }
     }
+  });
+  it('every step has its frame, each wider than the one below', () => {
+    expect(STEP_FRAMES.length).toBe(TOP_STEP);
+    for (let i = 1; i < STEP_FRAMES.length; i++) expect(STEP_FRAMES[i]!.rings[0]![0]).toBeGreaterThan(STEP_FRAMES[i - 1]!.rings[0]![0]);
   });
   it('step 4 is the Old Master, and old campaigns find their step', () => {
     expect(stepRules(MASTER_STEP)).toEqual(PRESETS.master);

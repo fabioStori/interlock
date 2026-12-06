@@ -98,6 +98,17 @@ export const FRAMES: Record<FrameId, FrameStyle> = {
   lacquer: { name: 'Red lacquer', golds: 15, rings: [[26, 0x1a0606], [21, 0xa8231c], [8, 0x1a0606]] },
 };
 export const FRAME_ORDER = Object.keys(FRAMES) as FrameId[];
+/** The frames of the ladder, steps 1 to 8, each a little grander: old frame styles, plain to carved. Rings as in FRAMES, outer first. */
+export const STEP_FRAMES: readonly { name: string; rings: readonly [number, number][] }[] = [
+  { name: 'Oak', rings: [[8, 0x3b2a17], [6, 0x9c7a4c], [2, 0x5a3f22]] },
+  { name: 'Dutch ripple', rings: [[10, 0x0a0806], [8, 0x2a211a], [5, 0x0a0806], [2, 0x3a2e24]] },
+  { name: 'Cassetta', rings: [[11, 0x1d140a], [9, 0x6b4a2a], [5, 0xc9a24a], [2, 0x6b4a2a]] },
+  { name: 'Watts', rings: [[12, 0x5a4212], [10, 0xd8b45a], [6, 0xb08a3a], [3, 0xe8cc7a]] },
+  { name: 'Florentine', rings: [[13, 0x3a2608], [11, 0xe0b34a], [7, 0x8a6420], [4, 0xf0d27a], [2, 0x8a6420]] },
+  { name: 'Sansovino', rings: [[14, 0x140c04], [12, 0x2a1a0c], [9, 0xd4a840], [5, 0x2a1a0c], [2, 0xd4a840]] },
+  { name: 'Louis XIV', rings: [[16, 0x4a3008], [13, 0xf0c860], [9, 0xb8862a], [6, 0xffe08a], [3, 0x9a6e1e]] },
+  { name: 'Tabernacle', rings: [[18, 0x1a0606], [15, 0xe0b34a], [12, 0x6b1a14], [8, 0xf0d27a], [5, 0x2a1d0c], [2, 0xe0b34a]] },
+];
 export const isFrame = (id: unknown): id is FrameId => FRAME_ORDER.includes(id as FrameId);
 /** Brushwork from one look, colours from a look or a hung painting, a frame, and the seed it was painted with. */
 export interface Mine { brush: LookId; from: string; colors: string[]; frame: FrameId; seed: number }

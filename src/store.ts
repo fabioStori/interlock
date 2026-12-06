@@ -159,6 +159,19 @@ export function climb(step: number): number | 'top' | null {
   if (c.difficulty === 'studio' && c.step === step && step < TOP_STEP) store(CHOICE, { ...c, step: step + 1 });
   return step < TOP_STEP ? step + 1 : 'top';
 }
+const FRAMED = 'interlock.framed', BEST_STEP = 'interlock.best-step';
+/** Steps kept by key, from 1 to the top step. */
+const steps = (key: string): Record<string, number> => {
+  const v = stored<unknown>(key, {});
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, n]) => Number.isInteger(n) && n >= 1 && n <= TOP_STEP)) as Record<string, number> : {};
+};
+const raise = (key: string, id: string, step: number): boolean => { const s = steps(key); if (step < 1 || step <= (s[id] ?? 0)) return false; store(key, { ...s, [id]: Math.min(TOP_STEP, step) }); return true; };
+/** The best step each painting was hung at, for its frame in the gallery. */
+export const framed = (): Record<string, number> => steps(FRAMED);
+export const frameAt = (id: string, step: number): boolean => raise(FRAMED, id, step);
+/** The highest step won with each way of beginning: a preset, 'bare' or 'custom'. */
+export const bestSteps = (): Record<string, number> => steps(BEST_STEP);
+export const bestAt = (begun: string, step: number): boolean => raise(BEST_STEP, begun, step);
 /** Campaigns played to their end, oldest first. */
 export const pastCampaigns = (): Past[] => readPast(stored<unknown>(PAST, []));
 export const keepPast = (p: Past): void => store(PAST, addPast(pastCampaigns(), p));
@@ -167,7 +180,7 @@ export const wonIn = (): string[] => { const v = stored<unknown>(WON, []); retur
 /** Notes a collection won; true if it is the first time. */
 export function winIn(id: string): boolean { const w = wonIn(); if (w.includes(id)) return false; store(WON, [...w, id]); return true; }
 /** Where progress stood as the campaign began. */
-export const markBefore = (): void => store(BEFORE, before(progress(), Object.keys(gallery())));
+export const markBefore = (): void => store(BEFORE, before(progress(), Object.keys(gallery()), framed()));
 export const readBeforeStore = (): Before | null => readBefore(stored<unknown>(BEFORE, null));
 
 export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<object[]>(PAINTINGS, []).slice(-199), entry]);

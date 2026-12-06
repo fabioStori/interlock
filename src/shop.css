@@ -338,3 +338,7 @@ body.phone .rooms .room b { font-size: 12px; }
 .unlock.big .step-mark { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; font-weight: 700; line-height: 1; background: var(--head); color: var(--panel); }
 .rules.ladder { max-width: 640px; margin: 8px auto; }
 .rules.ladder .stock.step { margin: 0 auto; max-width: 520px; }
+/* The ladder: a painting in the frame of its best step, the rings drawn outside its slip. */
+.hung.framed { box-sizing: border-box; }
+.hung.framed img { border-width: 4px; }
+.step-won { color: var(--head); font-weight: 700; }

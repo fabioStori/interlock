@@ -17,7 +17,7 @@ import { PATCHES, VERSION } from './patches';
 import { choiceRules, notesOf, type BeginWith, type Choice, type Frame } from './store';
 import { missing, STARTS, type Start, type StartId } from './core/starts';
 import { PAST_KEPT, type Past } from './core/progress';
-import { FRAME_ORDER, FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
+import { FRAME_ORDER, FRAMES, STEP_FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const num = (v: number): string => Math.round(v).toLocaleString('en');
@@ -116,20 +116,22 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
 }
 const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together on a clock 10% shorter, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock, 20% shorter; goals 35% lower']];
 /** What the ways to begin need to know: the presets open, the tools kept, those opened since last time, and the points for Custom (false: nothing to pack yet; left out: no Custom, as for two players). */
-export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[]; /** The highest step of the ladder open. */ top?: number }
+export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[]; /** The highest step of the ladder open. */ top?: number; /** The highest step won with each way of beginning. */ best?: Record<string, number> }
 /** The ways to begin: Bare canvas, the presets, and Custom; a locked preset names the tools it still needs. */
-export const startsHtml = (chosen: BeginWith, b: Begins): string => `<div class="stocks starts">${startHtml(null, chosen, b)}${STARTS.map((s) => startHtml(s, chosen, b)).join('')}${b.points === undefined ? '' : ownPackHtml(chosen, b.points)}</div>`;
+export const startsHtml = (chosen: BeginWith, b: Begins): string => `<div class="stocks starts">${startHtml(null, chosen, b)}${STARTS.map((s) => startHtml(s, chosen, b)).join('')}${b.points === undefined ? '' : ownPackHtml(chosen, b.points, stepWon(b, 'custom'))}</div>`;
 const list = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
 /** A way to begin: its tools, supplies and rule, or what opens it. */
 function startHtml(s: Start | null, chosen: BeginWith, b: Begins): string {
-  if (!s) return `<button class="stock start" data-start="none" aria-pressed="${chosen === null}"><span><b>Bare canvas</b><small>No tools to begin with: buy them all in the shop</small></span></button>`;
+  if (!s) return `<button class="stock start" data-start="none" aria-pressed="${chosen === null}"><span><b>Bare canvas</b><small>No tools to begin with: buy them all in the shop</small>${stepWon(b, 'bare') ? `<small class="count">${stepWon(b, 'bare')}</small>` : ''}</span></button>`;
   const open = b.open.includes(s.id), fresh = b.fresh?.includes(s.id) ? '<b class="fresh">New</b> · ' : '';
   const what = [`${list(s.tools.map((id) => curio(id).name))}${s.polish ? ', polished' : ''}`, s.supplies ? `${list(s.supplies.map((id) => booster(id).name))} in the supplies` : '', s.rule ?? ''].filter(Boolean).join('. ');
-  return `<button class="stock start" data-start="${s.id}" aria-pressed="${chosen === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : `Locked. Keep ${esc(list(missing(s, b.owned).map((id) => curio(id).name)))} in your paintbox to open it`}</small><small class="count">${fresh}${esc(s.suits)}</small></span></button>`;
+  return `<button class="stock start" data-start="${s.id}" aria-pressed="${chosen === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : `Locked. Keep ${esc(list(missing(s, b.owned).map((id) => curio(id).name)))} in your paintbox to open it`}</small><small class="count">${fresh}${esc(s.suits)}${stepWon(b, s.id) ? ` · ${stepWon(b, s.id)}` : ''}</small></span></button>`;
 }
+/** The mark of the highest step won with a way of beginning. */
+const stepWon = (b: Begins, id: string): string => (b.best?.[id] ? `<b class="step-won">Won to Step ${b.best[id]}</b>` : '');
 /** Custom: the paintbox, packed with points. */
-function ownPackHtml(chosen: BeginWith, points: number | false): string {
-  return `<button class="stock start" data-start="custom" aria-pressed="${chosen === 'custom'}" ${points === false ? 'disabled' : ''}><span><b>Custom</b><small>${points === false ? 'Locked. Finish a campaign, won or lost, to keep tools for it' : 'Your paintbox: spend points on tools you have kept, supplies and coins. No rule of its own'}</small>${points === false ? '' : `<small class="count">${points} points</small>`}</span></button>`;
+function ownPackHtml(chosen: BeginWith, points: number | false, won = ''): string {
+  return `<button class="stock start" data-start="custom" aria-pressed="${chosen === 'custom'}" ${points === false ? 'disabled' : ''}><span><b>Custom</b><small>${points === false ? 'Locked. Finish a campaign, won or lost, to keep tools for it' : 'Your paintbox: spend points on tools you have kept, supplies and coins. No rule of its own'}</small>${points === false ? '' : `<small class="count">${points} points${won ? ` · ${won}` : ''}</small>`}</span></button>`;
 }
 /** Presets the tools kept would open, said under the keep buttons. */
 /** Presets the tools chosen would open, each shown as it opens. */
@@ -146,11 +148,11 @@ export function nextStepsHtml(near: { start: Start; need: readonly string[] } | 
 const dl = (rows: readonly (readonly [string, string])[]): string => `<dl class="plain">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 
 /** What a campaign gave, on each track. */
-export interface Tracks { points: string; hung: number; /** Null when it is not known what hung before. */ fresh: number | null; freshGold: number; all: [number, number]; theme: { name: string; n: number; of: number } | null; won: { name: string; img: string } | null; /** On the ladder: the step played, and the one it opened ('top' for the top step won). */ step?: { at: number; won: boolean; opened: number | 'top' | null; top: number } }
+export interface Tracks { points: string; hung: number; /** Null when it is not known what hung before. */ fresh: number | null; freshGold: number; all: [number, number]; theme: { name: string; n: number; of: number } | null; won: { name: string; img: string } | null; /** On the ladder: the step played, and the one it opened ('top' for the top step won). */ step?: { at: number; won: boolean; opened: number | 'top' | null; top: number; /** Paintings raised to a better frame this campaign. */ raised?: number } }
 export function tracksHtml(t: Tracks, more: readonly (readonly [string, string])[] = []): string {
   const here = t.hung ? `${plural(t.hung, 'painting')} hung this campaign${t.fresh === null ? '' : t.fresh ? `, ${t.fresh} new to your gallery` : ', none new to your gallery'}${t.freshGold ? `, ${t.freshGold} newly in gold` : ''}. ` : 'No painting hung this campaign. ';
   const where = `Your gallery: ${t.all[0]} of ${t.all[1]}${t.theme ? `; ${esc(t.theme.name)}: ${t.theme.n} of ${t.theme.of}` : ''}.`;
-  const s = t.step, climbLine = s ? (s.won ? `Won at ${stepName(s.at)}.${s.opened === 'top' ? ' The top step: the ladder is climbed.' : s.opened !== null ? ` Step ${s.opened} is open.` : ''}` : `Played at ${stepName(s.at)}.${s.at === s.top && s.top < TOP_STEP ? ` Win here to open Step ${s.top + 1}.` : ''}`) : '';
+  const s = t.step, climbLine = s ? (s.won ? `Won at ${stepName(s.at)}.${s.opened === 'top' ? ' The top step: the ladder is climbed.' : s.opened !== null ? ` Step ${s.opened} is open.` : ''}` : `Played at ${stepName(s.at)}.${s.at === s.top && s.top < TOP_STEP ? ` Win here to open Step ${s.top + 1}.` : ''}`) + (s.raised && s.at >= 1 ? ` ${plural(s.raised, 'painting')} now in the ${STEP_FRAMES[s.at - 1]!.name} frame.` : '') : '';
   const opened = s?.opened === 'top' ? `<div class="unlock big"><span class="mini step-mark">${TOP_STEP}</span><div><b>The ladder is climbed</b><span>Every step won, up to Step ${TOP_STEP}</span></div></div>` : s && s.opened !== null ? `<div class="unlock big"><span class="mini step-mark">${s.opened}</span><div><b>Step ${s.opened} opens</b><span>${esc(STEP_ADDS[s.opened - 1]!)}</span></div></div>` : '';
   if (climbLine) more = [['Ladder', climbLine], ...more];
   return `<section class="tracks" aria-label="What this campaign gave">${opened}${t.won ? `<div class="unlock big"><img class="mini" src="${t.won.img}" alt=""><div><b>Collection won: ${esc(t.won.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}
@@ -426,8 +428,10 @@ export function dailyResultHtml(r: Round, a: Art, img: string, met: boolean, log
 }
 
 /** A hung painting, seen close, with what its label tells. */
-export function labelHtml(a: Art, frame: Frame, base: string): string {
-  return `<h2>${esc(a.title)}</h2><p class="which">${esc(a.artist)}, ${esc(a.date)}</p><figure class="hung close ${frame}"><img src="${base}${a.file}" alt=""></figure>${wallLabel(a, frame === 'gold')}
+export function labelHtml(a: Art, frame: Frame, base: string, step = 0): string {
+  const f = stepFrame(step, 1);
+  return `<h2>${esc(a.title)}</h2><p class="which">${esc(a.artist)}, ${esc(a.date)}</p><figure class="hung close ${frame}${f.fig}"><img src="${base}${a.file}" alt=""${f.img}></figure>${wallLabel(a, frame === 'gold')}
+    ${step ? `<p class="which">In the ${STEP_FRAMES[step - 1]!.name} frame: hung at Step ${step}</p>` : ''}
     <p class="which">Hangs in: ${COLLECTIONS.filter((c) => c.tag && a.tags?.includes(c.tag)).map((c) => esc(c.name)).join(', ') || 'The whole gallery'}</p>
     <div class="row"><button class="big-btn" id="back">Back to the gallery</button></div>`;
 }
@@ -458,14 +462,19 @@ function roomsHtml(art: readonly Art[], hung: Record<string, Frame>, shown: stri
   return `<div class="rooms" role="group" aria-label="Collections">${rooms}</div>
     <p class="which room-line"><b>${esc(c.name)}</b>: ${esc(c.text)}. ${n} of ${ids.length} hung · ${state}.</p>`;
 }
-export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = [], shown = 'all', won: readonly string[] = []): string {
+/** A painting on the wall in the frame of the best step it was hung at. */
+const stepFrame = (step: number | undefined, scale: number): { fig: string; img: string } => {
+  const f = step ? STEP_FRAMES[step - 1] : undefined;
+  return f ? { fig: ` framed" style="padding:${Math.round(f.rings[0]![0] * scale)}px`, img: ` style="${frameCss(f.rings, scale)}"` } : { fig: '', img: '' };
+};
+export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = [], shown = 'all', won: readonly string[] = [], steps: Record<string, number> = {}): string {
   const told = COLLECTIONS.filter((c) => c.notes && notesOf(c)), all = COLLECTIONS.filter((c) => c.notes).length;
   const notes = `<h3>Notes <small>beat bosses in themed campaigns to read more</small></h3>${told.length ? told.map((c) => `<details class="label note"><summary><b>${esc(c.name)}</b> ${notesOf(c)} of ${c.notes!.length}</summary>${c.notes!.slice(0, notesOf(c)).map((x) => `<p>${esc(x)}</p>`).join('')}</details>`).join('') : `<p>${all} themed campaigns have three notes each to find.</p>`}`;
-  const n = art.filter((a) => hung[a.id]).length, gold = art.filter((a) => hung[a.id] === 'gold').length;
+  const n = art.filter((a) => hung[a.id]).length, gold = art.filter((a) => hung[a.id] === 'gold').length, framedN = art.filter((a) => hung[a.id] && steps[a.id]).length;
   const room = paintingsIn(shown, art).map((i) => art[i]!), themed = won.filter((id) => collection(id).tag).length;
-  return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames${themed ? `, ${plural(themed, 'collection')} won` : ''}. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Pick a collection to see its room; open a hung painting to read its label.</p>
+  return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames${framedN ? `, ${framedN} in frames of the ladder` : ''}${themed ? `, ${plural(themed, 'collection')} won` : ''}. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Pick a collection to see its room; open a hung painting to read its label.</p>
     ${roomsHtml(art, hung, shown, won)}
-    <div class="wall">${room.map((a) => (hung[a.id] ? `<button class="plainbtn" data-label="${a.id}"><figure class="hung ${hung[a.id]}"><img src="${base}${a.file}" alt="" loading="lazy"><figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>` : '<figure class="hung empty"><span>?</span></figure>')).join('')}</div>
+    <div class="wall">${room.map((a) => (hung[a.id] ? `<button class="plainbtn" data-label="${a.id}">${((f) => `<figure class="hung ${hung[a.id]}${f.fig}"><img src="${base}${a.file}" alt="" loading="lazy"${f.img}>`)(stepFrame(steps[a.id], 0.5))}<figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>` : '<figure class="hung empty"><span>?</span></figure>')).join('')}</div>
     ${notes}${pastHtml(past)}<div class="row"><button class="big-btn" id="home">Back</button></div>`;
 }
 

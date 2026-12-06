@@ -19,7 +19,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMuseumStore, readSave, twists, winIn, wonIn, writeSave } from './store';
+import { bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMuseumStore, readSave, twists, winIn, wonIn, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -119,7 +119,7 @@ export class CampaignUi {
     let first = true, open = newcomer();
     const sample = new Campaign(seed, this.host.art), hung = gallery();
     // A preset, or the paintbox (Custom), never both.
-    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn(), top: topStep() };
+    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn(), top: topStep(), best: bestSteps() };
     const draw = (focus = '') => {
       sample.levelCount = choice.levels;
       const html = setupHtml(sample, choice, hung, this.host.base, begin, open);
@@ -303,7 +303,7 @@ export class CampaignUi {
       if (this.round !== r) return;
       const boss = c.boss(), goal = r.spec.target, asked = c.canvas?.commission, o = c.finish(r);
       const unlock = o.met && boss ? bossDown() : null;
-      if (o.met && !this.wall) { hang(painted.id, o.gold ? 'gold' : 'patched'); }
+      if (o.met && !this.wall) { hang(painted.id, o.gold ? 'gold' : 'patched'); if (!c.duo) frameAt(painted.id, stepOf(c.step, c.rules) ?? 0); }
       const patron = o.met && asked && r.commission.size ? commissionResult(asked, r.commissionKept, r.spoiled) : '';
       if (patron && r.commissionKept) c.run.coins += asked!.prize;
       const theme = collection(c.collection), note = o.met && boss ? earnNote(theme) : null;
@@ -350,15 +350,18 @@ export class CampaignUi {
   private tracks(won: boolean): Tracks {
     const c = this.c!, art = this.host.art, hung = gallery(), was = readBeforeStore(), theme = collection(c.collection);
     const met = c.gallery.filter((h) => h.met !== false), first = won && !c.duo && winIn(theme.id) && !!theme.tag;
-    keepPast({ day: dayKey(new Date()), collection: theme.id, begun: c.start ?? (c.packed ? 'custom' : 'bare'), rules: c.step !== null ? stepName(c.step) : difficultyOf(c.rules).name, reached: met.length, won, score: c.score, tools: [...c.run.curios] });
+    const begun = c.start ?? (c.packed ? 'custom' : 'bare');
+    keepPast({ day: dayKey(new Date()), collection: theme.id, begun, rules: c.step !== null ? stepName(c.step) : difficultyOf(c.rules).name, reached: met.length, won, score: c.score, tools: [...c.run.curios] });
     const at = c.duo ? null : stepOf(c.step, c.rules), top = topStep(), opened = won && at !== null ? climb(at) : null;
+    if (won && at !== null) bestAt(begun, at);
+    const now = framed(), raised = was?.framed ? Object.keys(now).filter((id) => now[id]! > (was.framed![id] ?? 0)).length : 0;
     const fresh = was ? Object.keys(hung).filter((id) => !was.ids.includes(id)).length : null, mine = paintingsIn(theme.id, art);
     const picture = art[mine[0] ?? 0]!;
     return {
       points: pointsLine(progress(), was?.points ?? null), hung: met.length, fresh, freshGold: was ? Math.max(0, progress().gold - was.gold) : 0,
       all: [Object.keys(hung).length, art.length], theme: theme.tag ? { name: theme.name, n: mine.filter((i) => hung[art[i]!.id]).length, of: mine.length } : null,
       won: first ? { name: theme.name, img: this.host.base + picture.file } : null,
-      ...(at !== null && at <= TOP_STEP ? { step: { at, won, opened, top } } : {}),
+      ...(at !== null && at <= TOP_STEP ? { step: { at, won, opened, top, raised } } : {}),
     };
   }
 
