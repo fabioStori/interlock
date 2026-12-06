@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.60', date: '6 December 2026', title: 'The tutorial says more',
+    notes: [
+      'The tutorial’s goal step says that once the goal is reached, the rest of the painting places itself.',
+      'The rules in short, after the tutorial, explain levels: up to three in a campaign painting, each with its own clock, holes filled in grey when time runs out, and a gold frame with none in grey.',
+    ],
+  },
+  {
     version: 'v0.59', date: '6 December 2026', title: 'A crowd at the gallery',
     notes: [
       'A new boss for the first act of Green, The Monet Family: visitors stand before the canvas, look a while and move along. They hide the places behind them, but take nothing.',

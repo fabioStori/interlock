@@ -21,7 +21,8 @@ const SNAPSHOT = '6 December 2026';
 
 /** The tutorial's last card: everything it taught, in short. */
 export const readyHtml = (go: string, withTitle: boolean): string => `<h2>The rules in short</h2>
-  <ul><li><b>Reach the goal</b> before the clock runs out. The clock starts with your first piece.</li>
+  <ul><li><b>Reach the goal</b> before the clock runs out. The clock starts with your first piece. Once the goal is reached, the rest of the painting places itself.</li>
+  <li><b>Levels.</b> A campaign painting can come in up to three levels, each a part of it with its own clock. Out of time, the holes are filled in <b>grey</b> and the next level starts. With none in grey, the painting hangs in a <b>gold frame</b>.</li>
   <li><b>Join, then place.</b> Joins fill the palette; a placement scores <b>paint × multiplier</b>, and more pieces at once raise the multiplier.</li>
   <li><b>Be quick.</b> ${speedLine()}. Every fit adds to the flow, which raises the multiplier; stop, and it dries.</li>
   <li><b>Be right.</b> A wrong drop costs the palette, half the flow and ${modsFor([]).mistakeTime} seconds. Parking a piece on clear table is free, and a look-alike’s place is forgiven.</li>

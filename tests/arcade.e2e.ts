@@ -40,6 +40,9 @@ test('title, then slams score, quick ones chain, and mistakes cost', async ({ pa
   await page.click('#go');
   await page.click('#skip'); // a first visit opens the tutorial
   await expect(page.locator('#card h2')).toHaveText('The rules in short');
+  await expect(page.locator('#card')).toContainText('places itself'); // what happens once the goal is reached, and levels
+  await expect(page.locator('#card')).toContainText('gold frame');
+  await shot(page, '1-ready');
   await page.click('#go');
   await page.waitForFunction(() => Number.isFinite((window as any).__game.round.spec.target));
   await started(page);

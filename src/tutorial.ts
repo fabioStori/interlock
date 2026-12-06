@@ -39,7 +39,7 @@ const STEPS: Record<StepId, Step> = {
   swatch: { title: 'A Swatch', text: () => 'Placing 5 or more pieces at once earns a <b>Swatch</b>. Here is one: place it, and up to 6 pieces that <b>look like it</b> are painted in. Every bonus piece set off adds <b>+2</b> to the multiplier.' },
   crows: { read: true, title: 'The Crows', text: (r) => `This painting’s rule: every ${r.rules.thief ?? 10} seconds a flock crosses the table, then a crow takes a single loose piece back to the box, <b>even the one in your hand</b>. Joined pieces are safe.` },
   supply: { title: 'Use a supply', text: () => `Your supplies are under <b>One use</b>. ${say('Click one, or press its number', 'Tap one')}: each works once.` },
-  goal: { title: 'Reach the goal', text: (r) => `Reach <b>${num(r.spec.target)}</b> points before the clock runs out. In a campaign, a missed goal ends it.` },
+  goal: { title: 'Reach the goal', text: (r) => `Reach <b>${num(r.spec.target)}</b> points before the clock runs out. In a campaign, a missed goal ends it, and once the goal is reached the rest of the painting <b>places itself</b>.` },
 };
 const MARKS: Partial<Record<StepId, readonly Special[]>> = { splash: ['bomb'], stroke: ['row', 'col'], swatch: ['prism'] };
 
