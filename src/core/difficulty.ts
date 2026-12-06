@@ -83,25 +83,25 @@ export const TOP_STEP = 8;
 export const MASTER_STEP = 4;
 /** What each step adds, from step 1. */
 export const STEP_ADDS: readonly string[] = [
-  'Clocks 90%',
-  'One supply fewer held',
-  'Goals 110%, and tools up to level 2',
-  'The Old Master’s rules: one tool fewer held, clocks 85%, no help with look-alikes, and each boss comes with its encore',
-  'Shop prices $1 higher, and clocks 80%',
-  'Only one supply held',
-  'Painting 2 brings the second boss’s rule early, gently',
-  'The last painting is one level, the whole canvas, and goals 120%',
+  'Goals 105%',
+  'Goals 110%',
+  'One supply fewer held, and clocks 90%',
+  'The Old Master’s step: no help with look-alikes, each boss comes with its encore, shop prices $1 higher, and clocks 85%',
+  'One tool fewer held',
+  'Only one supply held, painting 2 brings the second boss’s rule early, gently, and clocks 80%',
+  'Tools only up to level 2',
+  'The last painting is one level, the whole canvas, and goals 115%',
 ];
 export function stepRules(n: number): Rules {
   const r: Rules = { ...PRESETS.studio };
-  if (n >= 1) r.clock = 90;
-  if (n >= 2) r.supplies = 2;
-  if (n >= 3) Object.assign(r, { goal: 110, level: 2 });
-  if (n >= 4) Object.assign(r, { tools: 4, clock: 85, alike: 0, encore: 1 });
-  if (n >= 5) Object.assign(r, { price: 1, clock: 80 });
-  if (n >= 6) r.supplies = 1;
-  if (n >= 7) r.early = 1;
-  if (n >= 8) Object.assign(r, { whole: 1, goal: 120 });
+  if (n >= 1) r.goal = 105;
+  if (n >= 2) r.goal = 110;
+  if (n >= 3) Object.assign(r, { supplies: 2, clock: 90 });
+  if (n >= 4) Object.assign(r, { alike: 0, encore: 1, price: 1, clock: 85 });
+  if (n >= 5) r.tools = 4;
+  if (n >= 6) Object.assign(r, { supplies: 1, early: 1, clock: 80 });
+  if (n >= 7) r.level = 2;
+  if (n >= 8) Object.assign(r, { whole: 1, goal: 115 });
   return r;
 }
 export const stepName = (n: number): string => (n === 0 ? 'Step 0 · Studio Painter' : n === MASTER_STEP ? `Step ${n} · Old Master` : `Step ${n}`);

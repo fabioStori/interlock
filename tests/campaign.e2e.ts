@@ -356,7 +356,7 @@ test('a themed campaign by your own rules: its paintings only, the label beside 
   await page.click('#go');
   const c = () => page.evaluate(() => { const x = (window as any).__game.camp.c; return { rules: x.rules, theme: x.collection, tags: x.choices().map((v: any) => x.art[v.art].tags) }; });
   let now = await c();
-  expect(now.rules).toMatchObject({ tools: 4, supplies: 3, alike: 1 });
+  expect(now.rules).toMatchObject({ tools: 5, supplies: 3, alike: 1, price: 1 });
   expect(now.theme).toBe('japan');
   for (const t of now.tags) expect(t).toContain('japan');
   await page.click('[data-door="0"]');
@@ -788,10 +788,10 @@ test('the ladder: the setup shows the step and what it adds, a win at the highes
   await expect(page.locator('[data-climb="1"]')).toBeDisabled();
   await page.click('[data-climb="-1"]');
   await expect(step).toHaveText('Step 2');
-  await expect(page.locator('#card .ladder')).toContainText('One supply fewer held');
+  await expect(page.locator('#card .ladder')).toContainText('Goals 110%');
   await page.click('[data-climb="1"]');
   await expect(step).toHaveText('Step 3');
-  await expect(page.locator('#card .ladder')).toContainText('Goals 110%');
+  await expect(page.locator('#card .ladder')).toContainText('One supply fewer held');
   await page.waitForTimeout(300);
   await shot(page, 'c17-ladder-setup');
   await page.click('#go');

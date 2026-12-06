@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.62', date: '6 December 2026', title: 'An even ladder',
+    notes: [
+      'The steps of the ladder are spread out again, so each one is a little harder than the one below, with no wall in the middle.',
+      'Goals rise in two steps, 105% and then 110%. Step 3 holds one supply fewer with clocks at 90%. Step 4, the Old Master’s step, takes away help with look-alikes, adds the encores, raises shop prices by $1 and sets clocks to 85%.',
+      'Step 5 holds one tool fewer. Step 6 holds one supply, brings the second boss’s rule early on painting 2 and sets clocks to 80%. Tools stay at level 2 only from step 7.',
+      'Step 8 makes the last painting one level, with goals of 115% where they were 120%.',
+      'Campaigns already begun keep the rules they were begun with.',
+    ],
+  },
+  {
     version: 'v0.61', date: '6 December 2026', title: 'Tidying the studio',
     notes: [
       'Nothing changes in play. The outlines of levels, of parts that come alive and of the part that stirs are now drawn by one shared piece of code.',

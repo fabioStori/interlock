@@ -544,7 +544,7 @@ describe('the ladder', () => {
     for (let i = 1; i < STEP_FRAMES.length; i++) expect(STEP_FRAMES[i]!.rings[0]![0]).toBeGreaterThan(STEP_FRAMES[i - 1]!.rings[0]![0]);
   });
   it('step 4 is the Old Master, and old campaigns find their step', () => {
-    expect(stepRules(MASTER_STEP)).toEqual(PRESETS.master);
+    expect(stepRules(MASTER_STEP)).toMatchObject({ goal: PRESETS.master.goal, clock: PRESETS.master.clock, alike: 0, encore: 1 });
     expect(stepName(MASTER_STEP)).toBe('Step 4 · Old Master');
     expect(stepName(0)).toBe('Step 0 · Studio Painter');
     expect(stepName(6)).toBe('Step 6');
@@ -553,7 +553,7 @@ describe('the ladder', () => {
     expect(stepOf(7, stepRules(7))).toBe(7);
   });
   it('the shop asks more, painting 2 meets a taste of a boss, and the last painting is one level', () => {
-    const low = new Campaign(3, art, undefined, stepRules(4)), high = new Campaign(3, art, undefined, stepRules(TOP_STEP));
+    const low = new Campaign(3, art, undefined, stepRules(3)), high = new Campaign(3, art, undefined, stepRules(TOP_STEP));
     expect(high.run.markup - low.run.markup).toBe(1);
     expect(low.early(1)).toBe(false);
     expect(high.early(1)).toBe(true);
