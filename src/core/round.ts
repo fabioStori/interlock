@@ -46,7 +46,7 @@ export type GameEvent =
   | Settled
   /** A boss carried a loose piece back to the box, from where it lay; others may have been dealt. */
   | { type: 'taken'; piece: number; x: number; y: number; dealt: number[]; held?: boolean }
-  /** One player: the crows or the wind come in a moment, `seconds` from now. */
+  /** The crows, magpies or the wind come in a moment, `seconds` from now. */
   | { type: 'omen'; by: 'crow' | 'wind'; seconds: number }
   /** The wind knocked a held group from the hand: where it was, before it landed beside the canvas. */
   | { type: 'blown'; pieces: number[]; x: number; y: number }
@@ -345,7 +345,10 @@ export class Round {
   /** What carries pieces off or moves them. */
   get carrier(): Boss['by'] { return this.spec.rules ? this.spec.by : bossOf(this.spec.boss)?.by; }
   /** For one player, the crows take a piece from the hand and the wind knocks one out of it. */
-  get handy(): 'crow' | 'wind' | null { const by = this.carrier; return !this.spec.duo && (this.rules.thief || this.rules.shuffle) && (by === 'crow' || by === 'wind') ? by : null; }
+  /** Birds or wind that take or stir pieces, seen coming a moment before, by one player or two. */
+  get omens(): 'crow' | 'wind' | null { const by = this.carrier; return (this.rules.thief || this.rules.shuffle) && (by === 'crow' || by === 'wind') ? by : null; }
+  /** Playing alone, they reach into the hand too; two players keep what they hold. */
+  get handy(): 'crow' | 'wind' | null { return this.spec.duo ? null : this.omens; }
   private rewind(): void { this.mischief = this.rules.thief ?? this.rules.shuffle ?? Infinity; this.omened = false; }
   /** Whose a cell is on a split canvas, this level: the corners may turn. */
   ownerAt(p: number): number | undefined { const d = this.spec.duo, o = d?.owner?.[p]; return o === undefined ? undefined : d!.turn && this.level % 2 ? 1 - o : o; }
@@ -673,8 +676,8 @@ export class Round {
     out.push(...this.helpTick(dt), ...this.giftTick(dt));
     if (this.over || this.between) return out;
     this.mischief -= dt;
-    const by = this.handy;
-    if (by && !this.omened && this.mischief <= OMEN_SECONDS) { this.omened = true; out.push({ type: 'omen', by, seconds: Math.max(0, this.mischief) }); }
+    const seen = this.omens, by = this.handy;
+    if (seen && !this.omened && this.mischief <= OMEN_SECONDS) { this.omened = true; out.push({ type: 'omen', by: seen, seconds: Math.max(0, this.mischief) }); }
     if (this.mischief > 0) return out;
     this.rewind();
     const held = by ? [...this.holding].find((c) => !c.locked && this.table.clusters.has(c.id)) : undefined;

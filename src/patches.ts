@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.44', date: '5 December 2026', title: 'The magpies seen coming',
+    notes: [
+      'Two players: a flock of birds crosses the table a moment before the magpies strike, on the paintings of Builder and Warden and in The Magpies, as the crows do for one player.',
+      'When two play, a magpie never takes a piece from a hand: what you hold is safe.',
+      'The Builder and Warden lesson and the Two players guide say so.',
+    ],
+  },
+  {
     version: 'v0.43', date: '5 December 2026', title: 'A goal check for the crows and the wind',
     notes: [
       'Since v0.41 the Crows, the Mistral, the Wind at Ejiri, Storm below the Summit, Storm over Toledo and the Northeaster strike a second sooner, and the paintings before them practise closer to the boss.',

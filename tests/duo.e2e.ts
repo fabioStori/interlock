@@ -303,14 +303,23 @@ test('a boss for two: its twist comes as a lesson of its own, and plays at the t
   expect(errors).toEqual([]);
 });
 
-test('before The Magpies, magpies come slowly, and the room stays lit for Eyes and Hands until its boss', async ({ page }) => {
+test('before The Magpies, magpies come slowly and a flock shows them coming, and the room stays lit for Eyes and Hands until its boss', async ({ page }) => {
   const errors = await open(page, '?auto=duo&seed=7&painting=5&acts=halves,warden,sweep');
   await page.waitForSelector('#lesson-ok');
   expect(await page.locator('.lesson').first().textContent()).toContain('Every 12 seconds');
+  expect(await page.locator('.lesson').first().textContent()).toContain('you see them coming');
+  await shot(page, 'duo-warden-lesson');
   await page.click('#lesson-ok');
   await page.click('[data-door="0"]');
   await started(page);
   const spec = await page.evaluate(() => { const r = (window as any).__game.round; return { rules: r.spec.rules, by: r.carrier }; });
   expect(spec).toEqual({ rules: { thief: 12 }, by: 'crow' });
+  await page.evaluate(() => { // the builder picks up a piece and puts it down: the clock starts
+    const g = (window as any).__game, r = g.round, s = g.duo.session, p = 1 - r.spec.duo.warden, c = r.loose()[0];
+    s.act(['g', p, c.id, 0.5, 0.5]);
+    s.act(['d', p, c.x, c.y]);
+  });
+  await page.waitForFunction(() => { const m = (window as any).__game.round.mischief; return m < 0.6 && m > 0.2; }, null, { timeout: 20000 });
+  await shot(page, 'duo-magpies-coming');
   expect(errors).toEqual([]);
 });

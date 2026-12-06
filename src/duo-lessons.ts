@@ -97,8 +97,8 @@ function lesson(c: Challenge, at: DuoAt, who: Who): Lesson {
     case 'warden': return {
       title: 'Builder and Warden',
       steps: [
-        [svg(piece(30, 50) + piece(60, 62, SAND) + piece(100, 40, LEAF) + bird(108, 22) + arrow(110, 36, 140, 12) + `<rect x="128" y="70" width="26" height="20" rx="3" fill="#b98b52" stroke="${INK}" stroke-width="2"/>`),
-          `Every ${at.boss ? 5 : magpieWait(at.strength)} seconds a magpie carries a loose piece back to the box.`],
+        [svg(bird(20, 16) + bird(38, 24) + bird(56, 16) + piece(30, 50) + piece(60, 62, SAND) + piece(100, 40, LEAF) + bird(108, 22) + arrow(110, 36, 140, 12) + `<rect x="128" y="70" width="26" height="20" rx="3" fill="#b98b52" stroke="${INK}" stroke-width="2"/>`),
+          `Every ${at.boss ? 5 : magpieWait(at.strength)} seconds a magpie carries a loose piece back to the box. A flock crosses the table a moment before, so you see them coming. What you hold is safe.`],
         [svg(piece(40, 44) + piece(56, 44, SAND) + pin(56, 38, A) + hand(72, 60, A) + bird(120, 30) + no(120, 50)),
           `${a} is the Warden: click or tap a group to pin it, and no magpie can take it. Up to 3 pins at once; a fourth frees the oldest. ${a} places nothing on the canvas.`],
         [svg(canvas(84, 14, 64, 72, B) + piece(16, 44) + piece(32, 44, SAND) + pin(32, 38, A) + hand(24, 70, B) + arrow(36, 66, 100, 50, B)),

@@ -155,7 +155,7 @@ const CHALLENGE_TEXT: Record<Challenge, string> = {
   reach: 'One works the left side, the other the right. No hand crosses the middle line, so leave pieces near it for the other',
   briefs: 'Now and then a side goal with its own short clock. Each one met pays points and 5 seconds',
   relay: 'One sorts the loose pieces into trays beside the canvas, the other places only pieces from the trays',
-  warden: 'A magpie takes a loose piece every few seconds. The Warden pins up to 3 groups out of its reach, and places none',
+  warden: 'A magpie takes a loose piece every few seconds; a flock crosses the table a moment before. The Warden pins up to 3 groups out of its reach, and places none',
   sweep: 'Part way through each level a varnish line crosses the canvas. Empty places it passes go grey for good',
   eyes: 'Only the Eyes see the painting, and point with a lamp. The Hands move the pieces. On two devices only',
 };

@@ -148,9 +148,23 @@ describe('boss twists at the table', () => {
     expect(at < 0 || at >= 10).toBe(true); // on the pile, beside the canvas
   });
 
-  it('no warning and no taking from the hand when two play, or for other rules', () => {
-    expect(big({ boss: 'crows', duo: {} }).handy).toBe(null);
-    expect(big({ boss: 'magpies', duo: {} }).handy).toBe(null);
-    expect(big({}).handy).toBe(null);
+  it('two players see the magpies coming too, and keep the piece they hold', () => {
+    for (const spec of [{ boss: 'magpies' }, { rules: { thief: 12 }, by: 'crow' as const }]) {
+      const r = big({ ...spec, duo: { warden: 0 } });
+      expect(r.omens).toBe('crow');
+      expect(r.handy).toBe(null);
+      expect((until(r, 'omen').e as { by: string }).by).toBe('crow');
+      const c = r.loose().find((x) => x.members.length === 1)!;
+      r.holding.add(c);
+      const taken = until(r, 'taken').e as { piece: number; held?: boolean };
+      expect(taken.held).toBeUndefined();
+      expect(taken.piece).not.toBe(c.members[0]);
+      expect(r.holding.has(c)).toBe(true);
+    }
+  });
+
+  it('no warning for rules without birds or wind', () => {
+    expect(big({}).omens).toBe(null);
+    expect(big({ boss: 'pickpockets' }).omens).toBe(null);
   });
 });
