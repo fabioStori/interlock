@@ -89,8 +89,10 @@ export function duoRules(at: DuoAt, layout: Layout): Pick<RoundSpec, 'duo' | 'br
   return { duo, ...(has('briefs') ? { briefs: twisted(at, 'briefs') ? ('back' as const) : true } : {}), ...(has('sweep') ? { sweep: true } : {}), ...(rules ? { rules, by: 'crow' as const } : {}) };
 }
 
-/** What a painting asks of the pair, a line each, with their names. */
-export function challengeLines(at: DuoAt, names: readonly string[]): string[] {
+/** With colour marks the second player's side is outlined in dashes: said where its colour is. */
+const dashedWhere = (lines: string[], marks: boolean): string[] => (marks ? lines.map((l) => l.replace(/\borange (corners|ones)\b/, 'orange $1, dashed').replace(/\bin orange\b/, 'in orange dashes')) : lines);
+/** What a painting asks of the pair, a line each, with their names. `marks`: colour marks are on. */
+export function challengeLines(at: DuoAt, names: readonly string[], marks = false): string[] {
   const { i, swap } = at, a = names[leadAt(i, swap)]!, b = names[1 - leadAt(i, swap)]!, l = names[firstAt(swap)]!, r = names[1 - firstAt(swap)]!;
   const lines: Record<Challenge, string> = {
     halves: `${names[firstAt(swap)]} has the two blue corners, ${names[1 - firstAt(swap)]} the two orange ones. Pieces you place in your own corners pay up to double${twisted(at, 'halves') ? '. At each new level the corners change hands' : ''}`,
@@ -101,11 +103,11 @@ export function challengeLines(at: DuoAt, names: readonly string[]): string[] {
     eyes: at.boss ? `Only ${a} sees the painting and carries the lamp that lights the room. ${b} moves the pieces, seeing them only where the lamp shines` : `Only ${a} sees the painting, and points with a lamp to show where pieces go. ${b} moves the pieces`,
     warden: `A magpie takes a loose piece every ${at.boss ? 5 : magpieWait(at.strength)} seconds. ${a} taps up to 3 groups to pin them out of its reach, and places none. ${b} builds`,
   };
-  return at.challenges.map((c) => lines[c]);
+  return dashedWhere(at.challenges.map((c) => lines[c]), marks);
 }
 
 /** Who does what at a painting, short, for the banner as it starts. */
-export function roleLines(at: DuoAt, names: readonly string[]): string[] {
+export function roleLines(at: DuoAt, names: readonly string[], marks = false): string[] {
   const { i, swap } = at, a = names[leadAt(i, swap)]!, b = names[1 - leadAt(i, swap)]!, l = names[firstAt(swap)]!, r = names[1 - firstAt(swap)]!;
   const lines: Record<Challenge, string> = {
     halves: `${names[firstAt(swap)]}: blue corners · ${names[1 - firstAt(swap)]}: orange corners`,
@@ -116,7 +118,7 @@ export function roleLines(at: DuoAt, names: readonly string[]): string[] {
     eyes: `${a}: Eyes · ${b}: Hands`,
     warden: `${a}: Warden · ${b}: Builder`,
   };
-  return at.challenges.map((c) => lines[c]);
+  return dashedWhere(at.challenges.map((c) => lines[c]), marks);
 }
 
 /** Each challenge's short name. */

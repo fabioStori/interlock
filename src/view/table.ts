@@ -15,6 +15,7 @@ import type { Fx } from './fx';
 import type { Picture } from './picture';
 import { Varnish } from './varnish';
 import { Finale, leadOf, type Flourish } from './finale';
+import { marksOn } from '../settings';
 
 const CELL = 100; // world units per cell
 const GOLD = 0xf2c14e;
@@ -391,6 +392,12 @@ export class TableView {
   get grasp(): { cluster: Cluster; fromX: number; fromY: number } | null { return this.held; }
   /** The marks and numbers drawn again, after a change made outside apply. */
   marksChanged(): void { if (this.round && this.pieces.length) this.syncMarks(); }
+  /** The colour-marks setting changed: the Eyes' places, the fakes and the sides of two players drawn again. */
+  restyle(): void {
+    if (!this.round || !this.pieces.length) return;
+    this.syncEyes();
+    if (this.duoMarks) { this.duoMarks.destroy(); this.drawDuo(); }
+  }
   /** A short word at a spot on the table, in cells. */
   note(text: string, x: number, y: number): void { if (!this.cut) return; const s = this.toScreen(x, y); this.fx.word(text, s.x, s.y, 'say'); }
   /** The pointer here, in cells. */
@@ -991,15 +998,27 @@ export class TableView {
         }
       }
       places.stroke({ width: 6, color: EYE_COLORS[s], cap: 'round' });
+      if (marksOn()) for (const p of round.layout.cells) { // Colour marks: each place carries its Eye's sign as well as its colour
+        if (!has(s, p) || !round.active.has(p) || round.table.clusterOf(p).locked || !round.layout.has(p)) continue;
+        eyeGlyph(places, s, (p % cols) * CELL + inset + 4, Math.floor(p / cols) * CELL + inset + 4, 0.6);
+      }
     });
     this.pieces.forEach((v, p) => {
-      const on = shown.filter((s) => has(s, p) && round.isLoose(p)), fake = round.spotted.has(p) && round.isLoose(p), key = on.join() + (fake ? '|fake' : '');
+      const on = shown.filter((s) => has(s, p) && round.isLoose(p)), fake = round.spotted.has(p) && round.isLoose(p);
+      const striped = !fake && marksOn() && round.forged.has(p) && round.isLoose(p), key = on.join() + (fake ? '|fake' : '') + (striped ? '|striped' : '');
       if ((v.rim?.label ?? '') === key) return;
       v.rim?.destroy({ children: true });
       v.rim = null;
-      if (!on.length && !fake) return;
+      if (!on.length && !fake && !striped) return;
       const rim = (v.rim = new Container({ label: key })), c = p % cols, r = Math.floor(p / cols);
       const line = this.cut.polygons[p]!.flatMap(([x, y]) => [(x - c) * CELL, (y - r) * CELL]);
+      if (striped) { // Colour marks: a fake, a little off in colour, is striped as well
+        const stripes = new Graphics(), shape = new Graphics().poly(line).fill(0xffffff);
+        for (let t = -CELL; t < CELL * 2; t += 22) stripes.moveTo(t, -CELL * 0.4).lineTo(t + CELL * 1.8, CELL * 1.4);
+        stripes.stroke({ width: 7, color: 0xffffff, alpha: 0.4 });
+        stripes.mask = shape;
+        rim.addChild(shape, stripes);
+      }
       if (fake) rim.addChild(new Graphics().poly(line).stroke({ width: 10, color: FAKE_RED, join: 'round' }), regionTag('Fake', '', FAKE_RED, 50, 22));
       on.forEach((s, k) => rim.addChild(new Graphics().poly(line).stroke({ width: Math.max(2, 9 - k * 4), color: EYE_COLORS[s], join: 'round' })));
       on.forEach((s, k) => { const b = eyeIcon(s); b.position.set(84 - k * 30, 16); rim.addChild(b); });
@@ -1469,7 +1488,7 @@ export class TableView {
     this.duoLevel = r.level;
     // Whose each cell is: owned corners first, then the side under Reach, then the one who places.
     const whose = (p: number): number | undefined => d.owner ? r.ownerAt(p) : d.reach ? ((p % cols) + 0.5 < half ? (d.left ?? 0) : (p % cols) + 0.5 > half ? 1 - (d.left ?? 0) : undefined) : placer === undefined ? undefined : 1 - placer;
-    const inward = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const, inset = 7;
+    const inward = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const, inset = 7, dashed = marksOn();
     for (const who of [0, 1]) {
       let any = false;
       for (const p of layout.cells) {
@@ -1479,8 +1498,9 @@ export class TableView {
         EDGES.forEach(([x1, y1, x2, y2], i) => {
           const q = next[i]!, out = (i === 1 && c === cols - 1) || (i === 3 && c === 0) || !layout.has(q);
           if (!out && whose(q) === who) return;
-          const [nx, ny] = inward[i]!;
-          g.moveTo((c + x1) * CELL + nx * inset, (r + y1) * CELL + ny * inset).lineTo((c + x2) * CELL + nx * inset, (r + y2) * CELL + ny * inset);
+          const [nx, ny] = inward[i]!, ax = (c + x1) * CELL + nx * inset, ay = (r + y1) * CELL + ny * inset, bx = (c + x2) * CELL + nx * inset, by = (r + y2) * CELL + ny * inset;
+          if (who === 0 || !dashed) { g.moveTo(ax, ay).lineTo(bx, by); return; }
+          for (let t = 0; t < 1; t += 0.4) g.moveTo(ax + (bx - ax) * t, ay + (by - ay) * t).lineTo(ax + (bx - ax) * Math.min(1, t + 0.22), ay + (by - ay) * Math.min(1, t + 0.22)); // Colour marks: the second player's side in dashes
         });
       }
       if (any) g.stroke({ width: 7, color: PLAYER_COLOURS[who] ?? GOLD, alpha: 0.8, cap: 'round' });
@@ -1724,9 +1744,12 @@ function regionTag(name: string, text: string, color: number, x = 0, y = 0): Con
   return tag;
 }
 
-function eyeIcon(s: Eye): Graphics {
-  const g = new Graphics().circle(0, 0, 15).fill(EYE_COLORS[s]).stroke({ width: 3, color: 0x15102b });
-  if (s === 'edge') return g.poly([-8, -8, 9, -8, 9, -2, -2, -2, -2, 9, -8, 9]).fill(0x15102b);
-  if (s === 'tree') return g.poly([0, -10, 9, 4, -9, 4]).fill(0x15102b).rect(-2, 4, 4, 6).fill(0x15102b);
-  return g.circle(-5, -4, 2.4).circle(5, -4, 2.4).fill(0x15102b).moveTo(-7, 3).quadraticCurveTo(0, 11, 7, 3).stroke({ width: 3, color: 0x15102b });
+const eyeIcon = (s: Eye): Graphics => eyeGlyph(new Graphics(), s);
+/** An Eye's sign drawn into `g`, centred at x, y, at scale k. */
+function eyeGlyph(g: Graphics, s: Eye, x = 0, y = 0, k = 1): Graphics {
+  const pts = (a: number[]) => a.map((v, i) => (i % 2 ? y : x) + v * k);
+  g.circle(x, y, 15 * k).fill(EYE_COLORS[s]).stroke({ width: 3 * k, color: 0x15102b });
+  if (s === 'edge') return g.poly(pts([-8, -8, 9, -8, 9, -2, -2, -2, -2, 9, -8, 9])).fill(0x15102b);
+  if (s === 'tree') return g.poly(pts([0, -10, 9, 4, -9, 4])).fill(0x15102b).rect(x - 2 * k, y + 4 * k, 4 * k, 6 * k).fill(0x15102b);
+  return g.circle(x - 5 * k, y - 4 * k, 2.4 * k).circle(x + 5 * k, y - 4 * k, 2.4 * k).fill(0x15102b).moveTo(x - 7 * k, y + 3 * k).quadraticCurveTo(x, y + 11 * k, x + 7 * k, y + 3 * k).stroke({ width: 3 * k, color: 0x15102b });
 }

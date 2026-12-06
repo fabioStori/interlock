@@ -257,7 +257,7 @@ function aheadHtml(c: Campaign, boss: Boss | null): string {
 /** The pause card's account of where things stand. */
 export function standingHtml(c: Campaign, r: Round): string {
   return `<p><b>Painting ${c.index + 1} of ${STANDARD.length}, level ${r.level + 1} of ${r.spec.levels!.length}.</b> ${r.targetHit ? 'The goal is reached.' : `${num(r.score)} of ${num(r.spec.target)} points so far.`}</p>
-    ${routeHtml(c)}${r.targetHit ? '' : '<p>Miss the goal and the campaign ends.</p>'}<p>Quitting saves the campaign. A level you leave starts again from its beginning.</p>`;
+    ${routeHtml(c)}${r.targetHit ? '' : '<p>Miss the goal and the campaign ends.</p>'}<p>Quitting saves the campaign, and this level just as it is.</p>`;
 }
 
 export function payRows(rows: readonly (readonly [string, number])[]): string {

@@ -1,5 +1,6 @@
 // The campaign for two: finding each other, the doors, the paintings, the results and the shop, on both devices.
 // The host keeps the campaign and decides; the guest is shown it, and asks for what its player chooses.
+import { marksOn } from './settings';
 import { sounds } from './audio/sounds';
 import { sitting, type Host, type ShopAsk } from './campaign-ui';
 import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standingHtml, startsHtml, tipHtml, wallLabel } from './cards';
@@ -340,7 +341,7 @@ export class DuoUi {
   private lesson(): void {
     const c = this.c!, s = this.session!, fresh = this.fresh;
     this.host.card(`<h2>${fresh.length > 1 ? 'New rules' : 'A new rule'}</h2>
-      <p class="lesson-roles">${roleLines(this.at(), s.names).map((l) => this.named(l)).join('<br>')}</p>
+      <p class="lesson-roles">${roleLines(this.at(), s.names, marksOn()).map((l) => this.named(l)).join('<br>')}</p>
       ${fresh.map((f) => lessonHtml(f, this.at(c.index), s.names, this.one)).join('')}
       <div class="row">${this.swapHtml(false)}<button class="big-btn" id="lesson-ok">Got it</button></div>`);
     this.bindSwap();
@@ -430,7 +431,7 @@ export class DuoUi {
 
   /** One line a rule; with two rules, each says which it is. */
   private planLines(i: number): string {
-    const at = this.at(i), rules = at.challenges, lines = challengeLines(at, this.session!.names);
+    const at = this.at(i), rules = at.challenges, lines = challengeLines(at, this.session!.names, marksOn());
     return lines.map((l, k) => `<li>${rules.length > 1 ? `<b>${esc(CHALLENGE_NAMES[rules[k]!])}:</b> ` : ''}${this.named(l)}</li>`).join('');
   }
 
@@ -546,7 +547,7 @@ export class DuoUi {
       return;
     }
     const n = r.spec.levels!.length;
-    const lines = start && !r.level ? [`Reach ${num(r.spec.target)} together over ${n} levels`, ...roleLines(this.at(c.index, c), s.names), 'The clock starts with the first piece'] : [this.openingText()];
+    const lines = start && !r.level ? [`Reach ${num(r.spec.target)} together over ${n} levels`, ...roleLines(this.at(c.index, c), s.names, marksOn()), 'The clock starts with the first piece'] : [this.openingText()];
     this.host.banner(`Level ${r.level + 1} of ${n}`, lines.join('\n'), start ? 4.5 : 1.6, true);
   }
   private openingText = (): string => {

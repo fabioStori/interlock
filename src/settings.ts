@@ -3,7 +3,9 @@ import { music } from './audio/music';
 import { setVolume, sounds } from './audio/sounds';
 import { MUSIC, store, stored } from './store';
 
-export interface Settings { all: number; music: number; effects: number; still: boolean; /** Pictures of a painting's rules before it starts. */ lessons: boolean }
+export interface Settings { all: number; music: number; effects: number; still: boolean; /** Pictures of a painting's rules before it starts. */ lessons: boolean; /** How large the words are: 1, 1.15 or 1.3. */ text: number; /** Marks and patterns wherever a colour alone tells things apart. */ marks: boolean }
+/** The text sizes offered. */
+export const TEXT_SIZES = [[1, 'Usual'], [1.15, 'Large'], [1.3, 'Largest']] as const;
 const KEY = 'interlock.settings', EFFECTS = 0.6;
 const share = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fallback);
 
@@ -16,21 +18,29 @@ export function readSettings(): Settings {
     effects: share(s?.effects, 1),
     still: typeof s?.still === 'boolean' ? s.still : matchMedia('(prefers-reduced-motion: reduce)').matches,
     lessons: typeof s?.lessons === 'boolean' ? s.lessons : true,
+    text: TEXT_SIZES.find(([v]) => v === s?.text)?.[0] ?? 1,
+    marks: typeof s?.marks === 'boolean' ? s.marks : false,
   };
 }
 
-let now: Settings = { all: 1, music: 1, effects: 1, still: false, lessons: true };
+let now: Settings = { all: 1, music: 1, effects: 1, still: false, lessons: true, text: 1, marks: false };
+/** Whether colours come with marks and patterns. */
+export const marksOn = (): boolean => now.marks;
 /** Whether a painting's rules are shown in pictures before it starts. */
 export const lessonsOn = (): boolean => now.lessons;
-let motion: (still: boolean) => void = () => {};
+let motion: (still: boolean) => void = () => {}, looked: () => void = () => {}, shown = { text: 1, marks: false };
 function apply(): void {
   setVolume(EFFECTS * now.all * now.effects);
   music.volume(now.all * now.music);
   motion(now.still);
+  document.documentElement.style.setProperty('--ts', String(now.text));
+  document.body.classList.toggle('marks', now.marks);
+  if (shown.text !== now.text || shown.marks !== now.marks) { shown = { text: now.text, marks: now.marks }; looked(); }
 }
-/** Reads the settings and puts them in force. */
-export function startSettings(onMotion: (still: boolean) => void): void {
+/** Reads the settings and puts them in force. `onLook` is told when the text size or the colour marks change. */
+export function startSettings(onMotion: (still: boolean) => void, onLook: () => void = () => {}): void {
   motion = onMotion;
+  looked = onLook;
   now = readSettings();
   apply();
 }
@@ -40,14 +50,17 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 export const settingsHtml = (): string => `<div class="settings">${SLIDERS.map(([k, name]) =>
   `<label class="slider"><span>${name}</span><input type="range" min="0" max="100" step="5" value="${Math.round(now[k] * 100)}" data-set="${k}"><output>${percent(now[k])}</output></label>`).join('')}
   <label class="check"><input type="checkbox" data-set="still" ${now.still ? 'checked' : ''}><span><b>Less motion</b><small>Fewer sparks, and no shaking, bouncing or swaying</small></span></label>
-  <label class="check"><input type="checkbox" data-set="lessons" ${now.lessons ? 'checked' : ''}><span><b>Picture lessons</b><small>Before each painting or boss, its rules in pictures</small></span></label></div>`;
+  <label class="check"><input type="checkbox" data-set="lessons" ${now.lessons ? 'checked' : ''}><span><b>Picture lessons</b><small>Before each painting or boss, its rules in pictures</small></span></label>
+  <label class="check"><input type="checkbox" data-set="marks" ${now.marks ? 'checked' : ''}><span><b>Colour marks</b><small>A sign or pattern wherever colour alone tells things apart: the Eyes’ places, fakes, and each player’s side</small></span></label>
+  <div class="sizes" role="radiogroup" aria-label="Text size"><span>Text size</span>${TEXT_SIZES.map(([v, name]) => `<label><input type="radio" name="text-size" data-set="text" value="${v}" ${now.text === v ? 'checked' : ''}><b style="font-size:${Math.round(13 * v)}px">${name}</b></label>`).join('')}</div></div>`;
 
 /** Makes the controls of settingsHtml work. */
 export function bindSettings(root: HTMLElement): void {
   for (const el of root.querySelectorAll<HTMLInputElement>('[data-set]')) {
     const k = el.dataset.set as keyof Settings;
     el.oninput = () => {
-      if (k === 'still' || k === 'lessons') now[k] = el.checked;
+      if (k === 'still' || k === 'lessons' || k === 'marks') now[k] = el.checked;
+      else if (k === 'text') now.text = Number(el.value);
       else { now[k] = Number(el.value) / 100; el.nextElementSibling!.textContent = percent(now[k]); }
       apply();
       store(KEY, now);

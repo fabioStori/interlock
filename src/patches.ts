@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.65', date: '6 December 2026', title: 'Colour marks and larger text',
+    notes: [
+      'Colour marks, in Settings: wherever colour alone tells things apart, a sign or pattern too. The places an Eye lights carry its sign; a fake still in play is striped; the second player’s side is outlined in dashes.',
+      'Text size, in Settings: Usual, Large or Largest, for every word outside the canvas.',
+      'On a phone, a long boss name and rule at the top of the screen now end in “…” rather than being cut through; ⓘ shows the whole rule.',
+      'The pause card and the guide no longer say a level you leave starts again from its beginning: since v0.64 it comes back just as it was.',
+    ],
+  },
+  {
     version: 'v0.64', date: '6 December 2026', title: 'Save and quit, mid-level',
     notes: [
       'A campaign painting left mid-level now comes back just as it was: the pieces and groups where they lay, the clock, the flow, the score, the supplies you hold, and every boss’s timers, from the crows and the wind to the crowd, the parts that come alive and the varnish line.',

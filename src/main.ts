@@ -857,7 +857,7 @@ async function main(): Promise<void> {
   // ---- settings and keys
 
   keptOpen(); // presets opened before v0.47 are noted before anything new is done
-  startSettings((still) => { fx.reduced = still; document.body.classList.toggle('calm', still); });
+  startSettings((still) => { fx.reduced = still; document.body.classList.toggle('calm', still); }, () => { view.restyle(); dispatchEvent(new Event('resize')); });
   /** The column's settings open beside it, and the game goes on. */
   const panel = $('settings-panel'), gear = $('settings');
   const showPanel = (open: boolean) => {
