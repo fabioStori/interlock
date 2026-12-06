@@ -176,7 +176,7 @@ body.short #reference { min-height: 60px; padding: 4px; rotate: none; border-rad
 body.short #lid { border-radius: 2px; min-height: 0; }
 body.short :is(#lid-title, #track) { display: none; }
 body.short #plate { font-size: calc(15px * var(--ts, 1)); padding: 1px 6px; border-width: 2px; }
-body.short #plate small { font-size: calc(11px * var(--ts, 1)); line-height: 1.15; }
+body.short #plate small { font-size: calc(11px * var(--ts, 1)); line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; } /* a long rule ends in an ellipsis; the plate opens it whole */
 body.short #ticket { padding: 1px 8px; rotate: none; border-width: 2px; }
 body.short[data-look] #formula { gap: 7px; font-size: calc(16px * var(--ts, 1)); }
 body.short[data-look] #formula b { font-size: calc(23px * var(--ts, 1)); }

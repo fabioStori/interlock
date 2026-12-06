@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.69', date: '6 December 2026', title: 'No words cut off',
+    notes: [
+      'On a phone held sideways, a long boss rule over the table now ends in an ellipsis, so Pause stays on screen. Tap the rule to read all of it.',
+      'Every boss, every page of the guide, Arcade, the daily challenge and the cards for two players were checked at the largest text, on phones and on a computer: no other words were cut off.',
+    ],
+  },
+  {
     version: 'v0.68', date: '6 December 2026', title: 'A play record',
     notes: [
       'Save play record, at the bottom of the gallery: a file of your past campaigns, your last 200 campaign paintings and your last Arcade rounds, with the version, your ladder step and how much of the gallery hangs. Send it to whoever runs a playtest.',

@@ -1,5 +1,6 @@
 // Comfort: the largest text and colour marks, with no words cut off anywhere.
 import { expect, test, type Page } from '@playwright/test';
+import { cut } from './words';
 
 test.describe.configure({ timeout: 150000 });
 const LARGEST = '{"lessons":false,"text":1.3,"marks":true}';
@@ -24,30 +25,6 @@ const slam = async (page: Page) => {
   return true;
 };
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/${name}.png` });
-
-/** Words cut off: a box that hides what overflows it, with more text than room, and no ellipsis to say so; or words past the screen's edge. */
-const cut = (page: Page) => page.evaluate(() => {
-  const out: string[] = [];
-  const name = (e: Element) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''}`;
-  for (const e of document.querySelectorAll<HTMLElement>('body *')) {
-    if (!e.offsetParent && getComputedStyle(e).position !== 'fixed') continue;
-    const s = getComputedStyle(e), b = e.getBoundingClientRect();
-    if (!b.width || !b.height || s.visibility === 'hidden' || Number(s.opacity) === 0) continue;
-    const text = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
-    const hidesX = /hidden|clip/.test(s.overflowX), hidesY = /hidden|clip/.test(s.overflowY);
-    const clamp = (s as any).webkitLineClamp, told = s.textOverflow === 'ellipsis' || (clamp && clamp !== 'none');
-    if (!told && (e.textContent ?? '').trim()) {
-      if ((hidesY && e.scrollHeight > e.clientHeight + 2) || (hidesX && e.scrollWidth > e.clientWidth + 2)) out.push(`${name(e)} ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}: ${(e.textContent ?? '').trim().slice(0, 40)}`);
-    }
-    if (text && (b.right > innerWidth + 1 || b.left < -1 || b.bottom > innerHeight + 1 || b.top < -1)) {
-      // inside something that scrolls, it can be reached
-      let p = e.parentElement, scrolls = false;
-      while (p) { if (/auto|scroll/.test(getComputedStyle(p).overflowY + getComputedStyle(p).overflowX)) { scrolls = true; break; } p = p.parentElement; }
-      if (!scrolls) out.push(`${name(e)} off screen: ${(e.textContent ?? '').trim().slice(0, 40)}`);
-    }
-  }
-  return out;
-});
 
 for (const [w, h, label, mobile] of [[390, 844, 'phone', true], [360, 640, 'small', true], [1280, 720, 'desktop', false]] as const) test.describe(`the largest text on a ${label}`, () => {
   test.use({ viewport: { width: w, height: h }, hasTouch: mobile, isMobile: mobile });
