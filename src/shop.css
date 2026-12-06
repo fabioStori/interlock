@@ -183,6 +183,8 @@ body.short #card:not(:has(.shop)) .foot-row { bottom: -10px; }
 .stock.theme { padding: 5px 9px 5px 5px; }
 .stock.theme img { width: 76px; height: 60px; object-fit: cover; border: 3px solid #d9a02b; flex: none; }
 .stock .count { opacity: .75; margin-top: 2px; }
+.stock .fresh { display: inline; color: var(--hint); }
+.giftbox .opened:empty { display: none; }
 .how { text-align: left; margin: 4px 0 14px; padding: 6px 12px; background: var(--inset); border-radius: var(--radius); }
 .how summary, .label summary { cursor: pointer; }
 .how summary { font-weight: 700; }

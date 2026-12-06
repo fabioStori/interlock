@@ -4,7 +4,7 @@ import { Campaign, type Art, type Save } from '../src/core/campaign';
 import { BOOSTERS, curio } from '../src/core/items';
 import { makeLayout } from '../src/core/layout';
 import { Round } from '../src/core/round';
-import { NO_FEATS, STARTS, isStart, startOf } from '../src/core/starts';
+import { STARTS, isStart, missing, presetOpen, startOf } from '../src/core/starts';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
 const round = (start?: Parameters<typeof startOf>[0]) => {
@@ -25,15 +25,14 @@ describe('starts', () => {
     expect(isStart('poker')).toBe(false);
   });
 
-  it('two are open from the start, and the rest open with what a player does', () => {
-    expect(STARTS.filter((s) => s.open(NO_FEATS)).map((s) => s.id)).toEqual(['apprentice', 'mosaicist']);
-    const all = { bosses: 10, gold: 5, furthest: 3, clean: true };
-    expect(STARTS.every((s) => s.open(all))).toBe(true);
-    expect(startOf('miniaturist')!.open({ ...NO_FEATS, furthest: 1 })).toBe(true);
-    expect(startOf('watercolourist')!.open({ ...NO_FEATS, furthest: 1 })).toBe(false);
-    expect(startOf('restorer')!.open({ ...NO_FEATS, clean: true })).toBe(true);
-    expect(startOf('framer')!.open({ ...NO_FEATS, gold: 4 })).toBe(false);
-    expect(startOf('action')!.open({ ...NO_FEATS, bosses: 10 })).toBe(true);
+  it('the Apprentice is open from the start, the rest once all their tools are in the paintbox, or kept open from before', () => {
+    expect(STARTS.filter((s) => presetOpen(s, [])).map((s) => s.id)).toEqual(['apprentice']);
+    const mosaic = startOf('mosaicist')!;
+    expect(presetOpen(mosaic, ['glue'])).toBe(false);
+    expect(missing(mosaic, ['glue'])).toEqual(['block']);
+    expect(presetOpen(mosaic, ['glue', 'block', 'hot'])).toBe(true);
+    expect(presetOpen(mosaic, [], ['mosaicist'])).toBe(true);
+    expect(STARTS.every((s) => presetOpen(s, STARTS.flatMap((x) => x.tools)))).toBe(true);
   });
 
   it('put their tools first, polished, with their supplies', () => {

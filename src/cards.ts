@@ -14,8 +14,8 @@ import { BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Run } from './
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
-import { notesOf, type Choice, type Frame } from './store';
-import { NO_FEATS, STARTS, type Feats, type Start, type StartId } from './core/starts';
+import { notesOf, type BeginWith, type Choice, type Frame } from './store';
+import { missing, STARTS, type Start, type StartId } from './core/starts';
 import { FRAME_ORDER, FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -85,7 +85,7 @@ export function alikeText(help: number): string {
   return help ? `A piece dropped on the place of a look-alike goes back at no cost.${help > 1 ? ' While you hold one, the places of its look-alikes are outlined.' : ''}` : 'No help with look-alikes: a wrong place is a mistake.';
 }
 /** Difficulty and collection, before anything is packed. The rules of a campaign are told on the same card. */
-export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>, base: string, pack: boolean, newcomer: boolean, feats: Feats = NO_FEATS): string {
+export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>, base: string, begin: Begins, newcomer: boolean): string {
   const rules = rulesOf(pick.difficulty, pick.own), kinds = [...new Set(COLLECTIONS.map((x) => x.kind))];
   const chip = (x: Collection) => {
     const list = paintingsIn(x.id, c.art).map((i) => c.art[i]!), n = list.filter((a) => hung[a.id]).length, face = list.find((a) => hung[a.id]) ?? list[0]!;
@@ -100,29 +100,38 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
     <details class="how" ${newcomer ? 'open' : ''}><summary>How a campaign works</summary>${howHtml(c)}</details>
     <h3>Difficulty</h3><div class="stocks four">${DIFFICULTIES.map(level).join('')}</div>${own}
     <h3>Levels a painting <small>a trial: fewer levels join a painting's parts, and their clocks, a little shorter: more of the canvas open goes faster</small></h3><div class="stocks four">${LEVEL_CHOICES.map(([n, name, text]) => `<button class="stock level" data-levels="${n}" aria-pressed="${n === pick.levels}"><span><b>${name}</b><small>${text}</small></span></button>`).join('')}</div>
-    <h3>How you begin <small>${pack ? 'its tools come first, and your paintbox fills the slots left' : 'tools and a rule of your own for the whole campaign'}</small></h3>
-    ${startsHtml(pick.start, feats)}
+    <h3>How you begin <small>a preset, with its tools and a rule of its own; or Custom, your paintbox packed with points</small></h3>
+    ${startsHtml(pick.start, begin)}
     <h3>Paintings <small>each boss beaten in a themed campaign tells you a little more about its subject</small></h3>
     ${kinds.map((k) => `<div class="themes" role="group" aria-label="${k}">${k === 'All' ? '' : `<h4>By ${k.toLowerCase()}</h4>`}<div class="stocks">${COLLECTIONS.filter((x) => x.kind === k).map(chip).join('')}</div></div>`).join('')}
-    <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pack ? 'Pack your paintbox' : 'Start'}</button></div>`;
+    <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pick.start === 'custom' ? 'Pack your paintbox' : 'Start'}</button></div>`;
 }
 const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together on a clock 10% shorter, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock, 20% shorter; goals 35% lower']];
-/** The ways to begin, Bare canvas first; those not yet open say what opens them. */
-export const startsHtml = (chosen: StartId | null, feats: Feats): string => `<div class="stocks starts">${startHtml(null, chosen, feats)}${STARTS.map((s) => startHtml(s, chosen, feats)).join('')}</div>`;
+/** What the ways to begin need to know: the presets open, the tools kept, those opened since last time, and the points for Custom (false: nothing to pack yet; left out: no Custom, as for two players). */
+export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false }
+/** The ways to begin: Bare canvas, the presets, and Custom; a locked preset names the tools it still needs. */
+export const startsHtml = (chosen: BeginWith, b: Begins): string => `<div class="stocks starts">${startHtml(null, chosen, b)}${STARTS.map((s) => startHtml(s, chosen, b)).join('')}${b.points === undefined ? '' : ownPackHtml(chosen, b.points)}</div>`;
+const list = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
 /** A way to begin: its tools, supplies and rule, or what opens it. */
-function startHtml(s: Start | null, chosen: StartId | null, feats: Feats): string {
+function startHtml(s: Start | null, chosen: BeginWith, b: Begins): string {
   if (!s) return `<button class="stock start" data-start="none" aria-pressed="${chosen === null}"><span><b>Bare canvas</b><small>No tools to begin with: buy them all in the shop</small></span></button>`;
-  const open = s.open(feats), list = (names: string[]) => names.join(' and ');
+  const open = b.open.includes(s.id), fresh = b.fresh?.includes(s.id) ? '<b class="fresh">New</b> · ' : '';
   const what = [`${list(s.tools.map((id) => curio(id).name))}${s.polish ? ', polished' : ''}`, s.supplies ? `${list(s.supplies.map((id) => booster(id).name))} in the supplies` : '', s.rule ?? ''].filter(Boolean).join('. ');
-  return `<button class="stock start" data-start="${s.id}" aria-pressed="${chosen === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : `Locked. ${esc(s.opens)} to open it`}</small><small class="count">${esc(s.suits)}</small></span></button>`;
+  return `<button class="stock start" data-start="${s.id}" aria-pressed="${chosen === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : `Locked. Keep ${esc(list(missing(s, b.owned).map((id) => curio(id).name)))} in your paintbox to open it`}</small><small class="count">${fresh}${esc(s.suits)}</small></span></button>`;
 }
+/** Custom: the paintbox, packed with points. */
+function ownPackHtml(chosen: BeginWith, points: number | false): string {
+  return `<button class="stock start" data-start="custom" aria-pressed="${chosen === 'custom'}" ${points === false ? 'disabled' : ''}><span><b>Custom</b><small>${points === false ? 'Locked. Finish a campaign, won or lost, to keep tools for it' : 'Your paintbox: spend points on tools you have kept, supplies and coins. No rule of its own'}</small>${points === false ? '' : `<small class="count">${points} points</small>`}</span></button>`;
+}
+/** Presets the tools kept would open, said under the keep buttons. */
+export const opensHtml = (names: readonly string[]): string => names.length ? `Kept, these open ${names.length > 1 ? 'new presets' : 'a new preset'}: <b>${esc(list([...names]))}</b>.` : '';
 function howHtml(c: Campaign): string {
   const bosses = STANDARD.flatMap((p, i) => (p.boss ? [i + 1] : []));
   return `${routeHtml(c)}
     <dl class="plain"><dt>Aim</dt><dd>Finish <b>${STANDARD.length} paintings</b>. Numbers ${bosses.slice(0, -1).join(', ')} and ${bosses[bosses.length - 1]} are bosses.</dd>
     <dt>Each painting</dt><dd>${c.levelCount === 1 ? '<b>One level</b>, the whole painting on one clock, and <b>one goal</b>.' : `<b>${c.levelCount} levels</b>, each with its own clock, and <b>one goal</b> for all ${c.levelCount === 2 ? 'both' : 'three'} together.`} Out of time? The holes are filled in grey and you play on.</dd>
     <dt>Goals</dt><dd>Reach the goal to go on to the next painting. <b>Miss it and the campaign ends.</b></dd>
-    <dt>If it ends</dt><dd>You keep looks, the gallery, and <b>a tool for your paintbox</b>, one more for each boss beaten. What is in the paintbox is yours for good, and can be packed for any campaign.</dd></dl>`;
+    <dt>If it ends</dt><dd>You keep looks, the gallery, and <b>a tool for your paintbox</b>, one more for each boss beaten. What is in the paintbox is yours for good: pack it with Custom, and it opens presets.</dd></dl>`;
 }
 
 /** What goes along on a campaign, bought with points. */
@@ -228,8 +237,8 @@ export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId |
 function keepHtml(k: { from: readonly string[]; chosen: readonly string[]; n: number }): string {
   if (!k.from.length) return '<p class="callout">No new tool for the paintbox this time.</p>';
   const n = Math.min(k.n, k.from.length);
-  return `<div class="giftbox"><b>Keep ${n === 1 ? 'a tool' : `${n} tools`} for good</b><p>${n === 1 ? 'It goes' : 'They go'} into your paintbox, ready to pack for any campaign.</p>
-    <div class="stocks">${k.from.map((id) => `<button class="stock kind-${shelfOf(id)}" data-keep="${id}" aria-pressed="${k.chosen.includes(id)}">${tile(id)}<span><b>${esc(curio(id).name)}</b><small>${textOf(curio(id), true)}</small></span></button>`).join('')}</div></div>`;
+  return `<div class="giftbox"><b>Keep ${n === 1 ? 'a tool' : `${n} tools`} for good</b><p>${n === 1 ? 'It goes' : 'They go'} into your paintbox, to pack with Custom. A preset opens once all its tools are there.</p>
+    <div class="stocks">${k.from.map((id) => `<button class="stock kind-${shelfOf(id)}" data-keep="${id}" aria-pressed="${k.chosen.includes(id)}">${tile(id)}<span><b>${esc(curio(id).name)}</b><small>${textOf(curio(id), true)}</small></span></button>`).join('')}</div><p class="opened" id="opens" aria-live="polite"></p></div>`;
 }
 
 // ---- after a missed goal

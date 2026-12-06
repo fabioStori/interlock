@@ -201,12 +201,14 @@ test('two players choose a difficulty for a new campaign, and the pause names th
   expect(errors).toEqual([]);
 });
 
-test('two players can begin with a start: its tools, supplies and rule come with the campaign, and locked ones say what opens them', async ({ page }) => {
+test('two players can begin with a preset: its tools, supplies and rule come with the campaign, and locked ones say what opens them', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('interlock.paintbox')) localStorage.setItem('interlock.paintbox', JSON.stringify(['glue', 'block'])); });
   const errors = await open(page, '?seed=7');
   await page.click('#duo');
   await page.waitForSelector('.duo-levels [data-start]');
   expect(await page.locator('[data-start="none"]').getAttribute('aria-pressed')).toBe('true');
-  await expect(page.locator('[data-start="copyist"]')).toBeDisabled(); // opens with a campaign won
+  await expect(page.locator('[data-start="copyist"]')).toBeDisabled(); // its Eyes are not kept
+  await expect(page.locator('[data-start="custom"]')).toHaveCount(0);
   await page.click('[data-start="mosaicist"]');
   expect(await page.locator('[data-start="mosaicist"]').getAttribute('aria-pressed')).toBe('true');
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo.start')))!)).toBe('mosaicist');

@@ -3,7 +3,7 @@ import { sounds } from './audio/sounds';
 import { atOf, beforeAt, lessonHtml, markSeen, rulesAt, type Topic } from './lessons';
 import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
-import { adviceFor, choiceHtml, esc, noteHtml, num, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service } from './cards';
+import { adviceFor, choiceHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service } from './cards';
 import { collection } from './core/collections';
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { rulesOf, STEPS, type DifficultyId, type Rules } from './core/difficulty';
@@ -16,7 +16,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bossDown, earnNote, feats, gallery, hang, noteFeats, opened, keep, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readMuseumStore, readSave, twists, writeSave } from './store';
+import { bossDown, canPack, earnNote, gallery, hang, keep, keepChoice, keptOpen, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readMuseumStore, readSave, twists, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -87,12 +87,12 @@ export class CampaignUi {
   /** With `intro`, the rules of a campaign are told first, and nothing is saved until it starts. */
   fresh(seed: number, intro = false): void {
     const owned = paintbox(), have = progress(), asked = ask.curiosAsked(CURIO_SLOTS);
-    const packs = !asked && (owned.length > 0 || have.bosses > 0 || have.hung > 0);
+    const packs = !asked && canPack();
     let choice = lastChoice();
     const rules = () => rulesOf(choice.difficulty, choice.own);
     const start = (pack: Pack) => {
       const c = intro ? new Campaign(seed, this.host.art, pack, rules(), choice.collection) : new Campaign(seed, this.host.art, pack);
-      if (intro && choice.start) c.useStart(choice.start);
+      if (intro && isStart(choice.start)) c.useStart(choice.start);
       if (intro) c.levelCount = choice.levels;
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
       c.run.curios = asked ?? c.run.curios;
@@ -110,24 +110,24 @@ export class CampaignUi {
     if (!intro) { start(EMPTY); return; }
     document.body.classList.add('title');
     let first = true, open = newcomer();
-    const sample = new Campaign(seed, this.host.art), hung = gallery(), done = feats();
-    // The paintbox fills the tool slots a start leaves.
-    const packRules = (): Rules => { const r = rules(), s = startOf(choice.start); return s ? { ...r, tools: Math.max(1, r.tools + (s.slots ?? 0) - s.tools.length) } : r; };
+    const sample = new Campaign(seed, this.host.art), hung = gallery();
+    // A preset, or the paintbox (Custom), never both.
+    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const };
     const draw = (focus = '') => {
       sample.levelCount = choice.levels;
-      const html = setupHtml(sample, choice, hung, this.host.base, packs, open, done);
+      const html = setupHtml(sample, choice, hung, this.host.base, begin, open);
       if (first) this.host.card(html); else $('card').innerHTML = html;
       first = false;
       $('card').querySelector<HTMLElement>(focus || '#go')?.focus();
       $('card').querySelector('details')!.ontoggle = (e) => { open = (e.target as HTMLDetailsElement).open; };
       $('home').onclick = () => { keepChoice(choice); this.host.title(); };
-      $('go').onclick = () => { keepChoice(choice); if (packs) this.pack(owned, have, packRules(), start); else start(EMPTY); };
+      $('go').onclick = () => { keepChoice(choice); if (choice.start === 'custom') this.pack(owned, have, rules(), start); else start(EMPTY); };
       const each = (name: string, act: (v: string) => void) => {
         for (const b of $('card').querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { const v = b.dataset[name]!; act(v); sounds.pick(); draw(`[data-${name}="${v}"]`); };
       };
       each('theme', (id) => { choice = { ...choice, collection: id }; });
       each('levels', (n) => { choice = { ...choice, levels: Number(n) }; });
-      each('start', (id) => { choice = { ...choice, start: isStart(id) ? id : null }; });
+      each('start', (id) => { choice = { ...choice, start: id === 'custom' ? 'custom' : isStart(id) ? id : null }; });
       // Your own rules start from the ones they replace.
       each('level', (id) => { choice = { ...choice, difficulty: id as DifficultyId, own: id === 'own' && !choice.own ? rules() : choice.own }; });
       each('rule', (v) => {
@@ -292,15 +292,13 @@ export class CampaignUi {
     if (r.settled) { c.resume = r.resumePoint(); this.save(); } // the win is kept, whatever happens meanwhile
     paintingOver(this.host, r, painted, () => {
       if (this.round !== r) return;
-      const boss = c.boss(), goal = r.spec.target, asked = c.canvas?.commission, before = feats(), o = c.finish(r);
+      const boss = c.boss(), goal = r.spec.target, asked = c.canvas?.commission, o = c.finish(r);
       const unlock = o.met && boss ? bossDown() : null;
       if (o.met && !this.wall) { hang(painted.id, o.gold ? 'gold' : 'patched'); }
-      noteFeats(c.beaten, o.met && r.mistakes === 0);
-      const starts = opened(before).map((s) => `<p class="opened">A new way to begin a campaign: <b>${esc(s.name)}</b>. Choose it when you set up the next one.</p>`).join('');
       const patron = o.met && asked && r.commission.size ? commissionResult(asked, r.commissionKept, r.spoiled) : '';
       if (patron && r.commissionKept) c.run.coins += asked!.prize;
       const theme = collection(c.collection), note = o.met && boss ? earnNote(theme) : null;
-      const told = patron + (o.met ? wallLabel(painted, o.gold) : '') + (note ? noteHtml(theme, notesOf(theme), note) : '') + starts;
+      const told = patron + (o.met ? wallLabel(painted, o.gold) : '') + (note ? noteHtml(theme, notesOf(theme), note) : '');
       this.save();
       logPainting({ painting: c.index + 1, id: painted.id, boss: boss?.id ?? null, canvas: c.canvas?.shape, split: c.canvas?.split, goal, score: r.score, met: o.met, gold: o.gold, patched: r.patched.length, mistakes: r.mistakes, joins: r.joins, slams: r.slams, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...c.run.curios], boosters: [...c.run.boosters] });
       const advice = o.met ? null : adviceFor(r, c.run);
@@ -314,15 +312,18 @@ export class CampaignUi {
       // The dearest tools, unless the player chooses others.
       const before = paintbox(), from = c.run.curios.filter((id) => !before.includes(id)), n = keeps(c.beaten);
       let chosen = [...from].sort((a, b) => curio(b).price - curio(a).price).slice(0, n);
+      const was = openPresets().map((s) => s.id), opens = () => { $('opens').innerHTML = opensHtml(openPresets(keptOpen(), paintbox()).filter((s) => !was.includes(s.id)).map((s) => s.name)); };
       keep([...before, ...chosen]);
       host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice, told));
       if (o.won && this.wall) $('card').querySelector('h1, h2')?.insertAdjacentHTML('afterend', `<figure class="abyme"><img src="${snapshot(this.picture!, this.round!)}" alt="Your campaign, on one wall"></figure>`);
       const buttons = [...$('card').querySelectorAll<HTMLElement>('[data-keep]')];
+      if (buttons.length) opens();
       for (const b of buttons) b.onclick = () => {
         const id = b.dataset.keep!;
         if (chosen.includes(id)) return;
         chosen = [...chosen.slice(chosen.length < n ? 0 : 1), id];
         keep([...before, ...chosen]);
+        opens();
         sounds.pick();
         for (const x of buttons) x.setAttribute('aria-pressed', String(chosen.includes(x.dataset.keep!)));
       };

@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.47', date: '6 December 2026', title: 'Presets or your paintbox',
+    notes: [
+      'A campaign begins one of three ways: a bare canvas, a preset with its tools and a rule of its own, or Custom, your paintbox packed with points. A preset and the paintbox no longer go together, so each preset plays as it was made.',
+      'A preset opens once all its tools are in your paintbox, kept at the end of your campaigns. The Apprentice is open from the start.',
+      'Presets you had already opened stay open.',
+      'When a campaign ends, the card says which presets the tools you keep would open, and a preset newly opened is marked New.',
+      'Two players choose a preset as before, from those the host has opened.',
+      'The guide explains the three ways to begin.',
+    ],
+  },
+  {
     version: 'v0.46', date: '6 December 2026', title: 'Clearer pictures',
     notes: [
       'The pictures that show a rule before its painting are redrawn: pieces are jigsaw-shaped and fit together, canvases hang in gilt frames, your hand is a pointer, and arrows curve from where a piece starts to where it goes.',

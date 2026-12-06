@@ -24,7 +24,7 @@ import * as ask from './params';
 import { VERSION } from './patches';
 import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
 import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
-import { BEST, dailyLog, firstTip, gallery, keepLook, keepMine, LOG, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
+import { BEST, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, PAINTINGS, store, stored, TAUGHT, twists, wardrobe } from './store';
 import { ideasCard, museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
@@ -838,6 +838,7 @@ async function main(): Promise<void> {
 
   // ---- settings and keys
 
+  keptOpen(); // presets opened before v0.47 are noted before anything new is done
   startSettings((still) => { fx.reduced = still; document.body.classList.toggle('calm', still); });
   /** The column's settings open beside it, and the game goes on. */
   const panel = $('settings-panel'), gear = $('settings');

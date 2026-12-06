@@ -6,7 +6,7 @@ import { isDifficulty, type DifficultyId } from './core/difficulty';
 import { curio } from './core/items';
 import { readMuseum, type Museum } from './core/museum';
 import type { Progress } from './core/paintbox';
-import { isStart, STARTS, type Feats, type Start, type StartId } from './core/starts';
+import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
@@ -34,11 +34,13 @@ export const keep = (ids: readonly string[]): void => { store(PAINTBOX, [...new 
 export const lastPack = (): unknown => stored<unknown>(PACK, null);
 export const keepPack = (p: object): void => store(PACK, p);
 
+/** How a campaign begins: a preset, a paintbox packed by points, or nothing (Bare canvas). */
+export type BeginWith = StartId | 'custom' | null;
 /** How the last campaign was set up: its difficulty, its collection, the player's own rules, and how it began. */
-export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: StartId | null; levels: number }
+export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: BeginWith; levels: number }
 export function lastChoice(): Choice {
-  const c = stored<Partial<Choice>>(CHOICE, {}), f = feats();
-  const start = isStart(c.start) && STARTS.find((s) => s.id === c.start)!.open(f) ? c.start : null;
+  const kept = keptOpen(), c = stored<Partial<Choice>>(CHOICE, {}), owned = paintbox();
+  const start = c.start === 'custom' && canPack() ? 'custom' : isStart(c.start) && presetOpen(STARTS.find((s) => s.id === c.start)!, owned, kept) ? c.start : null;
   return { difficulty: isDifficulty(c.difficulty) ? c.difficulty : 'studio', own: c.own ?? null, collection: collection(c.collection).id, start, levels: c.levels === 1 || c.levels === 2 ? c.levels : 3 };
 }
 /** True until a campaign was set up once. */
@@ -98,19 +100,36 @@ export function progress(): Progress {
   return { bosses: wardrobe().bosses, hung: g.length, gold: g.filter((f) => f === 'gold').length };
 }
 
-const FEATS = 'interlock.feats';
-/** What opens the starts: bosses and gold frames as counted elsewhere, and the furthest boss and a clean painting kept here. */
-export function feats(): Feats {
-  const f = stored<Partial<Feats>>(FEATS, {}), p = progress();
-  return { bosses: p.bosses, gold: p.gold, furthest: Number.isFinite(f.furthest) ? Math.max(0, Math.min(3, Math.floor(f.furthest!))) : 0, clean: f.clean === true };
+/** Custom is offered once there is something to pack it with: a tool kept, or points earned. */
+export const canPack = (): boolean => { const p = progress(); return paintbox().length > 0 || p.bosses > 0 || p.hung > 0; };
+
+const FEATS = 'interlock.feats', KEPT_OPEN = 'interlock.presets', SEEN = 'interlock.presets-seen';
+/** Before v0.47 presets opened by what a player had done. */
+const OLD_OPENS: Record<StartId, (f: { bosses: number; gold: number; furthest: number; clean: boolean }) => boolean> = {
+  apprentice: () => true, mosaicist: () => true, miniaturist: (f) => f.furthest >= 1, watercolourist: (f) => f.furthest >= 2,
+  restorer: (f) => f.clean, framer: (f) => f.gold >= 5, copyist: (f) => f.furthest >= 3, action: (f) => f.bosses >= 10,
+};
+/** Presets a player opened before v0.47 stay open. Worked out once, the first time it is asked. */
+export function keptOpen(): StartId[] {
+  const v = stored<unknown>(KEPT_OPEN, null);
+  if (Array.isArray(v)) return v.filter(isStart);
+  const c = stored<Partial<Choice> | null>(CHOICE, null), p = progress(), played = c !== null || p.bosses > 0 || p.hung > 0;
+  const f = stored<{ furthest?: number; clean?: boolean }>(FEATS, {}), was = { bosses: p.bosses, gold: p.gold, furthest: Number(f.furthest) || 0, clean: f.clean === true };
+  const kept = played ? STARTS.filter((s) => OLD_OPENS[s.id](was)).map((s) => s.id) : [];
+  store(KEPT_OPEN, kept);
+  store(SEEN, openPresets(kept).map((s) => s.id));
+  // A paintbox used to come with any start: whoever packed one with Bare canvas goes on with Custom.
+  if (c && !c.start && canPack()) store(CHOICE, { ...c, start: 'custom' });
+  return kept;
 }
-/** Keeps what a painting did. */
-export function noteFeats(furthest: number, clean: boolean): void {
-  const f = feats();
-  store(FEATS, { furthest: Math.max(f.furthest, furthest), clean: f.clean || clean });
+/** The presets open now. */
+export const openPresets = (kept = keptOpen(), owned = paintbox()): Start[] => STARTS.filter((s) => presetOpen(s, owned, kept));
+/** Presets opened since the last time the setup was shown; this time counts as seen. */
+export function newPresets(): StartId[] {
+  const seen = stored<unknown>(SEEN, []), open = openPresets().map((s) => s.id);
+  store(SEEN, open);
+  return Array.isArray(seen) ? open.filter((id) => !seen.includes(id)) : [];
 }
-/** Starts open now that were not open before. */
-export const opened = (before: Feats, now = feats()): Start[] => STARTS.filter((s) => !s.open(before) && s.open(now));
 
 export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<object[]>(PAINTINGS, []).slice(-199), entry]);
 

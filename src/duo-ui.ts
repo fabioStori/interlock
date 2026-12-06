@@ -18,7 +18,7 @@ import { bindKeys, keysHtml } from './keys';
 import { levelOver, paintingOver, snapshot, step } from './levels';
 import { cleanCode, netHost, netJoin, newCode, qrSvg, tabHost, tabJoin, type Link, type Room } from './net';
 import * as ask from './params';
-import { feats, hang, store, stored } from './store';
+import { hang, openPresets, paintbox, store, stored } from './store';
 import { isStart, startOf, type StartId } from './core/starts';
 import { commissioned, commissionHtml, commissionResult, extrasFor } from './twists-ui';
 import { themeOf } from './view/finale';
@@ -108,7 +108,7 @@ export class DuoUi {
       ${saved ? `<label class="check"><input type="checkbox" id="saved" checked> Continue the saved campaign: painting ${saved.c.nextUp + 1} of ${STANDARD.length}</label>` : ''}
       <div class="duo-levels" ${saved ? 'hidden' : ''}><h3>Difficulty <small>for a new campaign; on two devices, the host’s</small></h3>
         <div class="stocks four">${levels.map((d) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === level}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`).join('')}</div>
-        <h3>How you begin <small>tools and a rule for the whole campaign, shared by both; on two devices, the host’s</small></h3>${startsHtml(this.startPick(), feats())}</div>
+        <h3>How you begin <small>tools and a rule for the whole campaign, shared by both; on two devices, the host’s</small></h3>${startsHtml(this.startPick(), { open: openPresets().map((s) => s.id), owned: paintbox() })}</div>
       <div class="row modes duo-modes">
         <button class="mode main" id="one-pc"><b>One computer</b><span>One plays with the mouse, the other with W A S D and J K L</span></button>
         <button class="mode" id="host-net"><b>Two devices: host</b><span>Opens a game, with a code for the other device</span></button>
@@ -144,8 +144,8 @@ export class DuoUi {
 
   /** The difficulty chosen for a new campaign. */
   private level(): Exclude<DifficultyId, 'own'> { const v = stored<unknown>(LEVEL, 'studio'); return isDifficulty(v) && v !== 'own' ? v : 'studio'; }
-  /** The start chosen for a new campaign, if it is open to the host. */
-  private startPick(): StartId | null { const v = stored<unknown>(START, null); return isStart(v) && startOf(v)!.open(feats()) ? v : null; }
+  /** The preset chosen for a new campaign, if it is open to the host. */
+  private startPick(): StartId | null { const v = stored<unknown>(START, null); return isStart(v) && openPresets().some((s) => s.id === v) ? v : null; }
 
   /** Both at one computer: the mouse is the first player, the keys the second. */
   oneComputer(me = this.names().me, friend = this.names().friend, resume: DuoSave | null = null): void {

@@ -240,6 +240,9 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
+  await expect(page.locator('[data-start="mosaicist"]')).toBeDisabled(); // Block is not kept
+  await page.click('[data-start="custom"]');
+  await expect(page.locator('#go')).toHaveText('Pack your paintbox');
   await page.click('#go');
   expect(await page.locator('.budget').textContent()).toContain('5 of 5');
   await page.waitForTimeout(400);
@@ -495,17 +498,27 @@ test('new ideas: only the museum and briefs are on trial; commissions come on pl
   expect(errors).toEqual([]);
 });
 
-test('starts: two open, the rest locked with their goal; the Mosaicist begins with Glue and Block and its rule', async ({ page }) => {
+test('presets: the Apprentice open, the rest locked until their tools are kept; a kept pair opens the Mosaicist, marked new, with Glue, Block and its rule', async ({ page }) => {
   const errors = await open(page, '?seed=7', false);
   await page.click('#campaign');
   await page.waitForSelector('#skip', { state: 'visible' });
   await page.click('#skip');
   await page.click('#go'); // the rules
   await page.waitForSelector('[data-start]');
-  expect(await page.locator('[data-start]').count()).toBe(9);
+  expect(await page.locator('[data-start]').count()).toBe(10); // bare, eight presets, Custom
   expect(await page.locator('[data-start="none"]').getAttribute('aria-pressed')).toBe('true');
-  expect(await page.locator('[data-start]:disabled').count()).toBe(6);
-  expect(await page.locator('[data-start="copyist"]').textContent()).toContain('Win a campaign to open it');
+  expect(await page.locator('[data-start]:disabled').count()).toBe(8);
+  await expect(page.locator('[data-start="apprentice"]')).toBeEnabled();
+  await expect(page.locator('[data-start="custom"]')).toBeDisabled();
+  expect(await page.locator('[data-start="copyist"]').textContent()).toContain('Keep Face Eye and Colour Eye in your paintbox');
+  await page.evaluate(() => localStorage.setItem('interlock.paintbox', JSON.stringify(['glue', 'block'])));
+  await page.goto('/?seed=7');
+  await page.waitForFunction(() => '__game' in window);
+  await page.click('#campaign');
+  await page.waitForSelector('[data-start]');
+  await expect(page.locator('[data-start="mosaicist"]')).toBeEnabled();
+  await expect(page.locator('[data-start="mosaicist"] .fresh')).toHaveText('New');
+  await expect(page.locator('[data-start="custom"]')).toBeEnabled();
   await page.click('[data-start="mosaicist"]');
   expect(await page.locator('[data-start="mosaicist"]').getAttribute('aria-pressed')).toBe('true');
   await page.locator('[data-start]').first().scrollIntoViewIfNeeded();
@@ -513,7 +526,7 @@ test('starts: two open, the rest locked with their goal; the Mosaicist begins wi
   await shot(page, 'c16-starts');
   await page.click('#go');
   await page.waitForSelector('[data-door]');
-  expect((await state(page)).curios).toEqual(['glue', 'block']);
+  expect(await page.evaluate(() => (window as any).__game.run.curios)).toEqual(['glue', 'block']);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.campaign')!).start)).toBe('mosaicist');
   await page.click('[data-door="0"]');
   await started(page);
