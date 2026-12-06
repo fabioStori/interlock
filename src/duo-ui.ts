@@ -11,7 +11,7 @@ import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, creditLine, ty
 import { lessonHtml, lessonsAt, nameTag, newRules, tagged, type Fresh } from './duo-lessons';
 import { booster, curio, SHELVES, type Boss, type ShelfId } from './core/items';
 import type { Commission } from './core/mix';
-import { Round, type LevelEnd, type RoundSpec } from './core/round';
+import { Round, type LevelEnd, type RoundSpec, type RoundSnap } from './core/round';
 import { TRAY_NAMES } from './core/trays';
 import type { TwistId } from './core/twists';
 import { KeyHand, packSpec, Session, unpackSpec } from './duo-play';
@@ -56,6 +56,10 @@ export class DuoUi {
   set c(v: Campaign | null) { this.camp = v; if (v) v.oneScreen = this.one; }
   private readonly host: DuoHost;
   private room: Room | null = null;
+  /** The room's code: the host shows it while waiting for the guest to come back, and the guest joins it again. */
+  private code = '';
+  /** The host: the painting in play, as it was sent, to send again to a guest who comes back. */
+  private packed = '';
   private round: Round | null = null;
   private picture: Picture | null = null;
   private art: Art | null = null;
@@ -164,7 +168,8 @@ export class DuoUi {
     $('back').onclick = () => this.setup();
     const onGuest = (link: Link) => {
       if (t !== this.token) { link.close(); return; }
-      this.room = null;
+      const was = this.session;
+      if (was?.link && this.c) { this.relink(was, link); return; } // the guest came back
       const s = this.open(0, link, [me, DEFAULT_NAMES[1]]);
       this.hello = (name) => { s.names = [me, cleanName(name, DEFAULT_NAMES[1])]; this.start(resume); };
     };
@@ -176,8 +181,9 @@ export class DuoUi {
       return;
     }
     if (t !== this.token) { room.close(); return; }
-    if (this.session) return; // the guest is already here
     this.room = room;
+    this.code = room.code;
+    if (this.session) return; // the guest is already here
     const code = room.code, link = `${location.origin}${location.pathname}?join=${code}${tab() ? '&duo=tab' : ''}`;
     this.host.card(`<h2>Two devices</h2>
       <p>On the other device, open the game, choose <b>Two players</b>, then <b>Two devices: join</b>, and type this code:</p>
@@ -221,12 +227,17 @@ export class DuoUi {
     }
     if (t !== this.token) { link.close(); return; }
     if (me === DEFAULT_NAMES[0]) me = DEFAULT_NAMES[1]; // a guest who gave no name is the second player
-    const s = this.open(1, link, [DEFAULT_NAMES[0], me]);
+    this.code = code;
+    this.greet(t, link, me, DEFAULT_NAMES[0]!);
+    this.host.card('<h2>Joined</h2><p>Waiting for the host to begin…</p><div class="row"><button class="quiet" id="back">Leave</button></div>');
+    $('back').onclick = () => this.leave();
+  }
+  /** The guest says hello until the host answers. */
+  private greet(t: number, link: Link, me: string, hostName: string): void {
+    const s = this.open(1, link, [hostName, me]);
     this.welcomed = false;
     const hi = () => { if (t !== this.token || this.welcomed || this.session !== s) return; s.send({ t: 'hello', name: me }); setTimeout(hi, 1000); };
     hi();
-    this.host.card('<h2>Joined</h2><p>Waiting for the host to begin…</p><div class="row"><button class="quiet" id="back">Leave</button></div>');
-    $('back').onclick = () => this.leave();
   }
 
   private open(me: number, link: Link | null, names: string[]): Session {
@@ -470,6 +481,7 @@ export class DuoUi {
     Object.assign(mine, { curios: c.run.curios, polish: c.run.polish, memo: c.run.memo });
     const n = s.newEpoch();
     this.asked = x.commission;
+    this.packed = packed;
     const round = this.play(mine, picture, art, s.tall);
     if (!round) return;
     s.send({ t: 'paint', n, camp: this.snap(), spec: packed, tall: s.tall, names: s.names, swap: this.swapped });
@@ -505,15 +517,21 @@ export class DuoUi {
     if (!this.still(t)) return;
     Object.assign(spec, { curios: c.run.curios, polish: c.run.polish, memo: c.run.memo });
     this.asked = x.commission;
-    if (!this.play(spec, extra.picture, art, m.tall === true)) return;
+    // A guest who comes back mid-painting is sent the table as it stands.
+    const snap = m.snap && typeof m.snap === 'object' ? m.snap as RoundSnap : null;
+    if (!this.play(spec, extra.picture, art, m.tall === true, snap, m.running === true)) return;
     s.sayReady();
     this.opening(true);
   }
 
-  private play(spec: RoundSpec, picture: Picture, art: Art, tall: boolean): Round | null {
+  private play(spec: RoundSpec, picture: Picture, art: Art, tall: boolean, snap: RoundSnap | null = null, running = false): Round | null {
     const s = this.session!, c = this.c!, { view } = this.host, boss = this.bossAt();
     let round: Round;
     try { round = new Round(spec); } catch (e) { console.error(e); this.broken(); return null; }
+    if (snap) {
+      if (!round.restore(snap)) { this.broken(); return null; }
+      round.running = running; // the host's clock: both tables tick together
+    }
     this.round = round;
     this.picture = picture;
     this.art = art;
@@ -810,7 +828,10 @@ export class DuoUi {
           if (o) { this.outcome = { o, goal: typeof m.goal === 'number' ? m.goal : 0 }; this.maybeResult(); }
           return;
         }
-        case 'shop': this.shopMirror(m); return;
+        case 'shop':
+          if (m.back === true) { if (!this.mirror(m.camp)) return; this.token++; this.round = null; this.host.stop(); this.shop(); } // back after a drop, in the shop
+          this.shopMirror(m);
+          return;
         case 'read': if (typeof m.index === 'number') this.otherRead(m.index, m.reads); return;
         case 'swap': this.otherSwapped(m.index, m.on); return;
       }
@@ -851,10 +872,11 @@ export class DuoUi {
     $('home').onclick = () => this.host.title();
   }
 
-  /** The other player left, or the connection dropped. */
+  /** The other player left, or the connection dropped. A drop is waited out: the guest joins again, and the host keeps the game. */
   private gone = (): void => {
     const s = this.session;
     if (!s) return;
+    if (!s.saidBye && s.link && this.c && this.c.phase !== 'done' && this.code) { if (s.guest) this.rejoin(); else this.wait(); return; }
     const other = s.names[1 - s.me] ?? 'The other player', hosting = !s.guest && !!this.c && this.c.phase !== 'done';
     this.host.stop();
     this.end();
@@ -863,18 +885,87 @@ export class DuoUi {
     $('home').onclick = () => this.host.title();
   };
 
+  /** The host: the guest dropped out. The painting is paused, and the room stays open under the same code. */
+  private wait(): void {
+    const s = this.session!, other = esc(s.names[1]!), r = this.round;
+    if (r && !r.over && this.c!.phase === 'level') this.host.pause(true);
+    this.host.card(`<h2>Waiting for ${other}</h2><p>The connection dropped, or ${other} closed the game. ${other} can join again with this code, and the game goes on where it was:</p>
+      <p class="code" aria-label="Code ${this.code.split('').join(' ')}">${this.code}</p>
+      <p class="small">The campaign is saved on this device.</p><div class="row"><button class="quiet" id="home">Save and leave</button></div>`, true);
+    $('home').onclick = () => this.leave();
+  }
+  /** The host: the guest is back on a new connection. Once it has said hello, it is sent the game as it stands. */
+  private relink(s: Session, link: Link): void {
+    s.relink(link);
+    this.hello = (name) => { s.names = [s.names[0]!, cleanName(name, s.names[1]!)]; this.back(); };
+  }
+  private back(): void {
+    const s = this.session, c = this.c, r = this.round, { view } = this.host;
+    if (!s || !c) return;
+    if (c.phase === 'level' && r && !r.over && this.packed) {
+      const n = s.newEpoch();
+      s.send({ t: 'paint', n, camp: this.snap(), spec: this.packed, tall: s.tall, names: s.names, swap: this.swapped, snap: r.snapshot(), running: r.running });
+      view.blocked = true;
+      this.host.banner(`Waiting for ${s.names[1]}`, 'The painting is on its way to the other device', 30, true);
+      s.whenReady(() => {
+        if (this.round !== r || this.session !== s) return;
+        view.blocked = false;
+        $('banner').hidden = true;
+        this.host.pause(false);
+        if (!$('overlay').hidden && !r.over) $('overlay').hidden = true; // the waiting card, if the painting was not paused
+      });
+    } else if (c.phase === 'choice') {
+      s.send({ t: 'doors', camp: this.snap(), pair: this.pair, names: s.names, swap: this.swapped });
+      this.doors();
+    } else if (c.phase === 'shop') {
+      this.ready = [false, false];
+      if (r) r.over = true;
+      this.host.stop();
+      s.send({ t: 'shop', camp: this.snap(), ready: this.ready, undo: this.lastUndo, back: true });
+      this.shop();
+    }
+  }
+  /** The guest: the connection dropped. It joins the same code again for a minute, then says where the campaign is. */
+  private rejoin(): void {
+    const s = this.session!, other = s.names[0]!, me = s.names[1]!, code = this.code;
+    this.host.stop();
+    this.end();
+    document.body.classList.add('title');
+    const t = this.token, until = Date.now() + 60000;
+    this.host.card(`<h2>Connection lost</h2><p>Joining ${esc(other)}’s game again…</p><div class="row"><button class="quiet" id="back">Leave</button></div>`);
+    $('back').onclick = () => this.leave();
+    const attempt = async (): Promise<void> => {
+      let link: Link;
+      try { link = await (tab() ? tabJoin(code) : netJoin(code)); } catch {
+        if (t !== this.token) return;
+        if (Date.now() < until) { setTimeout(() => { if (t === this.token) void attempt(); }, 2000); return; }
+        this.host.card(`<h2>${esc(other)} could not be reached</h2><p>The campaign is kept on ${esc(other)}’s device. When ${esc(other)} opens a game for two again, join with the new code to go on.</p><div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Try again</button></div>`);
+        $('home').onclick = () => this.host.title();
+        $('go').onclick = () => { this.code = code; this.joinCard(me, code); };
+        return;
+      }
+      if (t !== this.token) { link.close(); return; }
+      this.code = code;
+      this.greet(t, link, me, other);
+      this.host.card(`<h2>Joined again</h2><p>Waiting for ${esc(other)}’s game…</p><div class="row"><button class="quiet" id="back">Leave</button></div>`);
+      $('back').onclick = () => this.leave();
+    };
+    void attempt();
+  }
+
   /** Back to the main menu; the campaign stays saved on the host. */
   leave(): void { this.host.title(); }
 
   /** Closes everything of the campaign for two. Safe to call at any time. */
   end(): void {
     this.token++;
-    this.room?.close();
-    this.room = null;
     this.undos = [];
     const s = this.session;
     this.session = null;
-    s?.close();
+    s?.close(); // says goodbye first, then the room shuts
+    this.room?.close();
+    this.room = null;
+    this.packed = '';
     if (this.round) this.round.over = true;
     this.round = null;
     this.redraw = null;

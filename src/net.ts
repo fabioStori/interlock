@@ -15,7 +15,8 @@ const PREFIX = 'interlock-duo-';
 export const newCode = (): string => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 export const cleanCode = (s: string): string => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 
-/** A room the host keeps open until the guest arrives, or until it is closed. */
+/** A room the host keeps open until it is closed. A guest who drops out can come back to it with the same code:
+ *  the host is handed the new connection, and the old one is taken as lost. */
 export interface Room { code: string; close(): void }
 
 class Port implements Link {
@@ -48,14 +49,15 @@ export function tabHost(code: string, onGuest: (link: Link) => void): Room {
   ch.onmessage = (e: MessageEvent<Note>) => {
     const n = e.data;
     if (n.from !== 'guest') return;
-    if (n.hello && !port) {
+    if (n.hello) {
+      port?.lost(); // the same guest again, on a new connection, or a page opened again
       port = new Port((data) => ch.postMessage({ from: 'host', data } satisfies Note), () => { ch.postMessage({ from: 'host', bye: true } satisfies Note); ch.close(); });
       ch.postMessage({ from: 'host', welcome: true } satisfies Note);
       onGuest(port);
     } else if (n.bye) port?.lost();
-    else if ('data' in n) port?.onMessage(n.data);
+    else if ('data' in n && port && !port.closed) port.onMessage(n.data);
   };
-  return { code, close: () => { if (port) port.close(); else ch.close(); } };
+  return { code, close: () => { if (port && !port.closed) port.close(); else ch.close(); } };
 }
 
 export function tabJoin(code: string): Promise<Link> {
@@ -71,7 +73,7 @@ export function tabJoin(code: string): Promise<Link> {
         port = new Port((data) => ch.postMessage({ from: 'guest', data } satisfies Note), () => { ch.postMessage({ from: 'guest', bye: true } satisfies Note); ch.close(); });
         resolve(port);
       } else if (n.bye) port?.lost();
-      else if ('data' in n) port?.onMessage(n.data);
+      else if ('data' in n && port && !port.closed) port.onMessage(n.data);
     };
     ch.postMessage({ from: 'guest', hello: true } satisfies Note);
   });
@@ -129,20 +131,21 @@ export async function netHost(onGuest: (link: Link) => void, tries = 4): Promise
         p.on('open', () => { opened = true; resolve(p); });
         p.on('error', (e) => { if (opened) return; p.destroy(); reject(e); });
       });
-      let taken = false;
+      // The host stays known to the broker through the game, so that a guest who drops out can find it again.
+      let port: Port | null = null;
       peer.on('connection', (conn) => {
-        if (taken) { conn.close(); return; }
-        taken = true;
         conn.on('open', () => {
-          const port = new Port(inParts((m) => conn.send(m)), () => { conn.close(); setTimeout(() => peer.destroy(), 300); });
-          conn.on('data', joiner((m) => port.onMessage(m)));
-          conn.on('close', () => port.lost());
-          conn.on('error', () => port.lost());
-          peer.disconnect(); // the broker is not needed once the two are talking
-          onGuest(port);
+          port?.lost();
+          const here = new Port(inParts((m) => conn.send(m)), () => { conn.close({ flush: true }); setTimeout(() => peer.destroy(), 300); });
+          port = here;
+          conn.on('data', joiner((m) => { if (!here.closed) here.onMessage(m); }));
+          conn.on('close', () => here.lost());
+          conn.on('error', () => here.lost());
+          onGuest(here);
         });
       });
-      return { code, close: () => { if (!taken) peer.destroy(); } };
+      peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 1000));
+      return { code, close: () => { if (!port) peer.destroy(); else if (port.closed) setTimeout(() => peer.destroy(), 300); else port.close(); } };
     } catch (e) {
       if ((e as { type?: string }).type !== 'unavailable-id' || i >= tries) throw said(e);
     }
@@ -162,8 +165,8 @@ export async function netJoin(code: string): Promise<Link> {
       conn.on('open', () => {
         clearTimeout(wait);
         done = true;
-        const port = new Port(inParts((m) => conn.send(m)), () => { conn.close(); setTimeout(() => peer.destroy(), 300); });
-        conn.on('data', joiner((m) => port.onMessage(m)));
+        const port = new Port(inParts((m) => conn.send(m)), () => { conn.close({ flush: true }); setTimeout(() => peer.destroy(), 300); });
+        conn.on('data', joiner((m) => { if (!port.closed) port.onMessage(m); }));
         conn.on('close', () => port.lost());
         conn.on('error', () => port.lost());
         peer.disconnect();

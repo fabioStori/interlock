@@ -27,6 +27,11 @@ const slam = async (page: Page) => {
   return true;
 };
 const score = (page: Page) => page.evaluate(() => (window as any).__game.round.score as number);
+/** The table as it stands: the score, the level, the clock and every group with where it lies. */
+const table = (page: Page) => page.evaluate(() => {
+  const r = (window as any).__game.round;
+  return { score: r.score, level: r.level, left: Math.round(r.secondsLeft), groups: [...r.table.clusters.values()].map((c: any) => `${[...c.members].sort((a: number, b: number) => a - b).join('.')}@${c.x},${c.y}${c.locked ? '!' : ''}`).sort() };
+});
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/${name}.png` });
 
 test('two players at one computer: the plan, the second hand, a painting, the plaque and the shared shop', async ({ page }) => {
@@ -157,12 +162,47 @@ test('two devices: the host opens a game, the guest joins with the code, and bot
   await a.click('#go');
   await b.waitForSelector('#overlay', { state: 'hidden' });
   expect(await b.evaluate(() => (window as any).__game.duo.session.desyncs)).toBe(0);
-  // The guest leaves: the host is told, and keeps the campaign.
+  // The guest's page is closed mid-painting: the host waits, paused, with the same code.
+  const before = await table(a);
   await b.close();
+  await a.waitForSelector('#card h2:has-text("Waiting for Ben")', { timeout: 15000 });
+  expect(await a.locator('#card .code').textContent()).toBe(code);
+  expect(await a.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!).camp.duo)).toBe(true);
+  await a.waitForTimeout(1500);
+  expect((await table(a)).left).toBe(before.left); // the clock waits too
+  await shot(a, 'duo-waiting');
+  // The guest opens the link again: the same painting, just as it was, on both devices.
+  const c = await context.newPage();
+  await c.addInitScript(() => localStorage.setItem('interlock.duo.names', JSON.stringify({ me: 'Ben', friend: 'x' })));
+  const errorsC = await open(c, `?duo=tab&join=${code}`);
+  await started(c);
+  await started(a);
+  expect(await table(c)).toEqual(await table(a));
+  expect((await table(a)).groups).toEqual(before.groups);
+  expect(await c.evaluate(() => (window as any).__game.duo.session.names)).toEqual(['Ana', 'Ben']);
+  // and play goes on together
+  const was2 = await score(a);
+  for (let i = 0; i < 3; i++) await slam(c);
+  await a.waitForFunction((s) => (window as any).__game.round.score > s, was2, { timeout: 10000 });
+  await a.waitForTimeout(500);
+  expect(await score(c)).toBe(await score(a));
+  // A connection that drops with the page still open: the guest joins again by itself.
+  await c.evaluate(() => (window as any).__game.duo.session.link.lost());
+  await c.waitForSelector('#card h2:has-text("Connection lost"), #card h2:has-text("Joined again")', { timeout: 5000 }).catch(() => {});
+  await started(c);
+  await started(a);
+  expect(await table(c)).toEqual(await table(a));
+  expect(await c.evaluate(() => (window as any).__game.duo.session.desyncs)).toBe(0);
+  await shot(c, 'duo-back');
+  // The guest leaves on purpose: the host is told, and keeps the campaign.
+  await c.keyboard.press('Escape');
+  await c.waitForSelector('#card #quit');
+  await c.click('#quit');
   await a.waitForSelector('#card h2:has-text("Ben left")', { timeout: 15000 });
   expect(await a.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!).camp.duo)).toBe(true);
   expect(errorsA).toEqual([]);
   expect(errorsB).toEqual([]);
+  expect(errorsC).toEqual([]);
 });
 
 test('the main menu offers two players, and the second hand keys can be changed in Settings', async ({ page }) => {

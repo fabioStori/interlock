@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.67', date: '6 December 2026', title: 'Two devices: back after a drop',
+    notes: [
+      'When the connection between two devices drops, or the guest’s page is closed, the game is no longer over. The host’s painting pauses and shows the code; the guest joins again by itself, or with the code, and both go on just where they were: the same pieces, clock, flow and score.',
+      'It works at the doors and in the shop too. If the host can’t be reached for a minute, the guest is told the campaign is kept, saved, on the host’s device.',
+      'Leaving on purpose still tells the other player at once.',
+      'The guide’s Two players page has a part on two devices.',
+    ],
+  },
+  {
     version: 'v0.66', date: '6 December 2026', title: 'A controller',
     notes: [
       'A whole campaign can be played with a controller. The left stick moves a hand over the table and the D-pad steps it one place at a time; what it holds moves a whole place, so it can be put just where it goes.',

@@ -49,8 +49,10 @@ export interface SessionHooks {
 export class Session {
   readonly me: number;
   readonly guest: boolean;
-  readonly link: Link | null;
+  link: Link | null;
   readonly hooks: SessionHooks;
+  /** The other device said it was leaving, so a closed connection is a goodbye, not a drop. */
+  saidBye = false;
   names: string[];
   /** What each hand holds, the same on both tables. */
   readonly hands: (Hand | null)[] = [null, null];
@@ -101,11 +103,22 @@ export class Session {
       shared: !o.link,
     };
     this.tallHere = hooks.view.wantTall;
-    if (o.link) {
-      o.link.onMessage = (m) => this.receive(m);
-      o.link.onClose = () => hooks.left();
-      if (this.guest) this.wantTall(this.tallHere);
-    }
+    if (o.link) this.bind(o.link);
+  }
+  private bind(link: Link): void {
+    link.onMessage = (m) => this.receive(m);
+    link.onClose = () => this.hooks.left();
+    if (this.guest) this.wantTall(this.tallHere);
+  }
+  /** The host: the guest came back on a new connection. The old one is forgotten; nothing is in either hand. */
+  relink(link: Link): void {
+    if (this.link) { this.link.onMessage = () => {}; this.link.onClose = () => {}; }
+    for (let p = 0; p < this.hands.length; p++) if (this.hands[p]) this.take(['r', p]);
+    this.link = link;
+    this.saidBye = false;
+    this.tallThere = false;
+    this.sentTall = null;
+    this.bind(link);
   }
 
   /** The layout both tables use: tall if either screen is. */
@@ -138,7 +151,7 @@ export class Session {
   }
   /** Leaves: the other device is told, and this table is one player's again. */
   close(): void {
-    if (this.link) { this.link.onClose = () => {}; this.link.close(); }
+    if (this.link) { this.link.onClose = () => {}; this.link.send({ t: 'bye' }); this.link.close(); }
     const v = this.hooks.view;
     if (v.duo === this.table) v.duo = null;
     v.cursors.clear();
@@ -384,6 +397,7 @@ export class Session {
         return;
       case 'tall': if (!this.guest) { this.tallThere = !!m.on; this.retune(); } return;
       case 'pause': this.hooks.pause(!!m.on); return;
+      case 'bye': this.saidBye = true; return;
       default: this.hooks.message(m);
     }
   }
