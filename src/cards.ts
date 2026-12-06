@@ -435,12 +435,25 @@ export function pastHtml(past: readonly Past[]): string {
   return `<h3>Past campaigns <small>the last ${PAST_KEPT}, newest first</small></h3>${rows ? `<ol class="past">${rows}</ol>` : '<p>A campaign played to its end, won or lost, is listed here.</p>'}`;
 }
 
-export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = []): string {
+/** One room of the gallery per collection: how much of it hangs, and whether a campaign there was won. */
+function roomsHtml(art: readonly Art[], hung: Record<string, Frame>, shown: string, won: readonly string[]): string {
+  const rooms = COLLECTIONS.map((c) => {
+    const ids = paintingsIn(c.id, art), n = ids.filter((i) => hung[art[i]!.id]).length;
+    return `<button class="opt room${won.includes(c.id) ? ' won' : ''}" data-room="${c.id}" aria-pressed="${c.id === shown}"><b>${esc(c.name)}</b><small>${n} of ${ids.length}${won.includes(c.id) ? ' · Won' : ''}</small></button>`;
+  }).join('');
+  const c = collection(shown), ids = paintingsIn(c.id, art), n = ids.filter((i) => hung[art[i]!.id]).length;
+  const state = won.includes(c.id) ? 'Campaign won here' : 'No campaign won here yet';
+  return `<div class="rooms" role="group" aria-label="Collections">${rooms}</div>
+    <p class="which room-line"><b>${esc(c.name)}</b>: ${esc(c.text)}. ${n} of ${ids.length} hung · ${state}.</p>`;
+}
+export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = [], shown = 'all', won: readonly string[] = []): string {
   const told = COLLECTIONS.filter((c) => c.notes && notesOf(c)), all = COLLECTIONS.filter((c) => c.notes).length;
   const notes = `<h3>Notes <small>beat bosses in themed campaigns to read more</small></h3>${told.length ? told.map((c) => `<details class="label note"><summary><b>${esc(c.name)}</b> ${notesOf(c)} of ${c.notes!.length}</summary>${c.notes!.slice(0, notesOf(c)).map((x) => `<p>${esc(x)}</p>`).join('')}</details>`).join('') : `<p>${all} themed campaigns have three notes each to find.</p>`}`;
   const n = art.filter((a) => hung[a.id]).length, gold = art.filter((a) => hung[a.id] === 'gold').length;
-  return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Open a hung painting to read its label.</p>
-    <div class="wall">${art.map((a) => (hung[a.id] ? `<button class="plainbtn" data-label="${a.id}"><figure class="hung ${hung[a.id]}"><img src="${base}${a.file}" alt="" loading="lazy"><figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>` : '<figure class="hung empty"><span>?</span></figure>')).join('')}</div>
+  const room = paintingsIn(shown, art).map((i) => art[i]!), themed = won.filter((id) => collection(id).tag).length;
+  return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames${themed ? `, ${plural(themed, 'collection')} won` : ''}. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Pick a collection to see its room; open a hung painting to read its label.</p>
+    ${roomsHtml(art, hung, shown, won)}
+    <div class="wall">${room.map((a) => (hung[a.id] ? `<button class="plainbtn" data-label="${a.id}"><figure class="hung ${hung[a.id]}"><img src="${base}${a.file}" alt="" loading="lazy"><figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>` : '<figure class="hung empty"><span>?</span></figure>')).join('')}</div>
     ${notes}${pastHtml(past)}<div class="row"><button class="big-btn" id="home">Back</button></div>`;
 }
 

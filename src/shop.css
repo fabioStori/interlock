@@ -326,3 +326,12 @@ body.phone .book li { gap: 6px; padding: 4px 5px 4px 4px; }
 body.phone .book li .tile { --size: 34px; }
 body.phone .book li b { font-size: 13px; }
 body.phone .book li small { font-size: 11.5px; }
+/* the gallery's rooms, one per collection */
+.rooms { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 0 4px; }
+.rooms .room { min-width: 104px; }
+.rooms .room b { font-size: 13px; }
+.rooms .room.won small { font-weight: 700; }
+.room-line { text-align: center; }
+body.phone .rooms { gap: 5px; }
+body.phone .rooms .room { min-width: 0; flex: 1 1 30%; padding: 5px 6px; }
+body.phone .rooms .room b { font-size: 12px; }

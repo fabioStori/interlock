@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.51', date: '6 December 2026', title: 'A room for each collection',
+    notes: [
+      'The gallery has a room for each collection, from the whole gallery to Red. Each shows how many of its paintings hang, with blanks for the rest.',
+      'A collection where you have won a campaign is marked Won, and its room says so.',
+      'The gallery’s first line counts the collections won.',
+      'The guide explains the rooms.',
+    ],
+  },
+  {
     version: 'v0.50', date: '6 December 2026', title: 'Painting bosses in the arcade',
     notes: [
       'Arcade rounds 3, 6 and 9 now meet the bosses named after paintings, the ones campaigns meet: a gentle one first and the hardest last, drawn anew each run, each shown in pictures first.',

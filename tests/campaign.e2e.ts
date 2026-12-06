@@ -373,6 +373,13 @@ test('a themed campaign by your own rules: its paintings only, the label beside 
   await page.click('[data-label]');
   await expect(page.locator('#card .label').first()).toBeVisible();
   await shot(page, 'c14-gallery-label');
+  await page.click('#back');
+  await page.click('[data-room="japan"]');
+  await expect(page.locator('[data-room="japan"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.room-line')).toContainText('Japanese prints');
+  const of = Number((await page.locator('[data-room="japan"] small').textContent())!.match(/of (\d+)/)![1]);
+  await expect(page.locator('#card .wall > *')).toHaveCount(of);
+  await shot(page, 'c14b-gallery-room');
   expect(errors).toEqual([]);
 });
 

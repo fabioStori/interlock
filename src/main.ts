@@ -714,16 +714,22 @@ async function main(): Promise<void> {
     music.play('title');
     music.hush(false);
   }
-  function hall(): void {
+  function hall(shown = 'all'): void {
     const hung = gallery();
-    card(galleryHtml(art, hung, base, pastCampaigns()));
+    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn()));
     $('home').onclick = title;
+    for (const b of $('card').querySelectorAll<HTMLElement>('[data-room]')) b.onclick = () => {
+      const at = $('card').scrollTop, id = b.dataset.room!;
+      hall(id);
+      $('card').scrollTop = at;
+      $('card').querySelector<HTMLElement>(`[data-room="${id}"]`)?.focus({ preventScroll: true });
+    };
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => {
       const id = b.dataset.label!, at = $('card').scrollTop;
       card(labelHtml(art.find((a) => a.id === id)!, hung[id]!, base));
       $('card').scrollTop = 0;
       $('back').onclick = () => {
-        hall();
+        hall(shown);
         $('card').scrollTop = at;
         $('card').querySelector<HTMLElement>(`[data-label="${id}"]`)?.focus({ preventScroll: true });
       };
