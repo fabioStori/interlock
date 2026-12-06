@@ -3,6 +3,12 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.40', date: '5 December 2026', title: 'A smaller Paint Bucket',
+    notes: [
+      'The Paint Bucket was too strong: polished, a Splash covered most of a canvas. Now a Splash still places the 8 pieces around it, and the Paint Bucket adds the ring beyond: up to 12 pieces, then 20, then 24 when fully polished, where it was 24, 48 and 80.',
+    ],
+  },
+  {
     version: 'v0.39', date: '5 December 2026', title: 'Sorting trays',
     notes: [
       'Sort and fit is new. The sorter takes loose pieces from a pile on one side of the canvas and files each in a tray on the other side; the fitter places only pieces from the trays. The sorter always has pieces to sort, and the old count of single hand-overs is gone.',

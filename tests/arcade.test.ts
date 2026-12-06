@@ -199,6 +199,11 @@ describe('kinds of tool', () => {
 });
 
 describe('specials', () => {
+  it('the Paint Bucket widens a Splash to the ring beyond, straight ones first, never further', () => {
+    const reach = (level?: number) => make({ curios: level ? ['powder'] : [], ...(level ? { polish: { powder: level } } : {}) }, 7, 7).area('bomb', 24).length;
+    expect([reach(), reach(1), reach(2), reach(3)]).toEqual([8, 12, 20, 24]);
+    expect(curio('powder').text).toContain('{12|20|24}');
+  });
   /** Places everything but these, by hand, without earning marks. */
   it('a comet turns when its own line is done', () => {
     const r = make({}, 4, 5);

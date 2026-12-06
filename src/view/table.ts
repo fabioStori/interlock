@@ -563,7 +563,7 @@ export class TableView {
   }
 
   private showSlam(e: Extract<GameEvent, { type: 'slam' }>): void {
-    const { fx, round } = this, reach = round.mods.bombReach, cross = round.mods.crossComets > 0;
+    const { fx, round } = this, reach = Math.min(2, round.mods.bombReach), cross = round.mods.crossComets > 0;
     sounds.slam(e.size, round.combo);
     const blasted = new Map<number, number>(); // piece -> when it flies in
     let start = 0.04;

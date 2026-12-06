@@ -160,6 +160,8 @@ export function briefText(b: Brief): string {
     case 'clean': return `No mistakes for ${b.time} seconds`;
   }
 }
+/** A Splash reaches the 8 pieces around it; the Paint Bucket adds the ring beyond, the straight ones first and the corners last, never further. */
+export const splashes = (dr: number, dc: number, reach: number): boolean => { const d = Math.max(Math.abs(dr), Math.abs(dc)); return d <= 1 || (d === 2 && Math.abs(dr) + Math.abs(dc) <= reach); };
 /** Seconds after a piece is filed in which placing it counts as a relay. */
 export const RELAY_SECONDS = 2;
 /** Groups the warden can keep pinned at once. */
@@ -1278,7 +1280,7 @@ export class Round {
   area(kind: Special, p: number, taken?: ReadonlySet<number>): number[] {
     const { cols, looks } = this.board, r = Math.floor(p / cols), c = p % cols, all = [...this.active].sort((a, b) => a - b);
     if (kind === 'prism') return mostAlike(looks, all.filter((q) => q !== p && !this.table.clusterOf(q).locked && !taken?.has(q)), 6);
-    if (kind === 'bomb') return all.filter((q) => q !== p && Math.max(Math.abs(Math.floor(q / cols) - r), Math.abs((q % cols) - c)) <= this.mods.bombReach);
+    if (kind === 'bomb') return all.filter((q) => q !== p && splashes(Math.floor(q / cols) - r, (q % cols) - c, this.mods.bombReach));
     const row = kind === 'row' || this.mods.crossComets > 0, col = kind === 'col' || this.mods.crossComets > 0;
     return all.filter((q) => q !== p && ((row && Math.floor(q / cols) === r) || (col && q % cols === c)));
   }
