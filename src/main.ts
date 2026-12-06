@@ -519,6 +519,8 @@ async function main(): Promise<void> {
   // ---- title, shop, results
 
   function card(html: string, solid = false): void {
+    $('card').classList.remove('loading');
+    $('card').removeAttribute('role');
     $('card').innerHTML = html;
     $('card').onclick = null;
     $('overlay').classList.toggle('solid', solid);
@@ -530,7 +532,7 @@ async function main(): Promise<void> {
     c.style.animation = '';
     music.hush(true);
   }
-  function closeCard(): void { $('overlay').hidden = true; music.hush(false); }
+  function closeCard(): void { $('card').classList.remove('loading'); $('card').removeAttribute('role'); $('overlay').hidden = true; music.hush(false); }
 
   const host: Host = {
     view, art, base, card, banner, begin, stop, shop, drawLevels, title, once,
@@ -998,4 +1000,9 @@ async function main(): Promise<void> {
   else if (ask.has('auto')) newRun();
 }
 
-void main();
+void main().catch((e: unknown) => { // the loading screen says so, rather than turning forever
+  const t = document.getElementById('loading-text');
+  if (t) t.textContent = 'The game could not start in this browser. Try reloading the page.';
+  document.querySelector('#card.loading .loader')?.remove();
+  throw e;
+});

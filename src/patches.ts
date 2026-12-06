@@ -11,6 +11,7 @@ export const PATCHES: Patch[] = [
       'A hand shows the move the first time, after a slip, and after about 20 seconds without a move. Show me is still there, and does the move for you.',
       'When a crow takes a piece in the third painting, the coach says joined pieces are safe.',
       'In the guide, opened from the main menu, Try it plays a painting of the tutorial again.',
+      'While the game opens, four pieces of a small painting come together on the screen, where an empty bar used to sit. If the game cannot start in your browser, that screen now says so.',
     ],
   },
   {

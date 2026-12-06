@@ -47,7 +47,35 @@
     <div class="do"><button class="big-btn" id="coach-next" title="Shows this step, then goes on"></button><button id="skip">End tutorial</button></div>
   </div>
   <div id="flash"></div>
-  <div id="overlay"><div id="card"></div></div>
+  <div id="overlay"><div id="card" class="loading" role="status">
+    <!-- Shown until the game is ready: four pieces of a small painting come together, a shine crosses them, and again. -->
+    <svg class="loader" viewBox="-4 -4 128 128" aria-hidden="true">
+      <defs>
+        <linearGradient id="ld-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa9d8"/><stop offset=".55" stop-color="#f3c9a0"/><stop offset="1" stop-color="#f6dfa8"/></linearGradient>
+        <linearGradient id="ld-shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        <g id="ld-art">
+          <rect x="10" y="10" width="100" height="100" fill="url(#ld-sky)"/>
+          <circle cx="80" cy="44" r="11" fill="#f7a64a"/>
+          <path d="M10 70C28 56 42 58 58 66S92 60 110 54V110H10Z" fill="#6f9a5a"/>
+          <path d="M10 84C30 76 50 80 70 76S100 74 110 78V110H10Z" fill="#3f6f8f"/>
+          <path d="M18 90H44M54 96H90M26 102H64" stroke="#a9cbe0" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M22 66C24 52 30 48 34 62M30 64C34 50 40 50 40 64" stroke="#3d5f36" stroke-width="3" fill="none" stroke-linecap="round"/>
+        </g>
+        <clipPath id="ld-c1"><path d="M10 10L60 10L60 28C61 31 71 25 72 35C71 45 61 39 60 42L60 60L42 60C39 61 45 71 35 72C25 71 31 61 28 60L10 60L10 10Z"/></clipPath>
+        <clipPath id="ld-c2"><path d="M60 10L110 10L110 60L92 60C89 59 95 49 85 48C75 49 81 59 78 60L60 60L60 42C61 39 71 45 72 35C71 25 61 31 60 28L60 10Z"/></clipPath>
+        <clipPath id="ld-c3"><path d="M10 60L28 60C31 61 25 71 35 72C45 71 39 61 42 60L60 60L60 78C59 81 49 75 48 85C49 95 59 89 60 92L60 110L10 110L10 60Z"/></clipPath>
+        <clipPath id="ld-c4"><path d="M60 60L78 60C81 59 75 49 85 48C95 49 89 59 92 60L110 60L110 110L60 110L60 92C59 89 49 95 48 85C49 75 59 81 60 78L60 60Z"/></clipPath>
+        <clipPath id="ld-all"><rect x="10" y="10" width="100" height="100"/></clipPath>
+      </defs>
+      <rect class="ld-slot" x="10" y="10" width="100" height="100" rx="2"/>
+      <g class="ld-piece" style="--x:-34px;--y:-26px;--r:-14deg;--d:0s"><use href="#ld-art" clip-path="url(#ld-c1)"/><path class="ld-edge" d="M10 10L60 10L60 28C61 31 71 25 72 35C71 45 61 39 60 42L60 60L42 60C39 61 45 71 35 72C25 71 31 61 28 60L10 60L10 10Z"/></g>
+      <g class="ld-piece" style="--x:34px;--y:-30px;--r:12deg;--d:.22s"><use href="#ld-art" clip-path="url(#ld-c2)"/><path class="ld-edge" d="M60 10L110 10L110 60L92 60C89 59 95 49 85 48C75 49 81 59 78 60L60 60L60 42C61 39 71 45 72 35C71 25 61 31 60 28L60 10Z"/></g>
+      <g class="ld-piece" style="--x:-30px;--y:32px;--r:10deg;--d:.44s"><use href="#ld-art" clip-path="url(#ld-c3)"/><path class="ld-edge" d="M10 60L28 60C31 61 25 71 35 72C45 71 39 61 42 60L60 60L60 78C59 81 49 75 48 85C49 95 59 89 60 92L60 110L10 110L10 60Z"/></g>
+      <g class="ld-piece" style="--x:32px;--y:30px;--r:-12deg;--d:.66s"><use href="#ld-art" clip-path="url(#ld-c4)"/><path class="ld-edge" d="M60 60L78 60C81 59 75 49 85 48C95 49 89 59 92 60L110 60L110 110L60 110L60 92C59 89 49 95 48 85C49 75 59 81 60 78L60 60Z"/></g>
+      <g clip-path="url(#ld-all)"><rect class="ld-shine" x="-30" y="0" width="34" height="120" fill="url(#ld-shine)"/></g>
+    </svg>
+    <p id="loading-text">Laying out the pieces…</p>
+  </div></div>
 
   <dialog id="guide" aria-label="Guide"></dialog>
 
