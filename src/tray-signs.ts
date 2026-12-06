@@ -2,7 +2,7 @@
 import type { TrayKind } from './core/trays';
 
 const K = '#2b1840', S = '#8fd8ff', B = '#3f8cff', G = '#2fc878', P = '#ff7db8', T = '#c98a4b', W = '#fff8e6', O = '#ff9a2e', V = '#9a63ff', M = '#c7cede';
-const line = 'stroke="#2b1840" stroke-width="2"';
+const line = `stroke="${K}" stroke-width="2"`;
 /** A canvas cut in n parts across (or down), part k of them filled. */
 const part = (k: number, n: number, down = false) => {
   const L = 28, D = 20, o = 2, p = 6, s = L / n;

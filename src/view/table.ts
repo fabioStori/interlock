@@ -855,15 +855,14 @@ export class TableView {
     const g = this.regions, { round } = this, { cols } = this.cut;
     if (!g) return;
     const open = (cells: ReadonlySet<number>) => [...cells].filter((p) => round.layout.has(p) && !round.table.clusterOf(p).locked).length;
-    const asked = round.commission.size && open(round.commission) ? round.commission : null, lent = round.borrowed.size && open(round.borrowed) ? round.borrowed : null;
-    const key = `${round.level}:${round.sleeping.map((s) => s.kind).join()}:${!!asked}:${round.spoiled}:${!!lent}`;
+    const asked = round.commission.size && open(round.commission) ? round.commission : null;
+    const key = `${round.level}:${round.sleeping.map((s) => s.kind).join()}:${!!asked}:${round.spoiled}`;
     if (key === this.regionsKey) return;
     this.regionsKey = key;
     for (const c of g.removeChildren()) c.destroy({ children: true });
     const marked = [
       ...round.sleeping.map((s) => ({ cells: s.cells, color: KIND_COLORS[s.kind], name: ALIVE[s.kind].name, text: ALIVE[s.kind].text, top: false })),
       ...(asked ? [{ cells: [...asked], color: round.spoiled ? 0x9b968f : GOLD, name: round.spoiled ? 'Commission lost' : 'Commission', text: round.spoiled ? 'a mistake was made here' : 'no mistakes, nothing grey', top: true }] : []),
-      ...(lent ? [{ cells: [...lent], color: 0x7fd1ff, name: 'Borrowed', text: '20 paint a piece', top: true }] : []),
     ];
     for (const s of marked) {
       const { color } = s, set = new Set(s.cells);
@@ -879,7 +878,7 @@ export class TableView {
       this.partCells.set(part, set);
       part.addChild(trace(new Graphics()).stroke({ width: 8, color: 0x15102b, alpha: 0.4, cap: 'round' }), trace(new Graphics()).stroke({ width: 4, color, cap: 'round' }));
       g.addChild(part);
-      // Living parts are named in the middle; a commission and a borrowed part at their top, so that names do not cover each other.
+      // Living parts are named in the middle; a commission at its top, so that names do not cover each other.
       const mid = this.middle(s.cells), far = (p: number) => Math.hypot((p % cols) + 0.5 - mid[0], (s.top ? Math.floor(p / cols) * 4 : Math.floor(p / cols) + 0.5 - mid[1]));
       const at = s.cells.reduce((a, p) => (far(p) < far(a) ? p : a));
       const tag = regionTag(s.name, this.tall ? '' : s.text, color);

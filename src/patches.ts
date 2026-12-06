@@ -3,6 +3,20 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.45', date: '6 December 2026', title: 'A new tutorial, a tidier game, and Safari',
+    notes: [
+      'The tutorial is three paintings, like the start of a campaign: placing, joining and how a placement scores, with the names of each speed (Quick, Brilliant, Masterstroke); then the Splash, the Stroke and the Swatch, played on the table; then the shop, with 10 coins to spend, and the first painting of an act, with the Crows, a clock and a goal.',
+      'Played once, the Tutorial button on the title offers any of its three paintings.',
+      'What the tutorial teaches is no longer explained again before your first paintings. The rule of each act is still shown before its painting.',
+      'The guide’s speed bonus and the tutorial’s last card take their times from the game itself, so they always agree with it.',
+      'In a browser with no sound engine the game used to stop on the title, before the tutorial. It now plays on in silence; older iPhones get their sounds the old way.',
+      'Holding a finger on the table no longer opens the iPhone’s menu for images, and text boxes still take typing in Safari.',
+      'The guide and the cards fit the screen in Safari on phones, under its address bar.',
+      'The last of Borrowed sky, taken out in v0.27, is gone: paintings once hung under a borrowed name hang under their own again.',
+      'Code no longer used is gone, so later changes have less to break.',
+    ],
+  },
+  {
     version: 'v0.44', date: '5 December 2026', title: 'The magpies seen coming',
     notes: [
       'Two players: a flock of birds crosses the table a moment before the magpies strike, on the paintings of Builder and Warden and in The Magpies, as the crows do for one player.',

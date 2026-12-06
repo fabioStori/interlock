@@ -4,7 +4,7 @@ import { BUILT_IN, readTwists } from '../src/core/twists';
 import { bossOf, gentle, practiceText } from '../src/core/items';
 import { daily } from '../src/core/daily';
 import { regionsOf, SKY_SECONDS, type Kind } from '../src/core/living';
-import { areaOf, borrowable, graftedCells, graftsFor, mixTitle } from '../src/core/mix';
+import { areaOf, graftedCells, graftsFor } from '../src/core/mix';
 import { markedPieces, partsOn, type Marks } from '../src/core/marks';
 import { makeLayout } from '../src/core/layout';
 import { buy, collect, emptyMuseum, hangIn, nextPrice, OPENING_GIFT, pair, perksOf, rate, readMuseum, waiting, type Piece } from '../src/core/museum';
@@ -147,15 +147,7 @@ describe('the painting comes alive', () => {
   });
 });
 
-describe('borrowed sky', () => {
-  it('borrowed pieces pay double paint', () => {
-    const r = make({ borrowed: [0] }), s = make();
-    unpack(r); unpack(s);
-    const a = kind(home(r, 0), 'slam')!, b = kind(home(s, 0), 'slam')!;
-    expect(a.chips - b.chips).toBe(10);
-    expect(a.parts.borrowed).toBe(10);
-    expect(a.borrowed).toBe(10);
-  });
+describe('parts from another painting', () => {
   // A 3 × 6 board over a 600 × 300 image: each piece is 4 mark columns wide and 6 mark rows high.
   const layout = makeLayout(3, 6), on = (m: Marks) => partsOn(m, 600, 300, layout);
   it('a face is taken whole, and sky stops where a figure stands', () => {
@@ -182,13 +174,12 @@ describe('borrowed sky', () => {
     expect(g.grafts[0]!.to).toMatchObject({ x: 1, w: 1, h: expect.closeTo(4 / 3) }); // their face, scaled to cover this one
     expect(graftsFor('face', tiny, other, layout)).toBe(null);
   });
-  it('offers each part from the painting that fits it best, and asks for figures first', () => {
+  it('a patron asks for a part both paintings have, figures first', () => {
     const mine = on({ sky: [[0, 0, 24, 6]], figure: [[8, 6, 4, 12]] });
     const a = { id: 'a', parts: on({ sky: [[0, 0, 8, 6]] }) }, b = { id: 'b', parts: on({ sky: [[0, 0, 24, 6]], figure: [[0, 6, 4, 12]] }) };
-    expect(borrowable(mine, layout, [a, b]).map((x) => [x.kind, x.from])).toEqual([['sky', 'b'], ['figure', 'b']]);
+    expect(graftsFor('sky', mine, a.parts, layout)).not.toBe(null);
     expect(areaOf(mine, b.parts, layout)).toBe('figure');
     expect(areaOf(mine, on({}), layout)).toBe(null);
-    expect(mixTitle('Wheat Field', { kind: 'sky', from: 'b' }, 'Hokusai')).toBe('Wheat Field, with a sky by Hokusai');
   });
 });
 

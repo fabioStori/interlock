@@ -6,7 +6,7 @@ import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standin
 import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
 import { DIFFICULTIES, difficultyOf, isDifficulty, PRESETS, type DifficultyId } from './core/difficulty';
-import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, creditLine, type DuoAt, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, swappable, type Challenge } from './core/duo';
+import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, creditLine, type DuoAt, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, swappable } from './core/duo';
 import { lessonHtml, lessonsAt, nameTag, newRules, tagged, type Fresh } from './duo-lessons';
 import { booster, curio, SHELVES, type Boss, type ShelfId } from './core/items';
 import type { Commission } from './core/mix';
@@ -468,7 +468,7 @@ export class DuoUi {
     Object.assign(mine, { curios: c.run.curios, polish: c.run.polish, memo: c.run.memo });
     const n = s.newEpoch();
     this.asked = x.commission;
-    const round = this.play(mine, picture, art, extra.title, s.tall);
+    const round = this.play(mine, picture, art, s.tall);
     if (!round) return;
     s.send({ t: 'paint', n, camp: this.snap(), spec: packed, tall: s.tall, names: s.names, swap: this.swapped });
     const { view } = this.host;
@@ -503,12 +503,12 @@ export class DuoUi {
     if (!this.still(t)) return;
     Object.assign(spec, { curios: c.run.curios, polish: c.run.polish, memo: c.run.memo });
     this.asked = x.commission;
-    if (!this.play(spec, extra.picture, art, extra.title, m.tall === true)) return;
+    if (!this.play(spec, extra.picture, art, m.tall === true)) return;
     s.sayReady();
     this.opening(true);
   }
 
-  private play(spec: RoundSpec, picture: Picture, art: Art, title: string | null, tall: boolean): Round | null {
+  private play(spec: RoundSpec, picture: Picture, art: Art, tall: boolean): Round | null {
     const s = this.session!, c = this.c!, { view } = this.host, boss = this.bossAt();
     let round: Round;
     try { round = new Round(spec); } catch (e) { console.error(e); this.broken(); return null; }
@@ -526,7 +526,7 @@ export class DuoUi {
     view.hideHomes = blind;
     const levels = spec.levels!.length, act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
     this.host.begin({
-      round, run: c.run, info: art, picture, title, boss: !!boss, sketch: blind ? 0 : [0.5, 0.45, 0.4][Math.min(act, 2)]!,
+      round, run: c.run, info: art, picture, boss: !!boss, sketch: blind ? 0 : [0.5, 0.45, 0.4][Math.min(act, 2)]!,
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
       note: () => [`Level ${round.level + 1} of ${levels}`, challengeNames(this.at(c.index, c)), round.sorting ? `Trays: ${round.trays.map((t) => TRAY_NAMES[t.kind]).join(' · ')}` : '', boss?.text].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),

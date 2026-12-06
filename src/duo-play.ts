@@ -224,7 +224,7 @@ export class Session {
         if (r.over || r.between) { t.move(c, h.fromX, h.fromY); return true; }
         t.move(c, r.reachX(p, c, x), y);
         v.apply(() => {
-          const ev = r.drop(c, p, { x: h.fromX, y: h.fromY });
+          const ev = r.drop(c, p);
           if (ev.some((e) => e.type === 'mistake' || e.type === 'back' || e.type === 'twin')) t.move(c, h.fromX, h.fromY); // bounces back
           const kept = ev.find((e) => e.type === 'kept');
           if (kept && (!this.link || p === this.me)) v.note(kept.why === 'full' ? 'That tray is full' : `Not ${NOT_NAMES[r.trays[kept.tray]?.kind ?? 'rest']}${kept.seconds ? ` · −${-kept.seconds} seconds` : ''}`, c.x + (kept.piece % r.board.cols) + 0.5, c.y + Math.floor(kept.piece / r.board.cols) + 0.5);

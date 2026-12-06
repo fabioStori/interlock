@@ -16,7 +16,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
 import { perksOf } from './core/museum';
-import { bossDown, earnNote, feats, gallery, hang, noteFeats, opened, keep, nameMix, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readMuseumStore, readSave, twists, wardrobe, writeSave } from './store';
+import { bossDown, earnNote, feats, gallery, hang, noteFeats, opened, keep, keepChoice, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readMuseumStore, readSave, twists, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -49,8 +49,6 @@ export interface Begin {
   aim: () => string;
   /** The painting's rules in pictures, for the pause card. */
   rules?: () => string;
-  /** The name of a painting mixed with another, for the reference. */
-  title?: string | null;
   /** Takes as long as it takes. */
   clockless?: boolean;
 }
@@ -81,8 +79,6 @@ export class CampaignUi {
   private picture: Picture | null = null;
   /** Mise en abyme: the last painting is a wall of this campaign's, shown under its own name. */
   private wall: Art | null = null;
-  /** A painting with a borrowed part hangs under its own name. */
-  private mixName: string | null = null;
 
   constructor(host: Host) { this.host = host; }
 
@@ -246,7 +242,6 @@ export class CampaignUi {
     const board = { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, parts: walled ? noParts() : c.parts(x), cutSeed: c.boardSeed, cut: x.cut };
     const extra = await extrasFor(on, { ...board, commission: walled ? undefined : x.commission });
     const picture = extra.picture;
-    this.mixName = extra.title;
     const time = ask.whole('time', 1, 9999), levels = c.levels(x, picture.colors);
     if (time) for (const l of levels) l.time = time;
     const round = new Round({
@@ -258,7 +253,7 @@ export class CampaignUi {
     this.picture = picture;
     const act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
     this.host.begin({
-      round, run: c.run, info: art, picture, title: extra.title, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
+      round, run: c.run, info: art, picture, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
       name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
       note: () => [`Level ${round.level + 1} of ${levels.length}`, boss?.text ?? practice].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
@@ -299,7 +294,7 @@ export class CampaignUi {
       if (this.round !== r) return;
       const boss = c.boss(), goal = r.spec.target, asked = c.canvas?.commission, before = feats(), o = c.finish(r);
       const unlock = o.met && boss ? bossDown() : null;
-      if (o.met && !this.wall) { hang(painted.id, o.gold ? 'gold' : 'patched'); nameMix(painted.id, this.mixName); }
+      if (o.met && !this.wall) { hang(painted.id, o.gold ? 'gold' : 'patched'); }
       noteFeats(c.beaten, o.met && r.mistakes === 0);
       const starts = opened(before).map((s) => `<p class="opened">A new way to begin a campaign: <b>${esc(s.name)}</b>. Choose it when you set up the next one.</p>`).join('');
       const patron = o.met && asked && r.commission.size ? commissionResult(asked, r.commissionKept, r.spoiled) : '';
@@ -309,7 +304,7 @@ export class CampaignUi {
       this.save();
       logPainting({ painting: c.index + 1, id: painted.id, boss: boss?.id ?? null, canvas: c.canvas?.shape, split: c.canvas?.split, goal, score: r.score, met: o.met, gold: o.gold, patched: r.patched.length, mistakes: r.mistakes, joins: r.joins, slams: r.slams, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...c.run.curios], boosters: [...c.run.boosters] });
       const advice = o.met ? null : adviceFor(r, c.run);
-      view.after(0.3, () => this.result(o, this.mixName ? { ...painted, title: this.mixName } : painted, goal, unlock, o.met && boss ? boss.name : null, advice, told));
+      view.after(0.3, () => this.result(o, painted, goal, unlock, o.met && boss ? boss.name : null, advice, told));
     }, { theme: themeOf([collection(c.collection).tag, ...(painted.tags ?? [])]), fireworks: c.last ? 2 : c.boss() ? 1 : 0 });
   }
 

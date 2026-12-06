@@ -76,15 +76,6 @@ export function hang(id: string, frame: Frame): void {
   if (g[id] !== 'gold') store(GALLERY, { ...g, [id]: frame });
 }
 
-const MIXES = 'interlock.mixes';
-/** Names of hung paintings that have a borrowed part. */
-export const mixes = (): Record<string, string> => stored(MIXES, {});
-/** A painting hangs under the name of its last mix, or its own. */
-export function nameMix(id: string, name: string | null): void {
-  const { [id]: _, ...rest } = mixes();
-  store(MIXES, name ? { ...rest, [id]: name } : rest);
-}
-
 interface Wardrobe { bosses: number; look: Worn; mine: Mine }
 export function wardrobe(): Wardrobe {
   const w = stored<Partial<Wardrobe>>(LOOKS, {}), bosses = Number.isFinite(w.bosses) ? Math.max(0, w.bosses!) : 0, have = unlocked(bosses);
@@ -126,7 +117,6 @@ export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<
 const TWISTS = 'interlock.twists', MUSEUM = 'interlock.museum';
 /** Ideas on trial that are switched on, and those every campaign has. The address can add more with ?try=. */
 export const twists = (): Set<TwistId> => new Set([...readTwists(stored<unknown>(TWISTS, []), typeof location === 'undefined' ? '' : location.search), ...BUILT_IN]);
-export const trying = (id: TwistId): boolean => twists().has(id);
 export const keepTwists = (on: Iterable<TwistId>): void => store(TWISTS, [...on].filter((id) => !BUILT_IN.includes(id)));
 /** Hours that have passed, as far as the museum knows: ?visitors=H pretends more have. */
 export const museumNow = (): number => Date.now() + (typeof location === 'undefined' ? 0 : Math.max(0, Number(new URLSearchParams(location.search).get('visitors')) || 0) * 3.6e6);

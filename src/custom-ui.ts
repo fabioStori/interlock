@@ -1,5 +1,4 @@
 // Custom games and the daily challenge: the form, one painting by its rules, and the result.
-import { sounds } from './audio/sounds';
 import type { Host } from './campaign-ui';
 import { customHtml, customResultHtml, dailyHtml, dailyResultHtml, num, plural } from './cards';
 import { marksOn, partsOf, type Art } from './core/campaign';
@@ -104,7 +103,7 @@ export class CustomUi {
     host.show(run, 'custom');
     const level = () => (levels.length > 1 ? `Level ${round.level + 1} of ${levels.length}` : '');
     host.begin({
-      round, run, info: art, picture, title: extra.title, sketch: 0.45, name: boss?.name ?? (this.day ? 'Daily' : 'Custom'), boss: !!boss, clockless: !c.secs,
+      round, run, info: art, picture, sketch: 0.45, name: boss?.name ?? (this.day ? 'Daily' : 'Custom'), boss: !!boss, clockless: !c.secs,
       note: () => [level() || SPLITS[0]![1], boss?.text].filter(Boolean).join('\n'),
       rules: () => (boss ? rulesHtml(boss.rules, boss.by) : ''),
       aim: () => `<p>${c.goal ? `Reach <b>${num(c.goal)}</b> points. ${num(round.score)} so far.` : 'Place every piece.'}${c.secs ? '' : ' There is no clock.'}</p>`,

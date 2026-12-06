@@ -4,31 +4,30 @@ import { PACE, STANDARD, type Art } from './core/campaign';
 import { COLLECTIONS } from './core/collections';
 import { CUTS, CUT_NAMES } from './core/cut';
 import { ALIKE_HELP, DIFFICULTIES, HELP_SPARES, PRESETS, RULE_NAMES, STEPS, type Rules } from './core/difficulty';
-import { GESSO, PRIMED } from './core/round';
+import { GESSO, GRADES, PRIMED } from './core/round';
 import { ALL_BOSSES, BOARDS } from './core/custom';
-import { BOOSTERS, booster, BOSSES, bossOf, curio, fill, SHELVES, VILLAINS, type ShelfId } from './core/items';
+import { BOOSTERS, booster, BOSSES, bossOf, curio, fill, modsFor, SHELVES, VILLAINS, type ShelfId } from './core/items';
 import { CHALLENGES, type Challenge } from './core/duo';
 import { REST_SECONDS, TRAY_NAMES, WRONG_SECONDS } from './core/trays';
 import { ROUNDS } from './core/run';
 import { say } from './device';
 import { shelfIcon, tile } from './icons';
+import { GRADE_NAMES, speedLine } from './tutorial';
+
+const GRADE_COLORS: Record<string, string> = { masterstroke: 'pink', brilliant: 'gold', quick: 'green' };
 import { LOOK_ORDER } from './view/looks';
 
 const SNAPSHOT = '5 December 2026';
 
-export const COACH_STEPS = [
-  { title: 'place a piece', text: 'Drag the glowing piece onto its outline on the canvas. <b>Placing</b> pieces scores. While you hold one, words and marks fade so you can see.' },
-  { title: 'join two pieces', text: 'Stay off the canvas this time. Drag one glowing piece to the outline <b>beside the other</b>. <b>Joins</b> fill the <b>palette</b>.' },
-  { title: 'use the palette', text: 'Now place the joined pieces on the canvas. That scores <b>all the paint on the palette</b>, and more pieces at once multiply it.' },
-  { title: 'use a bonus piece', text: 'Playing well earns <b>bonus pieces</b>. Place the piece with the mark to set it off: it <b>paints in</b> others for you.' },
-] as const;
-
+/** The tutorial's last card: everything it taught, in short. */
 export const readyHtml = (go: string, withTitle: boolean): string => `<h2>The rules in short</h2>
   <ul><li><b>Reach the goal</b> before the clock runs out. The clock starts with your first piece.</li>
-  <li><b>Be quick.</b> Every fit adds to the flow, which raises your multiplier. Stop, and it dries.</li>
-  <li><b>Be right.</b> A wrong drop costs the palette, half the flow and 3 seconds. Parking a piece on clear table is free.</li>
-  <li><b>Look-alikes are forgiven.</b> Drop a piece on the place of one that looks just like it, and it comes back at no cost.</li>
-  <li><b>Use your supplies.</b> Each works once: ${say('click it, or press its number', 'tap it. Hold it to read what it does')}.</li>
+  <li><b>Join, then place.</b> Joins fill the palette; a placement scores <b>paint × multiplier</b>, and more pieces at once raise the multiplier.</li>
+  <li><b>Be quick.</b> ${speedLine()}. Every fit adds to the flow, which raises the multiplier; stop, and it dries.</li>
+  <li><b>Be right.</b> A wrong drop costs the palette, half the flow and ${modsFor([]).mistakeTime} seconds. Parking a piece on clear table is free, and a look-alike’s place is forgiven.</li>
+  <li><b>Bonus pieces.</b> A 2×2 block earns a <b>Splash</b>, 5 pieces at once a <b>Swatch</b>, every 4th fit a <b>Stroke</b>.</li>
+  <li><b>Shop between paintings.</b> Tools are always on; supplies work once: ${say('click one, or press its number', 'tap one. Hold it to read what it does')}.</li>
+  <li><b>Each act ends with a boss</b>, and the paintings before it practise its rule. Pictures show a rule before its painting.</li>
   <li><b>Forgot a rule?</b> ${say('Press <kbd>G</kbd> for the guide', 'Tap <b>Pause</b>, then <b>Guide</b>')}. It stops the clock.</li></ul>
   <div class="row">${withTitle ? '<button class="quiet" id="home">Main menu</button>' : ''}<button class="big-btn" id="go">${go}</button></div>`;
 
@@ -55,7 +54,7 @@ const basics = () => [
   <p>Tools then change both, from left to right.</p>`),
   part('Palette', '<p>Each join adds <b>10</b> paint and its speed bonus. Your next placement scores all of it, so fill it, then place something big.</p>'),
   part('Speed bonus', `<p>Time since your last fit. A fit is a join or a placement.</p>
-  <dl><dt style="color:var(--pink)">Masterstroke</dt><dd>within 1.3s: <b>+30</b> paint</dd><dt style="color:var(--gold)">Brilliant</dt><dd>within 2.3s: <b>+18</b></dd><dt style="color:var(--green)">Quick</dt><dd>within 3.6s: <b>+8</b></dd></dl>`),
+  <dl>${GRADES.map(([s, g, paint]) => `<dt style="color:var(--${GRADE_COLORS[g]})">${GRADE_NAMES[g as keyof typeof GRADE_NAMES]}</dt><dd>within ${s}s: <b>+${paint}</b> paint</dd>`).join('')}</dl>`),
   part('Flow', '<p>Each fit adds 1 step, up to 20, and refills the bar. The bar lasts about 4.5s, less as the flow grows. Once it is dry, you lose steps until your next fit.</p>'),
   part('Mistakes', '<p>A wrong place on the canvas, or against a piece it doesn’t fit. You lose the <b>palette</b>, <b>half the flow</b> and <b>3 seconds</b>. Parking on clear table is free.</p>'),
   part('Painted in for you', `<p>Pieces you did not place by hand. Some tools pay for them.</p>${dl([
@@ -123,7 +122,7 @@ const controls = () => [
   part('Keys', dl([['Drag', 'Move a piece'], ['<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>…', 'Use a supply'], ['<kbd>E</kbd>', 'Eyes on or off'], ['<kbd>Space</kbd>', 'Sign it (Arcade)'], ['<kbd>Esc</kbd> <kbd>P</kbd>', 'Pause'], ['<kbd>G</kbd>', 'This guide']])),
   part('Buttons', dl([['The main menu', 'The campaign on top, with its ten paintings: <b>Start a campaign</b>, or <b>Continue</b> one, with <b>New campaign</b> beside it to begin again. Below it two players, the daily challenge, arcade and custom; then the tutorial, this guide, the gallery, looks and settings'], ['Settings', 'Volume for all sound, the music and the effects, each on its own, <b>Less motion</b>: fewer sparks, and no shaking, bouncing or swaying, and <b>Picture lessons</b>: a painting’s rules in pictures before it starts'], ['Pause', 'Stops the clock and hides the table. When the painting has rules of its own, it shows them in pictures'], ['The painting’s name', 'With ⓘ beside it, opens its rules in pictures'], ['Guide', 'Stops the clock and opens here']])),
   part('Gallery and looks', '<p>The <b>gallery</b> hangs every painting whose goal you reached in a campaign. Open one to read its label; the notes of themed campaigns are at the end. <b>Looks</b> change the whole scene; each beaten boss hands over the next one.</p>'),
-  part('Tutorial', '<p>Four steps, about a minute, no clock. Start it from the title at any time: it leaves a saved campaign alone.</p>'),
+  part('Tutorial', '<p>Three paintings, a few minutes: placing, joining and scoring; the bonus pieces; then the shop, and the start of an act with its rule, a clock and a goal. It plays before your first game. Start it from the title at any time, from any of its paintings: it leaves a saved campaign alone.</p>'),
 ];
 
 const ids = (list: readonly string[]) => `<p class="ids">${list.map((x) => `<code>${x}</code>`).join(' ')}</p>`;

@@ -136,7 +136,7 @@ export const nameTag = (names: readonly string[], p: number): string => `<b clas
 export const tagged = (html: string): string => html.replace(/<\/b>’s\b/g, '’s</b>');
 
 /** The boss's twist on the act's rule, in one picture. */
-function twist(at: DuoAt, who: Who, oneScreen: boolean): Lesson {
+function twist(at: DuoAt, oneScreen: boolean): Lesson {
   const b = bossOf(CHALLENGES[at.act].boss)!, { name, text } = oneScreen && b.one ? b.one : b;
   const { i, swap = false } = at, lead = leadAt(i, swap), A = PLAYER_CSS[lead]!, B = PLAYER_CSS[1 - lead]!, f = firstAt(swap), P0 = PLAYER_CSS[f]!, P1 = PLAYER_CSS[1 - f]!;
   const line = (x: number) => `<line x1="${x}" y1="4" x2="${x}" y2="96" stroke="#fff" stroke-width="3" stroke-dasharray="6 4"/>`;
@@ -156,6 +156,6 @@ function twist(at: DuoAt, who: Who, oneScreen: boolean): Lesson {
 
 /** The pictures of one rule, as three steps, or of the boss's twist on it. */
 export function lessonHtml(c: Fresh, at: DuoAt, names: readonly string[], oneScreen = false): string {
-  const who: Who = (p) => nameTag(names, p), l = c === 'boss' ? twist(at, who, oneScreen) : lesson(c, at, who);
+  const who: Who = (p) => nameTag(names, p), l = c === 'boss' ? twist(at, oneScreen) : lesson(c, at, who);
   return `<div class="lesson" data-lesson="${c}"><b class="kicker">${esc(l.title)}</b><ol>${l.steps.map(([pic, text]) => `<li>${pic}<p>${tagged(text)}</p></li>`).join('')}</ol></div>`;
 }

@@ -1,6 +1,6 @@
 // A campaign: ten paintings from one box, three levels each, a shop after each painting, two covered canvases to choose from.
 import { collection, paintingsIn } from './collections.ts';
-import type { Borrow, Commission } from './mix.ts';
+import type { Commission } from './mix.ts';
 import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { USUAL, readRules, type Rules } from './difficulty.ts';
 import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, type Boss, type BossRules, type Curio, type ShelfId } from './items.ts';
@@ -58,8 +58,8 @@ export const PACE = [0.28, 0.6] as const;
 export interface Art { id: string; title: string; artist: string; date: string; file: string; subject: string; w: number; h: number; marks: Marks; /** The track it plays, if not its own. */ music?: string; /** The collections it hangs in. */ tags?: string[]; /** For its label on the wall. */ facts?: string[] }
 export type Reward = { kind: 'coins'; coins: number } | { kind: 'booster'; id: string } | { kind: 'reroll' } | { kind: 'curios'; ids: string[] };
 export interface Canvas { art: number; shape: Shape; split: 'fitted' | 'outside'; special: boolean; cut?: CutStyle; goal: number; secs: [number, number, number]; reward: Reward;
-  /** Ideas on trial: a patron's request, and the part borrowed (null when none was wanted). */
-  commission?: Commission; borrow?: Borrow | null }
+  /** A patron's request, when one was made. */
+  commission?: Commission }
 export interface Hung { id: string; score: number; gold: boolean; /** The goal was met. */ met?: boolean }
 export type Phase = 'choice' | 'level' | 'shop' | 'done';
 export interface Save {

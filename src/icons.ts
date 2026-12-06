@@ -1,5 +1,5 @@
 // Every tool, supply and counter service as a small drawing, on a tile coloured by its kind.
-import { BOOSTERS, TRIAL_SUPPLIES, curio, booster, fill, shelfOf, SHELVES, type ShelfId } from './core/items';
+import { BOOSTERS, TRIAL_SUPPLIES, curio, booster, fill, shelfOf, type ShelfId } from './core/items';
 
 const R = '#ff5a4f', O = '#ff9a2e', Y = '#ffd23f', G = '#2fc878', B = '#3f8cff', V = '#9a63ff', P = '#ff7db8', W = '#fff8e6', K = '#2b1840', T = '#c98a4b', S = '#8fd8ff', M = '#c7cede';
 const f = (d: string, fill: string, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
@@ -112,6 +112,5 @@ export function tile(id: string, level = 1, badge = true): string {
   const grade = isSupply && level > 1 ? ` lv${Math.min(3, level)}` : ''; // a supply raised: ultramarine, then gilded
   return `<span class="tile kind-${shelfOf(id)}${grade}">${art(id)}${text ? `<i class="badge">${text}</i>` : ''}</span>`;
 }
-export const kindName = (id: string): string => SHELVES[shelfOf(id)].name;
 /** Three dots, filled up to the level. */
 export const pips = (level: number): string => `<span class="pips" role="img" aria-label="Level ${level} of 3">${[1, 2, 3].map((n) => `<i class="${n <= level ? 'on' : ''}"></i>`).join('')}</span>`;

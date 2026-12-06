@@ -1,4 +1,4 @@
-// Mixing paintings: a part borrowed from a painting you hung, and a patron's commission. Pure rules, no DOM.
+// Mixing paintings: a patron's commission, a part of this painting from another one. Pure rules, no DOM.
 // A sky takes the place of a sky, a green field of a green field, a whole face of a whole face: the other painting's part is moved and scaled onto this one's.
 import { LEAST_CELLS } from './living.ts';
 import type { Layout } from './layout.ts';
@@ -6,13 +6,9 @@ import { AREAS, PARTS, type Area, type Box, type Part, type Parts, type Thing } 
 
 /** What a gold piece of a wall of paintings adds. */
 export const GOLD_LEAF = 25;
-/** What a borrowed piece adds on top of the 10 every piece pays: double paint. */
-export const BORROWED_PAINT = 10;
 /** What a commission done with no mistakes and nothing grey pays. */
 export const COMMISSION_PRIZE = 3;
 
-/** A part of this painting taken from another. */
-export interface Borrow { kind: Part; from: string }
 /** A patron's request: a part of this painting from another one. */
 export interface Commission { from: string; area: Part; prize: number }
 /** A part saved by an older version may no longer exist. */
@@ -28,21 +24,17 @@ export const KIND_WORDS: Record<Part, { the: string; a: string }> = {
   face: { the: 'The faces', a: 'faces' },
 };
 
-/** The name a painting with a borrowed part hangs under. */
-export const mixTitle = (title: string, b: Borrow, artist: string): string => `${title}, with ${KIND_WORDS[b.kind].a} by ${artist}`;
-
 /** A piece of another painting set into this one: that painting is drawn so its box `from` lands on `to`, seen only through these cells. */
 export interface Graft { cells: number[]; from: Box; to: Box }
-/** At most this share of the board is borrowed. */
+/** At most this share of the board comes from another painting. */
 export const MOST_BORROWED = 0.6;
 /** No part is drawn larger or smaller than this, and a sky or sea is stretched at most this much one way. */
-const ZOOM_IN = 3.5, ZOOM_OUT = 0.3, STRETCH = 1.6;
+const ZOOM_IN = 3.5, STRETCH = 1.6;
 /** A face, figure or tree takes the place of one about its shape, drawn at most this much larger or smaller. */
 const SHAPE = 0.6, THING_IN = 2.5, THING_OUT = 0.4;
 /** Faces smaller than this share of a piece are too small to swap. */
 const FACE_SIDE = 0.5;
-/** Which parts are offered first, and asked for first. */
-const OFFER: Part[] = ['sky', 'face', 'figure', 'water', 'field', 'gold', 'tree'];
+/** Which parts are asked for first. */
 const ASK: Part[] = ['figure', 'face', 'sky', 'water', 'field', 'gold', 'tree'];
 
 /** The largest rectangle of whole cells in a set. */
@@ -125,30 +117,6 @@ export function graftsFor(kind: Part, mine: Parts, theirs: Parts, layout: Pick<L
 
 /** The cells a set of grafts takes. */
 export const graftedCells = (grafts: readonly Graft[]): number[] => sorted(grafts.flatMap((g) => g.cells));
-
-/** For each part of this painting, the other painting whose same part fits it best; at most four. */
-export function borrowable(mine: Parts, layout: Pick<Layout, 'rows' | 'cols' | 'cells'>, others: readonly { id: string; parts: Parts }[]): { kind: Part; from: string; grafts: Graft[]; cost: number }[] {
-  const out: { kind: Part; from: string; grafts: Graft[]; cost: number }[] = [];
-  for (const kind of OFFER) {
-    let best: { from: string; grafts: Graft[]; cost: number } | null = null;
-    for (const o of others) {
-      const g = graftsFor(kind, mine, o.parts, layout);
-      if (g && (!best || g.cost < best.cost)) best = { from: o.id, ...g };
-    }
-    if (best && out.length < 4) out.push({ kind, from: best.from, grafts: best.grafts, cost: best.cost });
-  }
-  return out;
-}
-
-/** The borrow that fits best: the least stretched for each piece it covers, a larger part winning a near tie, sky first when two fit as well. */
-export function bestBorrow(mine: Parts, layout: Pick<Layout, 'rows' | 'cols' | 'cells'>, others: readonly { id: string; parts: Parts }[]): Borrow | null {
-  let best: { b: Borrow; k: number } | null = null;
-  for (const b of borrowable(mine, layout, others)) {
-    const size = b.grafts.reduce((n, g) => n + g.cells.length, 0), k = b.cost / Math.max(1, size) - Math.min(0.15, size / 400);
-    if (!best || k < best.k - 1e-9) best = { b: { kind: b.kind, from: b.from }, k };
-  }
-  return best?.b ?? null;
-}
 
 /** The part a patron asks for: one both paintings have, figures first. */
 export function areaOf(mine: Parts, theirs: Parts, layout: Pick<Layout, 'rows' | 'cols' | 'cells'>): Part | null {

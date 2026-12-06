@@ -6,7 +6,7 @@ import { makeRng, type CutStyle } from './cut.ts';
 import { makeLayout, type Layout } from './layout.ts';
 import { SUBJECTS, type Subject } from './marks.ts';
 import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, type Kind } from './living.ts';
-import { BORROWED_PAINT, GOLD_LEAF } from './mix.ts';
+import { GOLD_LEAF } from './mix.ts';
 import { accepts, mostTrays, REST_SECONDS, slotsIn, SORT_SIDE, TRAY_TAB, trayBoxes, traysFor, WRONG_SECONDS, type Box, type Sort, type Tray } from './trays.ts';
 import { booster, bossOf, curio, LIT_NUMBERS, modsFor, powerOf, valueOf, type Boss, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
 
@@ -16,7 +16,7 @@ export type Grade = 'masterstroke' | 'brilliant' | 'quick' | '';
 export interface Blast { piece: number; kind: Special; targets: number[] }
 export type GameEvent =
   | { type: 'join'; pieces: number[]; size: number; chips: number; grade: Grade }
-  | { type: 'slam'; pieces: number[]; size: number; chips: number; mult: number; gained: number; grade: Grade; pot: number; blasts: Blast[]; curios: string[]; /** How the score was made up. */ parts: Parts; /** What borrowed pieces added, and gold ones. */ borrowed?: number; gilt?: number; /** Two players: who placed it, and whether it came after the other one's placement or moments after a pass. */ by?: number; tandem?: boolean; relay?: boolean }
+  | { type: 'slam'; pieces: number[]; size: number; chips: number; mult: number; gained: number; grade: Grade; pot: number; blasts: Blast[]; curios: string[]; /** How the score was made up. */ parts: Parts; /** What gold pieces added. */ gilt?: number; /** Two players: who placed it, and whether it came after the other one's placement or moments after a pass. */ by?: number; tandem?: boolean; relay?: boolean }
   | { type: 'mistake'; piece: number; seconds: number; potLost: number; forgiven: boolean; /** A fake was placed. */ forgery?: boolean }
   /** A fake went in the bin; the real piece comes back. */
   | { type: 'unmasked'; piece: number; chips: number; seconds: number }
@@ -65,7 +65,7 @@ export type GameEvent =
 export interface Settled { type: 'settled'; pieces: number[]; from: number; bonus: number; seconds: number; paid: number }
 /** How a placement's score is made up: the paint, then the multiplier. */
 export interface Parts {
-  palette: number; pieces: number; edges: number; speed: number; borrowed: number; gold: number; leaves: number; tools: number;
+  palette: number; pieces: number; edges: number; speed: number; gold: number; leaves: number; tools: number;
   flow: number; group: number; bonus: number; figures: number; toolsMult: number;
   /** A boss's share for a single piece. */
   solo: number;
@@ -113,8 +113,6 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   forgeries?: number;
   /** The part of the painting each cell belongs to, for a painting that comes alive. */
   living?: readonly (Kind | null)[];
-  /** Cells whose pieces come from a painting that was hung, and pay double paint. */
-  borrowed?: readonly number[];
   /** Cells a patron asked for from another painting: no mistakes there and none grey wins a prize. */
   commission?: readonly number[];
   /** Cells that pay more: gold paintings on a wall of them. */
@@ -189,7 +187,8 @@ export interface Bin { x: number; y: number; w: number; h: number }
 /** What tearing up a fake pays. */
 export const TORN_PAINT = 40, TORN_SECONDS = 3;
 
-const GRADES: [number, Grade, number][] = [[1.3, 'masterstroke', 30], [2.3, 'brilliant', 18], [3.6, 'quick', 8]];
+/** The speed bonus: within so many seconds of the last fit, its name and the paint it adds. */
+export const GRADES: readonly (readonly [number, Grade, number])[] = [[1.3, 'masterstroke', 30], [2.3, 'brilliant', 18], [3.6, 'quick', 8]];
 /** Table space beside the canvas, in cells; tighter on wide boards so pieces stay large. */
 export const sideOf = (cols: number): number => (cols >= 8 ? 2 : 2.5);
 export const MAX_COMBO = 20;
@@ -235,7 +234,6 @@ export class Round {
   private levelMistakes = 0;
   /** Mistakes a supply has made free on this section. */
   private pardons = 0;
-  private readonly eyes: Set<Eye>;
   /** Pieces Colour Eye can still number on this section; for Edge, Face and Tree Eye, lit pieces each can still number. */
   private toHold = 0;
   private toLight = new Map<Eye, number>();
@@ -302,7 +300,6 @@ export class Round {
   /** Parts finished on this level. */
   awake: Kind[] = [];
   private gilded: ReadonlySet<number>;
-  readonly borrowed: ReadonlySet<number>;
   readonly commission: ReadonlySet<number>;
 
   constructor(spec: RoundSpec) {
@@ -315,7 +312,6 @@ export class Round {
     this.mods.heat *= this.rules.heat ?? 1;
     this.mods.capacity += this.rules.capacity ?? 0;
     this.mods.strokeEvery *= this.rules.stroke ?? 1;
-    this.eyes = new Set(spec.curios.flatMap((id) => curio(id).eye ?? []));
     const from = spec.resume;
     if (from) Object.assign(this, { level: from.level, score: from.score, combo: from.combo, patched: [...from.patched], paces: from.paces, secondsLeft: from.secondsLeft, mistakes: from.mistakes });
     this.targetHit = this.score >= spec.target;
@@ -326,7 +322,6 @@ export class Round {
     this.giftRng = makeRng(spec.board.seed ^ 0x6f17);
     this.rewind();
     this.gilded = new Set(spec.gilded ?? []);
-    this.borrowed = new Set(spec.borrowed ?? []);
     this.commission = new Set(spec.commission ?? []);
     this.loadBoard(spec.board);
   }
@@ -864,8 +859,8 @@ export class Round {
   /** Ends the round early once the target is met. */
   cashIn(): GameEvent[] { return this.targetHit && !this.over && !this.spec.levels ? [this.finish()] : []; }
 
-  /** `player` is whose hand let go, when two play, and `from` where the group was picked up. */
-  drop(cluster: Cluster, player = 0, from?: { x: number; y: number }): GameEvent[] {
+  /** `player` is whose hand let go, when two play. */
+  drop(cluster: Cluster, player = 0): GameEvent[] {
     this.by = player;
     const touched = this.commission.size > 0 && cluster.members.some((p) => this.commission.has(p)), out = this.passes(player) ? this.pass(cluster) : this.aside(cluster) ? [{ type: 'back', piece: cluster.members[0]! } as GameEvent] : this.dropping(cluster);
     if (touched && out.some((e) => e.type === 'mistake')) this.spoiled = true;
@@ -1131,12 +1126,12 @@ export class Round {
     let seams = 0;
     for (const p of placed) for (const q of this.table.neighbours(p)) if (before.has(q)) seams++;
     const parts: Parts = {
-      palette: this.pot, pieces: 10 * placed.length, edges: 4 * seams, speed, borrowed: BORROWED_PAINT * placed.filter((p) => this.borrowed.has(p)).length,
+      palette: this.pot, pieces: 10 * placed.length, edges: 4 * seams, speed,
       gold: GOLD_LEAF * placed.filter((p) => this.gilded.has(p)).length, leaves: this.lush * placed.length,
       tools: this.mods.specialChips * auto + this.mods.fillPaint * (auto + (byHand ? 0 : lead.length)),
       flow: comboMult(Math.min(combo, this.cap)), group: size - 1, bonus: 2 * blasts.length, figures: this.lively, toolsMult: 0, solo: 1, own: 1,
     };
-    const tally = { chips: Math.max(0, parts.palette + parts.pieces + parts.edges + parts.speed + parts.tools + parts.borrowed + parts.gold + parts.leaves), mult: parts.flow + parts.group + parts.bonus + parts.figures };
+    const tally = { chips: Math.max(0, parts.palette + parts.pieces + parts.edges + parts.speed + parts.tools + parts.gold + parts.leaves), mult: parts.flow + parts.group + parts.bonus + parts.figures };
     const start = { ...tally }, memo = { ...this.spec.memo };
     const ctx: SlamContext = {
       size, block, line, placed, waiting: this.specials.size - blasts.length, filled: filled.size, beside, alone, closing, clock: this.clock + this.mods.fillTime * auto, clean: this.mistakesThisPainting === 0,
@@ -1186,7 +1181,7 @@ export class Round {
     this.score += gained;
     this.bestSlam = Math.max(this.bestSlam, gained);
     const briefs = this.briefProgress(placed, size);
-    const out: GameEvent[] = [{ type: 'slam', pieces: placed, size, chips: Math.round(w.chips), mult: w.mult, gained, grade, pot, blasts, curios: w.fired, parts, ...(parts.borrowed ? { borrowed: parts.borrowed } : {}), ...(parts.gold ? { gilt: parts.gold } : {}),
+    const out: GameEvent[] = [{ type: 'slam', pieces: placed, size, chips: Math.round(w.chips), mult: w.mult, gained, grade, pot, blasts, curios: w.fired, parts, ...(parts.gold ? { gilt: parts.gold } : {}),
       ...(this.spec.duo && byHand ? { by: this.by } : {}), ...(team.tandem ? { tandem: true } : {}), ...(team.relay ? { relay: true } : {}) }, ...briefs];
     this.wake(out);
     if (this.complete && !this.spec.levels) {
@@ -1259,6 +1254,8 @@ export class Round {
     if (kind === 'prism') return taught.includes('prism') || m.swatchFrom < 5 || m.swatches > 1;
     return true;
   }
+  /** The tutorial: a mark of this kind on a loose piece, where it would place something. */
+  grant(kind: Special): GameEvent[] | null { const out: GameEvent[] = []; return this.pushSpecial(out, kind) ? out : null; }
   private pushSpecial(out: GameEvent[], kind: Special): boolean {
     if (!this.allows(kind)) return false;
     const kinds: Special[] = kind === 'row' || kind === 'col' ? ['row', 'col'] : [kind];

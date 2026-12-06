@@ -269,15 +269,24 @@ test('a boss with rules of its own comes after them in pictures, and Got it star
   expect(errors).toEqual([]);
 });
 
+const step = (page: Page) => page.evaluate(() => `${document.body.dataset.part ?? ''}-${document.body.dataset.step ?? ''}`);
+/** Waits for the table to take a step, then presses Next. */
+const next = async (page: Page) => {
+  await page.waitForFunction(() => { const g = (window as any).__game; return !g.view.blocked && (!!g.view.aim?.(null) || ['score', 'crows', 'supply'].includes(document.body.dataset.step ?? '')); }, null, { timeout: 8000 });
+  await page.waitForTimeout(350);
+  await page.click('#coach-next');
+};
+
 test('the tutorial runs on a first visit, follows what the player does, and leads into round 1', async ({ page }) => {
   const errors = await open(page, '');
   await page.click('#go');
   await started(page);
   const coach = page.locator('#coach'), hint = () => page.evaluate(() => [...(window as any).__game.view.hint] as number[]);
-  await expect(coach).toContainText('Step 1 of 4');
+  await expect(coach).toContainText('Painting 1 of 3: First strokes');
+  await expect(page.locator('#coach-title')).toHaveText('Place a piece');
   await shot(page, '16-coach-1');
   await slam(page, (await state(page)).loose[0]!.p);
-  await expect(coach).toContainText('Step 2 of 4');
+  await expect(page.locator('#coach-title')).toHaveText('Join two pieces');
   expect(await page.locator('#clock').textContent()).toBe('∞');
   await page.waitForTimeout(500);
   await shot(page, '17-coach-2');
@@ -290,16 +299,21 @@ test('the tutorial runs on a first visit, follows what the player does, and lead
     await drag(page, from, aim);
   };
   await join();
-  await expect(coach).toContainText('Step 3 of 4');
+  await expect(page.locator('#coach-title')).toHaveText('Place them together');
   await shot(page, '18-coach-3');
   await slam(page, (await hint())[0]!);
-  await expect(coach).toContainText('Step 4 of 4');
-  await page.waitForFunction(() => (window as any).__game.view.hint.length > 0);
-  await page.waitForTimeout(900);
+  await expect(page.locator('#coach-title')).toHaveText('Be quick');
+  await expect(coach).toContainText('Masterstroke within 1.3s');
+  await page.click('#coach-next'); // two fits at once
+  await expect(page.locator('#coach-title')).toHaveText('How a placement scores');
+  await expect(coach).toContainText(/That was (a )?(Quick|Brilliant|Masterstroke)/);
+  await expect(page.locator('#coach-next')).toHaveText('Got it');
   await page.setViewportSize({ width: 1366, height: 640 });
   await page.waitForTimeout(300);
-  await shot(page, '19-coach-4');
-  await slam(page, (await hint())[0]!);
+  await shot(page, '19-coach-score');
+  await page.click('#coach-next');
+  await expect(page.locator('#coach-title')).toHaveText('Finish the painting');
+  await page.click('#skip');
   await expect(page.locator('#card h2')).toHaveText('The rules in short', { timeout: 5000 });
   await page.waitForTimeout(400);
   await shot(page, '20-ready');
@@ -307,6 +321,7 @@ test('the tutorial runs on a first visit, follows what the player does, and lead
   await page.waitForFunction(() => Number.isFinite((window as any).__game.round.spec.target));
   await started(page);
   expect((await state(page)).clock).toBe(75);
+  expect([(await state(page)).rows, (await state(page)).cols]).toEqual([3, 4]);
   await expect(coach).toBeHidden();
   await page.reload();
   await page.waitForFunction(() => '__game' in window);
@@ -322,7 +337,7 @@ test('finishing a painting in the tutorial deals another and keeps teaching', as
   await started(page);
   for (let i = 0; i < 30 && !(await state(page)).complete; i++) await slam(page, (await state(page)).loose[0]!.p);
   await page.waitForFunction(() => { const g = (window as any).__game; return !g.round.complete && g.round.running; });
-  await expect(page.locator('#coach')).toContainText('Step 2 of 4');
+  expect(await step(page)).toBe('1-join');
   expect(await page.evaluate(() => (window as any).__game.view.hint.length)).toBe(2);
   expect(errors).toEqual([]);
 });
@@ -376,7 +391,6 @@ test('a tutorial of nothing but slams is never stuck: there is always a pair to 
   const errors = await open(page, '');
   await page.click('#learn');
   await started(page);
-  const coach = page.locator('#coach');
   // Ten boards' worth of slams, refusing to join.
   for (let i = 0; i < 40; i++) {
     const s = await state(page);
@@ -384,36 +398,80 @@ test('a tutorial of nothing but slams is never stuck: there is always a pair to 
     await slam(page, s.loose[0]!.p);
     if (i) await expect.poll(() => page.evaluate(() => { const g = (window as any).__game; return g.view.blocked || g.round.complete || !!g.view.aim?.(null); }), { timeout: 6000 }).toBe(true);
   }
-  await expect(coach).toContainText('Step 2 of 4');
+  expect(await step(page)).toBe('1-join');
   await page.waitForFunction(() => { const g = (window as any).__game; return !g.view.blocked && !g.round.complete && g.round.running; });
   // Next does each step, from wherever the table stands.
-  for (const n of ['Step 3 of 4', 'Step 4 of 4']) { await page.click('#coach-next'); await expect(coach).toContainText(n); await page.waitForTimeout(500); }
-  await page.waitForFunction(() => (window as any).__game.view.hint.length > 0);
-  await expect(page.locator('#coach-next')).toHaveText('Finish');
-  await page.waitForTimeout(400);
-  await page.click('#coach-next');
-  await expect(page.locator('#card h2')).toHaveText('The rules in short', { timeout: 5000 });
-  await page.click('#go'); // from the title's Tutorial, it leads back there
-  await expect(page.locator('#card h1')).toBeVisible();
+  for (const n of ['1-palette', '1-quick', '1-score', '1-finish']) { await next(page); await expect.poll(() => step(page)).toBe(n); }
+  for (let i = 0; i < 20 && (await step(page)).startsWith('1-'); i++) await next(page).catch(() => {});
+  await expect.poll(() => step(page), { timeout: 8000 }).toBe('2-block');
   expect(errors).toEqual([]);
 });
 
-test('Next alone walks through the whole tutorial, again and again', async ({ page }) => {
-  test.setTimeout(120000);
+test('Next alone walks through the whole tutorial: three paintings, the shop and an act', async ({ page }) => {
+  test.setTimeout(180000);
   const errors = await open(page, '');
-  for (let n = 0; n < 4; n++) {
-    await page.click('#learn');
-    await started(page);
-    for (let i = 1; i <= 4; i++) {
-      await expect(page.locator('#coach')).toContainText(`Step ${i} of 4`, { timeout: 8000 });
-      await page.waitForFunction(() => { const g = (window as any).__game; return !g.view.blocked && g.view.aim?.(null); });
-      await page.waitForTimeout(350);
-      await page.click('#coach-next');
+  await page.click('#learn');
+  const seen: string[] = [];
+  for (let i = 0; i < 90; i++) {
+    await page.waitForTimeout(500);
+    const h2 = await page.evaluate(() => (document.getElementById('overlay')!.hidden ? '' : document.querySelector('#card h2')?.textContent ?? ''));
+    if (h2 === 'The rules in short') break;
+    if (h2 === 'The shop') {
+      await expect(page.locator('.shop .teach')).toContainText('Tools are always on');
+      expect(await page.evaluate(() => (window as any).__game.run.coins)).toBe(10);
+      await page.click('[data-shelf]'); // a shelf opens, and something can be bought
+      await page.click('[data-buy]:not([disabled])');
+      await shot(page, '22-tutorial-shop');
+      await page.click('#go');
+      continue;
     }
-    await expect(page.locator('#card h2')).toHaveText('The rules in short', { timeout: 8000 });
-    await page.click('#go');
-    await expect(page.locator('#card h1')).toBeVisible();
+    if (h2 === 'Acts and bosses') {
+      await expect(page.locator('#card')).toContainText('The Crows');
+      await expect(page.locator('#card .lesson')).toHaveCount(1);
+      await shot(page, '23-tutorial-act');
+      await page.click('#lesson-ok');
+      continue;
+    }
+    if (h2) continue;
+    const s = await step(page);
+    if (s !== '-' && seen.at(-1) !== s) seen.push(s);
+    if (s === '3-crows') {
+      expect(await page.evaluate(() => (window as any).__game.round.rules.thief)).toBe(10);
+      await expect(page.locator('#boosters .chip').first()).toBeVisible();
+      await shot(page, '24-tutorial-act-painting');
+    }
+    if (await page.locator('#coach').isVisible()) await next(page).catch(() => {});
   }
+  expect(seen).toEqual(['1-place', '1-join', '1-palette', '1-quick', '1-score', '1-finish', '2-block', '2-splash', '2-stroke', '2-swatch', '3-crows', '3-supply', '3-goal']);
+  await expect(page.locator('#card h2')).toHaveText('The rules in short');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.lessons') ?? '[]'))).toEqual(expect.arrayContaining(['splash', 'swatch']));
+  await page.click('#go'); // from the title's Tutorial, it leads back there
+  await expect(page.locator('#card h1')).toBeVisible();
+  // Played once, the Tutorial button offers any of its paintings.
+  await page.click('#learn');
+  await expect(page.locator('[data-part]')).toHaveCount(3);
+  await page.click('[data-part="1"]');
+  await started(page);
+  expect(await step(page)).toBe('2-block');
+  expect(errors).toEqual([]);
+});
+
+test('in the tutorial’s last painting, time running out offers another go', async ({ page }) => {
+  const errors = await open(page, '');
+  await page.evaluate(() => localStorage.setItem('interlock.taught', 'true'));
+  await page.click('#learn');
+  await page.click('[data-part="2"]');
+  await expect(page.locator('#card h2')).toHaveText('The shop');
+  await page.click('#go');
+  await page.click('#lesson-ok');
+  await started(page);
+  await slam(page, (await state(page)).loose[0]!.p); // the clock starts
+  await page.evaluate(() => { (window as any).__game.round.clock = 0.05; });
+  await expect(page.locator('#card h2')).toHaveText('Time!', { timeout: 5000 });
+  await page.click('#again');
+  await started(page);
+  expect(await step(page)).toBe('3-crows');
+  expect((await state(page)).clock).toBe(120);
   expect(errors).toEqual([]);
 });
 

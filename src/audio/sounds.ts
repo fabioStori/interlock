@@ -6,15 +6,21 @@ export const setVolume = (v: number): void => { volume = v; };
 /** The sound engine, once a touch or click has started it. */
 export const context = (): AudioContext | null => ctx;
 
+/** The sound engine's maker: older iPhones name it differently, and some browsers have none, so the game plays on in silence. */
+const Engine: typeof AudioContext | undefined = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+
 /** Browsers only allow audio after a user gesture. */
 export function unlockAudio(): void {
   if (!ctx) {
+    if (!Engine) return;
     // On iPhones these sounds would follow the silent switch while the music plays on: both play alike instead.
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback';
-    ctx = new AudioContext();
-    bus = ctx.createDynamicsCompressor(); // cascades stack many notes
-    bus.connect(ctx.destination);
+    try {
+      ctx = new Engine();
+      bus = ctx.createDynamicsCompressor(); // cascades stack many notes
+      bus.connect(ctx.destination);
+    } catch { ctx = null; bus = null; return; }
   }
   // Safari also stops sounds as 'interrupted', after a call or a trip to another app.
   if (ctx.state !== 'running') void ctx.resume().catch(() => { /* tried again at the next touch */ });

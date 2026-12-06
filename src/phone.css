@@ -90,8 +90,14 @@ body.phone .word.huge { font-size: 42px; }
 body.phone.coached { grid-template-rows: 46px 52px minmax(0, 1fr) 42px 124px; }
 body.phone.coached #chain { inset: auto; }
 body.phone.coached :is(#curios, #boosters) { display: none; }
+/* The third painting shows the tools and supplies too: the steps go under them. */
+body.phone.coached[data-part="3"] { grid-template-rows: 46px 52px minmax(0, 1fr) 42px auto 116px; grid-template-areas: "ref ref ref sum sum sum sum sum sum sum men men" "ref ref ref nam nam nam nam nam tim tim tim tim" ". . . . . . . . . . . ." "tic tic tic tic tic cha cha cha cha cha cha cha" "cur cur cur cur cur cur cur boo boo boo boo boo" ". . . . . . . . . . . ."; }
+body.phone.coached[data-part="3"] :is(#curios, #boosters) { display: flex; }
+body.phone.coached[data-part="3"] #coach { grid-area: 6 / 1 / 7 / 13; }
 body.phone #coach { grid-area: 5 / 1 / 6 / 13; position: relative; inset: auto; translate: none; width: auto; min-height: 0; padding: 8px 10px; gap: 10px; font-size: 14px; }
 body.phone #coach-title { font-size: 15px; line-height: 1.1; }
+body.phone #coach-part { display: none; } /* the name plate says it */
+body.phone #coach .what { max-height: 100%; overflow-y: auto; }
 body.phone #coach .what > div { justify-content: space-between; }
 body.phone #coach-dots i { width: 8px; height: 8px; }
 body.phone #coach-next { font-size: 16px; padding: 9px 13px; }

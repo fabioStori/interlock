@@ -11,7 +11,7 @@ import type { TwistId } from './core/twists';
 import { loadImage, measure, preparePicture, type Picture } from './view/picture';
 
 /** What the ideas on trial add: rules for the round, the picture that is played and hung, and its name if it changed. */
-export interface Extras { spec: Pick<RoundSpec, 'commission' | 'briefs' | 'regions'>; picture: Picture; title: string | null }
+export interface Extras { spec: Pick<RoundSpec, 'commission' | 'briefs' | 'regions'>; picture: Picture }
 
 /** A painting about to be played: what it is, where its parts are, and how it is cut. */
 export interface Board { art: readonly Art[]; base: string; info: Art; picture: Picture; layout: Layout; parts: Parts; cutSeed: number; cut?: CutStyle | undefined }
@@ -50,14 +50,13 @@ export async function extrasFor(on: ReadonlySet<TwistId>, o: Board & { commissio
   spec.regions = regionsOf(o.parts.cells, rows * cols);
   if (on.has('briefs')) spec.briefs = true;
   const parts: { picture: Picture; grafts: Graft[] }[] = [], find = (id: string) => o.art.find((a) => a.id === id);
-  const title: string | null = null;
   const graft = (kind: Part, a: Art) => graftsFor(kind, o.parts, partsOf(a, o.layout), o.layout)?.grafts ?? [];
   const patron = on.has('commission') && o.commission && isPart(o.commission.area) ? find(o.commission.from) : undefined;
   if (patron && o.commission) {
     const grafts = graft(o.commission.area, patron), cells = graftedCells(grafts);
     if (cells.length) { spec.commission = cells; parts.push({ picture: await prepared(o.base, patron, rows, cols), grafts }); }
   }
-  return { spec, picture: parts.length ? mixed(o.picture, parts, polygons(o), rows, cols) : o.picture, title };
+  return { spec, picture: parts.length ? mixed(o.picture, parts, polygons(o), rows, cols) : o.picture };
 }
 
 // ---- Commissions
@@ -88,9 +87,6 @@ export function commissionResult(c: Commission, kept: boolean, spoiled: boolean)
   return kept ? `<p class="commission-done"><b>Commission done: +$${c.prize}.</b> The patron is pleased.</p>`
     : `<p class="commission-done">The commission was not done: ${spoiled ? 'a mistake was made with its pieces' : 'some of its pieces stayed grey'}.</p>`;
 }
-
-/** Fakes on a painting of a campaign: none on the first, then more, and one more on a boss. */
-export const forgeriesAt = (index: number, boss: boolean): number => (index === 0 ? 0 : Math.min(3, Math.floor((index - 1) / 3) + 1) + (boss ? 1 : 0));
 
 export interface Framed { art: Art; gold: boolean; met: boolean }
 /** Mise en abyme: the paintings of this campaign hung on one wall, the shape of the board. Gold ones shine, missed ones are grey. */
