@@ -27,7 +27,7 @@ import { VERSION } from './patches';
 import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
 import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
 import { startPad } from './pad';
-import { BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, PAINTINGS, paintbox, pastCampaigns, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
@@ -685,7 +685,7 @@ async function main(): Promise<void> {
       <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="looks">Looks</button><button id="prefs">Settings</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
     $('log').onclick = async () => {
-      const log = JSON.stringify({ arcade: stored(LOG, []), campaign: stored(PAINTINGS, []) });
+      const log = JSON.stringify(playRecord(VERSION));
       $('log').textContent = await navigator.clipboard.writeText(log).then(() => 'Copied. Paste it in a message', () => 'This browser blocked copying');
     };
     $('campaign').onclick = save ? () => { unlockAudio(); camp.resume(); } : () => taught('campaign', newCampaign);
@@ -720,6 +720,16 @@ async function main(): Promise<void> {
     const hung = gallery();
     card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn(), framed()));
     $('home').onclick = title;
+    $('record').onclick = () => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(playRecord(VERSION), null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `interlock-play-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-room]')) b.onclick = () => {
       const at = $('card').scrollTop, id = b.dataset.room!;
       hall(id);

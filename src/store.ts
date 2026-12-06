@@ -190,6 +190,17 @@ export const markBefore = (): void => store(BEFORE, before(progress(), Object.ke
 export const readBeforeStore = (): Before | null => readBefore(stored<unknown>(BEFORE, null));
 
 export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<object[]>(PAINTINGS, []).slice(-199), entry]);
+/** What has been played here, to save as a file and send to whoever runs a playtest: past campaigns, the last 200 campaign
+ *  paintings, the last Arcade rounds, the ladder and the gallery. Nothing about the player but their play. */
+export function playRecord(version: string): object {
+  const hung = gallery();
+  return {
+    game: 'Interlock', version, saved: new Date().toISOString(),
+    ladder: { open: topStep(), climbed: ladderClimbed() },
+    gallery: { hung: Object.keys(hung).length, gold: Object.values(hung).filter((f) => f === 'gold').length },
+    campaigns: pastCampaigns(), paintings: stored<unknown[]>(PAINTINGS, []), rounds: stored<unknown[]>(LOG, []),
+  };
+}
 
 const MUSEUM = 'interlock.museum';
 /** The ideas every campaign has. The ideas on trial (museum, briefs) are hidden now: switches kept in an old save

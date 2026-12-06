@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.68', date: '6 December 2026', title: 'A play record',
+    notes: [
+      'Save play record, at the bottom of the gallery: a file of your past campaigns, your last 200 campaign paintings and your last Arcade rounds, with the version, your ladder step and how much of the gallery hangs. Send it to whoever runs a playtest.',
+      'Copy my log on the main menu copies the same record.',
+    ],
+  },
+  {
     version: 'v0.67', date: '6 December 2026', title: 'Two devices: back after a drop',
     notes: [
       'When the connection between two devices drops, or the guest’s page is closed, the game is no longer over. The host’s painting pauses and shows the code; the guest joins again by itself, or with the code, and both go on just where they were: the same pieces, clock, flow and score.',

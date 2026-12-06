@@ -475,7 +475,7 @@ export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, ba
   return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames${framedN ? `, ${framedN} in frames of the ladder` : ''}${themed ? `, ${plural(themed, 'collection')} won` : ''}. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Pick a collection to see its room; open a hung painting to read its label.</p>
     ${roomsHtml(art, hung, shown, won)}
     <div class="wall">${room.map((a) => (hung[a.id] ? `<button class="plainbtn" data-label="${a.id}">${((f) => `<figure class="hung ${hung[a.id]}${f.fig}"><img src="${base}${a.file}" alt="" loading="lazy"${f.img}>`)(stepFrame(steps[a.id], 0.5))}<figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>` : '<figure class="hung empty"><span>?</span></figure>')).join('')}</div>
-    ${notes}${pastHtml(past)}<div class="row"><button class="big-btn" id="home">Back</button></div>`;
+    ${notes}${pastHtml(past)}<div class="row"><button class="quiet" id="record" title="A file of the campaigns and paintings played here, to send to whoever runs a playtest">Save play record</button><button class="big-btn" id="home">Back</button></div>`;
 }
 
 /** A frame drawn in CSS the way the table draws it: rings, outer first. */
