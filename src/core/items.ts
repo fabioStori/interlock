@@ -1,4 +1,5 @@
 import type { Subject } from './marks.ts';
+import { crowdCount } from './crowd.ts';
 import { earlierCount } from './earlier.ts';
 
 // Content as data: tools (always on), supplies (one use), bosses. Tools work left to right, so order matters.
@@ -248,6 +249,8 @@ export interface BossRules {
   planes?: boolean;
   /** Parts of the reference show an earlier version, painted over since; the pieces show the painting as it is. */
   earlier?: boolean;
+  /** Visitors stand before part of the canvas and move along, hiding what is behind them. */
+  crowd?: boolean;
   /** A varnish line crosses each level; empty places it passes go grey and count as missing. */
   sweep?: boolean | 'both';
   /** A crowded show: a supply for every so many placements, and a bonus piece with each one. */
@@ -296,6 +299,7 @@ export const THEMED: Boss[] = [
   { id: 'toledo', name: 'Storm over Toledo', art: 'toledo', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 8 seconds the wind moves the loose pieces and knocks the piece you hold from your hand', rules: { dark: 'storm', shuffle: 8 } },
   { id: 'gulf', name: 'The Gulf Stream', art: 'gulf-stream', tier: 1, by: 'wave', text: 'Every 10 seconds a wave washes the loose pieces to new places', rules: { shuffle: 10 } },
   { id: 'musicians', name: 'The Musicians', art: 'musicians', tier: 1, text: 'Parts of the reference show an earlier version of the painting, painted over since. There, go by the pieces', rules: { earlier: true } },
+  { id: 'garden', name: 'The Monet Family', art: 'monet-family', tier: 1, text: 'Visitors stand before the canvas, look a while and move along. They hide the places behind them, but take nothing', rules: { crowd: true } },
   { id: 'northeaster', name: 'Northeaster', art: 'northeaster', tier: 2, by: 'wind', text: 'Every 7 seconds the gale blows a loose piece back into the box and knocks the piece you hold from your hand', rules: { thief: 7 } },
   { id: 'crossing', name: 'The Night Crossing', art: 'delaware', tier: 3, by: 'wave', text: 'Loose pieces lie in the dark, lit only near your hand, and every 9 seconds the ice moves them', rules: { dark: 'lamp', shuffle: 9 } },
   { id: 'varnishing', name: 'Varnishing Day', art: 'salisbury', tier: 2, text: 'A varnish line crosses the canvas each level, left to right. Places it passes before you fill them go grey', rules: { sweep: true } },
@@ -323,6 +327,7 @@ export const ENCORES: Record<string, Encore> = {
   varnishing: { line: 'A second varnish line comes from the other side', text: 'Two varnish lines cross the canvas each level, one from each side. Places they pass before you fill them go grey', rules: { sweep: 'both' } },
   harvesters: { line: 'The reference is lost in the noon haze', text: 'Now and then a part of the painting comes alive and starts to stir. Finish it before its time runs out, or the pieces you placed there come loose again. The reference is lost in the noon haze', rules: { wake: 2.5, fog: true } },
   musicians: { line: 'The reference is a little misty as well', text: 'Parts of the reference show an earlier version of the painting, painted over since, and the reference is misty', rules: { earlier: true, fog: true } },
+  garden: { line: 'The reference is a little misty as well', text: 'Visitors stand before the canvas, look a while and move along, and the reference is misty', rules: { crowd: true, fog: true } },
   forger: { line: 'Three fakes on each level, not two', text: 'Three loose pieces on each level are fakes, a little off in colour. They never join. Drop them in the bin for fakes; placing one is a mistake', rules: { forgeries: 3 } },
   mistral: { line: 'The wind blows every 6 seconds, not 7', text: 'Every 6 seconds the wind blows the loose pieces to new places and knocks the piece you hold from your hand, and the flow dries faster', rules: { shuffle: 6, heat: 0.7 } },
   dusk: { line: 'Loose pieces lie face down, not upside down', text: 'The light fades as the clock runs down, and loose pieces lie face down until you pick them up', rules: { dusk: true, facedown: true } },
@@ -399,6 +404,7 @@ export function practiceText(b: Boss, r: BossRules): string {
   if (r.forgeries) return `${r.forgeries === 1 ? 'One loose piece on each level is a fake' : `${r.forgeries} loose pieces on each level are fakes`}, a little off in colour. Drop fakes in the bin`;
   if (r.planes) return 'The reference is broken into small blocks of colour';
   if (r.earlier) { const n = earlierCount(r.strength); return `${n === 1 ? 'One part' : `${n} parts`} of the reference ${n === 1 ? 'shows' : 'show'} an earlier version of the painting`; }
+  if (r.crowd) { const n = crowdCount(r.strength); return `${n === 1 ? 'A visitor stands' : `${n} visitors stand`} before the canvas now and then, hiding the places behind`; }
   if (r.facedown) return `${some} loose pieces lie face down until you pick them up`;
   if (r.mirror) return `${some} loose pieces lie upside down until you pick them up`;
   if (r.dusk) return 'The light dims a little as the clock runs down';

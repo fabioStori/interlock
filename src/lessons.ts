@@ -3,6 +3,7 @@
 import { esc } from './cards';
 import { IDEA_FROM, type Campaign } from './core/campaign';
 import { HELP_SPARES } from './core/difficulty';
+import { crowdCount } from './core/crowd';
 import { earlierCount } from './core/earlier';
 import type { Boss, BossRules } from './core/items';
 import type { TwistId } from './core/twists';
@@ -16,7 +17,7 @@ interface Lesson { title: string; steps: [string, string][] }
 export interface At { rules: BossRules; by?: Boss['by']; helper: number; gift: number; /** Help with look-alikes, as in `Rules.alike`. */ alike: number }
 
 const SEEN = 'interlock.lessons', HAND = '#e0568a', GOLD = '#e0a91f', OFF = '#b4cde4';
-const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog', 'planes', 'earlier', 'facedown', 'mirror', 'dusk', 'sweep', 'wake', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
+const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog', 'planes', 'earlier', 'crowd', 'facedown', 'mirror', 'dusk', 'sweep', 'wake', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
 
 // ---- what each painting brings
 
@@ -214,6 +215,18 @@ function lesson(t: Topic, at: At): Lesson {
             `${n === 1 ? 'One part' : `${n} parts`} of the reference ${n === 1 ? 'shows' : 'show'} the painting as it was before: what the painter first put there, painted over since.`],
           [svg(tree(36, 30) + word(49, 74, 'reference', INK, 11) + arrow(70, 43, 92, 43) + piece(104, 34, SKY) + piece(120, 34, SKY) + word(120, 74, 'pieces', INK, 11)),
             'The pieces show the painting as it is now. Where they and the reference disagree, go by the pieces and the edges they share.'],
+        ],
+      };
+    }
+    case 'crowd': {
+      const n = crowdCount(r.strength), visitor = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="7" fill="${INK}"/><path d="M${x - 13} ${y + 34}Q${x - 13} ${y + 9} ${x} ${y + 9}Q${x + 13} ${y + 9} ${x + 13} ${y + 34}z" fill="${INK}"/>`;
+      return {
+        title: 'A crowd at the gallery',
+        steps: [
+          [svg(painting(30, 14, 100, 72) + visitor(60, 58) + (n > 1 ? visitor(104, 54) : '')),
+            `${n === 1 ? 'A visitor stands' : `${n} visitors stand`} before the canvas, look a while and move along. The places behind them are hidden.`],
+          [svg(painting(30, 14, 100, 72) + visitor(60, 58) + arrow(76, 70, 100, 70) + piece(44, 22, SKY) + hand(52, 30)),
+            'They take nothing: you can still place a piece behind them, or wait until they move on.'],
         ],
       };
     }

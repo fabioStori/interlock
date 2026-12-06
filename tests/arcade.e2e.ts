@@ -606,6 +606,24 @@ test('at The Musicians parts of the reference show an earlier version, and the p
   expect(errors).toEqual([]);
 });
 
+test('at The Monet Family visitors stand before the canvas and move along, and a piece can be placed behind them', async ({ page }) => {
+  const errors = await open(page, '');
+  await page.goto('/?auto=custom&board=6x8&levels=1&secs=90&goal=99999&seed=4&art=monet-family&boss=garden');
+  await page.waitForFunction(() => '__game' in window);
+  await started(page);
+  const where = () => page.evaluate(() => (window as any).__game.view.crowdView.children.map((c: any) => Math.round(c.x)));
+  expect((await where()).length).toBe(2);
+  const first = await where();
+  for (const { p } of (await state(page)).loose.slice(0, 8)) await slam(page, p);
+  await page.waitForTimeout(400);
+  await shot(page, '66-crowd');
+  await page.evaluate(() => { (window as any).__game.round.elapsed += 40; });
+  await page.waitForTimeout(200);
+  expect(await where()).not.toEqual(first);
+  expect((await state(page)).mistakes).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('the patch notes open from the main menu and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
   const version = await page.evaluate(() => document.getElementById('patches')!.textContent!.match(/v0\.\d+/)![0]);

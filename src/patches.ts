@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.59', date: '6 December 2026', title: 'A crowd at the gallery',
+    notes: [
+      'A new boss for the first act of Green, The Monet Family: visitors stand before the canvas, look a while and move along. They hide the places behind them, but take nothing.',
+      'The paintings before it practise the rule with one visitor. On the Old Master’s rules its encore makes the reference a little misty as well.',
+      'A picture lesson shows the rule the first time, and the guide explains it. The Monet Family is a boss for one player.',
+      'With one more boss, the bosses drawn for a seed and for the daily challenge can change.',
+    ],
+  },
+  {
     version: 'v0.58', date: '6 December 2026', title: 'An earlier version',
     notes: [
       'A new boss for the first act, The Musicians: parts of the reference show an earlier version of the painting, painted over since. The pieces show the painting as it is, so go by them there.',
