@@ -15,7 +15,7 @@ interface Lesson { title: string; steps: [string, string][] }
 export interface At { rules: BossRules; by?: Boss['by']; helper: number; gift: number; /** Help with look-alikes, as in `Rules.alike`. */ alike: number }
 
 const SEEN = 'interlock.lessons', HAND = '#e0568a', GOLD = '#e0a91f', OFF = '#b4cde4';
-const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog', 'planes', 'facedown', 'mirror', 'dusk', 'sweep', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
+const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog', 'planes', 'facedown', 'mirror', 'dusk', 'sweep', 'wake', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
 
 // ---- what each painting brings
 
@@ -262,6 +262,20 @@ function lesson(t: Topic, at: At): Lesson {
       steps: [[svg(`<ellipse cx="62" cy="52" rx="44" ry="30" fill="#e9d3a8" stroke="${INK}" stroke-width="2.5"/><circle cx="44" cy="44" r="7" fill="#ff4b3a"/><circle cx="64" cy="38" r="7" fill="#3b7bff"/><circle cx="82" cy="48" r="7" fill="#ffc21a"/>` + word(132, 58, `${r.palette}`, HAND, 18)),
         `The palette holds at most ${r.palette} paint. Place often rather than saving it up.`]],
     };
+    case 'wake': {
+      const base = canvas(24, 14, 96, 64) + row(24, 14, 6, SAND) + row(24, 30, 3, SAND) + row(24, 46, 2, SAND), part = side(72, 30, 48, 32, HAND);
+      return {
+        title: 'The painting comes alive',
+        steps: [
+          [svg(base + piece(72, 30, LEAF) + piece(88, 30, LEAF) + piece(72, 46, LEAF) + part + word(142, 52, '12 s', HAND, 15)),
+            `Now and then a part of the painting comes alive. It is outlined, with the seconds it gives you${(r.strength ?? 1) < 1 ? ', more while you practise' : ''}. The more of a part you have placed, the likelier it stirs.`],
+          [svg(base + row(72, 30, 3, LEAF) + row(72, 46, 3, LEAF) + part + tick(142, 46)),
+            'Fill every place in it before the time runs out, and it calms down.'],
+          [svg(base + part + arrow(84, 40, 132, 22, HAND) + arrow(96, 50, 132, 54, HAND) + piece(136, 12, LEAF) + piece(136, 46, LEAF) + piece(136, 72, LEAF) + arrow(84, 56, 132, 78, HAND)),
+            'If it runs out, the pieces you placed there come loose and lie beside the canvas again.'],
+        ],
+      };
+    }
     case 'grow': return {
       title: 'A bigger canvas',
       steps: [[svg(canvas(14, 30, 48, 48) + arrow(70, 54, 88, 54) + canvas(96, 14, 64, 80)),

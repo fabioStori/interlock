@@ -29,6 +29,8 @@ const GLIDE_LIFT = 0.07;
 const RAINBOW = [0xff5a4f, 0xffd23f, 0x2fc878, 0x3f8cff, 0x9a63ff];
 /** The outline of each part of a painting that can come alive. */
 export const KIND_COLORS: Record<Kind, number> = { sky: 0x8fd8ff, water: 0x3f8cff, greenery: 0x2fc878, figures: 0xff7db8 };
+/** The outline of a part of the painting that has come alive, while it stirs. */
+const STIR_COLOR = 0xff5fa2;
 const EDGES = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]] as const;
 const FAKE_RED = 0xff4b3e;
 
@@ -95,6 +97,9 @@ export class TableView {
   /** Parts of the painting still to come alive, with their names. */
   private regions: Container | null = null;
   private regionsKey = '';
+  /** The part that stirs, always shown, with the seconds it has left. */
+  private stirView: Container | null = null;
+  private stirKey = '';
   private partCells = new WeakMap<Container, ReadonlySet<number>>();
   private binView: Container | null = null;
   private hue: ColorMatrixFilter | null = null;
@@ -217,6 +222,7 @@ export class TableView {
     this.drawBoard(sketch);
     if (round.forgeries) this.boardLayer.addChild((this.binView = new Container()));
     this.world.addChildAt((this.regions = new Container()), this.world.getChildIndex(this.looseLayer));
+    this.world.addChildAt((this.stirView = new Container()), this.world.getChildIndex(this.looseLayer));
     this.preview = !this.noPreview;
     this.finished!.alpha = this.preview ? 1 : 0;
     this.drawDuo();
@@ -524,6 +530,20 @@ export class TableView {
         const color = KIND_COLORS[e.kind], mid = this.middle(e.cells), at = this.toScreen(mid[0], mid[1]), told = ALIVE[e.kind];
         e.cells.forEach((p, i) => this.after(0.05 + i * 0.05, () => { this.pieces[p]!.glow = 1; fx.splash(...this.home(p), color, 8, 0.8); }));
         this.after(0.3, () => { sounds.special(); fx.word(`${told.name}! ${told.text}`, at.x, at.y - 30, 'special'); });
+      } else if (e.type === 'astir') {
+        sounds.twirl();
+        for (const p of e.cells) if (round.table.clusterOf(p).locked) this.pieces[p]!.glow = 0.8;
+        const mid = this.middle(e.cells), at = this.toScreen(mid[0], mid[1]);
+        fx.word(`It comes alive! Finish it in ${e.seconds}s`, at.x, at.y - 40, 'notice');
+      } else if (e.type === 'calm') {
+        sounds.special();
+        e.cells.forEach((p, i) => this.after(i * 0.04, () => fx.splash(...this.home(p), STIR_COLOR, 6, 0.6)));
+        const mid = this.middle(e.cells), at = this.toScreen(mid[0], mid[1]);
+        fx.word('Calm again', at.x, at.y - 30, 'special');
+      } else if (e.type === 'loosened') {
+        sounds.gust();
+        const mid = this.middle(e.cells), at = this.toScreen(mid[0], mid[1]);
+        fx.word(e.pieces.length ? `${e.pieces.length} ${e.pieces.length === 1 ? 'piece comes' : 'pieces come'} loose` : 'Time is up', at.x, at.y - 30, 'notice');
       } else if (e.type === 'unmasked') {
         sounds.special();
         this.pieces[e.piece]!.glow = 1;
@@ -887,6 +907,36 @@ export class TableView {
       part.addChild(tag);
     }
   }
+  /** The part of the painting that stirs: an outline that beats faster as its time runs out, and the seconds left. */
+  private syncStir(): void {
+    const g = this.stirView, a = this.round?.astir, { cols } = this.cut;
+    if (!g) return;
+    const left = a ? Math.ceil(a.left) : 0, key = a ? `${a.cells.join()}:${left}:${this.tall}` : '';
+    if (key !== this.stirKey) {
+      this.stirKey = key;
+      for (const c of g.removeChildren()) c.destroy({ children: true });
+      if (a) {
+        const set = new Set(a.cells), trace = (line: Graphics) => {
+          for (const p of a.cells) {
+            const x = p % cols, y = Math.floor(p / cols), around = [y > 0 ? p - cols : -1, x < cols - 1 ? p + 1 : -1, p + cols, x > 0 ? p - 1 : -1];
+            EDGES.forEach(([q, r, s, t], i) => { if (!set.has(around[i]!)) line.moveTo((x + q) * CELL, (y + r) * CELL).lineTo((x + s) * CELL, (y + t) * CELL); });
+          }
+          return line;
+        };
+        const fill = new Graphics();
+        for (const p of a.cells) fill.poly(this.cut.polygons[p]!.flatMap(([x, y]) => [x * CELL, y * CELL]));
+        fill.fill({ color: STIR_COLOR, alpha: 0.12 });
+        g.addChild(fill, trace(new Graphics()).stroke({ width: 10, color: 0x15102b, alpha: 0.5, cap: 'round' }), trace(new Graphics()).stroke({ width: 5, color: STIR_COLOR, cap: 'round' }));
+        const mid = this.middle(a.cells), at = a.cells.reduce((b, p) => (Math.hypot((p % cols) + 0.5 - mid[0], Math.floor(p / cols) + 0.5 - mid[1]) < Math.hypot((b % cols) + 0.5 - mid[0], Math.floor(b / cols) + 0.5 - mid[1]) ? p : b));
+        const tag = regionTag(`Alive: ${left} s`, this.tall ? '' : 'finish it in time', STIR_COLOR);
+        tag.position.set(...this.home(at));
+        tag.scale.set(this.tall ? 1.25 : 1);
+        g.addChild(tag);
+      }
+    }
+    if (a) { const beat = this.fx.reduced ? 1 : 0.7 + 0.3 * Math.sin(this.time * (a.left < 5 ? 14 : 6)); g.children.forEach((c, i) => { c.alpha = i === g.children.length - 1 ? 1 : beat; }); } // the outline beats, the tag stays easy to read
+  }
+
   /** The bin for fakes, under the canvas. */
   private drawBin(): void {
     const g = this.binView;
@@ -1286,6 +1336,7 @@ export class TableView {
     const faded = 1 - this.dim * (1 - DIM), members = this.held?.cluster.members ?? [];
     this.fx.fade(faded);
     if (this.places) this.places.alpha = faded;
+    this.syncStir();
     if (this.regions) { // shown only while a piece is held, and faintly: the name only on the parts the held piece touches
       this.regions.alpha = this.dim * REGION_ALPHA;
       this.regions.visible = this.dim > 0.01;
@@ -1362,6 +1413,9 @@ export class TableView {
     this.regions?.destroy({ children: true });
     this.regions = null;
     this.regionsKey = '';
+    this.stirView?.destroy({ children: true });
+    this.stirView = null;
+    this.stirKey = '';
     this.spotGlow?.destroy();
     this.bolt?.destroy();
     this.spotGlow = this.bolt = null;
@@ -1550,6 +1604,8 @@ export class TableView {
         const c = this.round.table.clusterOf(e.pieces[0]!);
         this.lose(c);
         for (const p of e.pieces) { const v = this.pieces[p]!; v.ox += (e.x - c.x) * CELL; v.oy += (e.y - c.y) * CELL; v.wait = 0; }
+      } else if (e.type === 'loosened') { // each piece leaves its place on the canvas and glides to the side
+        for (const p of e.pieces) { const c = this.round.table.clusterOf(p), v = this.pieces[p]!; this.attach(c, p); v.ox = reduced ? 0 : -c.x * CELL; v.oy = reduced ? 0 : -c.y * CELL; v.wait = 0; }
       } else if (e.type === 'taken') {
         if (e.held) this.lose(this.round.table.clusterOf(e.piece));
         const v = this.pieces[e.piece]!, x = (e.x + (e.piece % cols) + 0.5) * CELL, y = (e.y + Math.floor(e.piece / cols) + 0.5) * CELL;
@@ -1593,6 +1649,15 @@ export class TableView {
         if (by === 'wave') sounds.wave(); else if (by === 'wind') sounds.gust(); else sounds.twirl();
       }
     }
+    this.regroup();
+  }
+
+  /** Groups the clock changed (a piece painted in, pieces come loose): each piece goes to its group's view, and views of groups gone are cleared. */
+  private regroup(): void {
+    const t = this.round.table;
+    this.pieces.forEach((v, p) => { const c = t.clusterOf(p); if (v.sprite.parent !== this.views.get(c.id)?.pieces) this.attach(c, p); });
+    for (const [id, w] of this.views) if (!t.clusters.has(id)) { w.root.destroy({ children: true }); this.views.delete(id); }
+    for (const c of t.clusters.values()) { const root = this.views.get(c.id)?.root; if (root && c.locked && root.parent !== this.lockedLayer) this.lockedLayer.addChild(root); else if (root && !c.locked && root.parent === this.lockedLayer) this.looseLayer.addChild(root); }
   }
 }
 

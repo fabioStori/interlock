@@ -570,6 +570,23 @@ test('the crows fly over the table before they strike, and one takes the piece i
   expect(errors).toEqual([]);
 });
 
+test('at The Harvesters a part of the canvas comes alive, and its placed pieces come loose when its time runs out', async ({ page }) => {
+  const errors = await open(page, '');
+  await page.goto('/?auto=custom&board=6x8&levels=1&secs=90&goal=99999&seed=4&boss=harvesters');
+  await page.waitForFunction(() => '__game' in window);
+  await started(page);
+  for (const { p } of (await state(page)).loose.slice(0, 14)) await slam(page, p);
+  await page.waitForFunction(() => (window as any).__game.round.astir, null, { timeout: 20000 });
+  await page.waitForTimeout(400);
+  await shot(page, '64-alive');
+  const placed = await page.evaluate(() => { const r = (window as any).__game.round; r.astir.left = 0.2; return r.astir.cells.filter((p: number) => r.table.clusterOf(p).locked); });
+  expect(placed.length).toBeGreaterThan(0);
+  await page.waitForFunction(() => !(window as any).__game.round.astir);
+  const loose = (await state(page)).loose.map((c) => c.p);
+  for (const p of placed) expect(loose).toContain(p);
+  expect(errors).toEqual([]);
+});
+
 test('the patch notes open from the main menu and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
   const version = await page.evaluate(() => document.getElementById('patches')!.textContent!.match(/v0\.\d+/)![0]);

@@ -5,7 +5,7 @@ import { ClusterTable, type Cluster } from './clusters.ts';
 import { makeRng, type CutStyle } from './cut.ts';
 import { makeLayout, type Layout } from './layout.ts';
 import { SUBJECTS, type Subject } from './marks.ts';
-import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, type Kind } from './living.ts';
+import { FLOAT_PAINT, FLOATS, KINDS, LEAF_PAINT, LEAST_CELLS, SKY_SECONDS, STIR_FIRST, STIR_GAP, stirParts, stirTime, type Kind } from './living.ts';
 import { GOLD_LEAF } from './mix.ts';
 import { accepts, mostTrays, REST_SECONDS, slotsIn, SORT_SIDE, TRAY_TAB, trayBoxes, traysFor, WRONG_SECONDS, type Box, type Sort, type Tray } from './trays.ts';
 import { booster, bossOf, curio, LIT_NUMBERS, modsFor, powerOf, valueOf, type Boss, type Eye, type BossRules, type Mods, type SlamContext } from './items.ts';
@@ -24,6 +24,12 @@ export type GameEvent =
   | { type: 'spotted'; pieces: number[] }
   /** A part of the painting is finished and helps from now on. `pieces` are any it placed. */
   | { type: 'alive'; kind: Kind; cells: number[]; pieces: number[]; seconds: number; chips: number }
+  /** A part of the painting comes alive: finish it in so many seconds. */
+  | { type: 'astir'; cells: number[]; seconds: number }
+  /** The part that stirred was finished in time. */
+  | { type: 'calm'; cells: number[] }
+  /** Time ran out on the part that stirred: the pieces placed there came loose. */
+  | { type: 'loosened'; cells: number[]; pieces: number[] }
   | { type: 'special'; piece: number; kind: Special }
   /** A comet now points the other way. */
   | { type: 'turn'; piece: number; kind: Special }
@@ -299,6 +305,11 @@ export class Round {
   sleeping: { kind: Kind; cells: number[] }[] = [];
   /** Parts finished on this level. */
   awake: Kind[] = [];
+  /** The part of the painting that stirs now, with the seconds it had and has left. */
+  astir: { cells: number[]; left: number; time: number } | null = null;
+  private stirWait = Infinity;
+  /** The parts of this level that can stir. */
+  private stirrable: number[][] = [];
   private gilded: ReadonlySet<number>;
   readonly commission: ReadonlySet<number>;
 
@@ -489,6 +500,9 @@ export class Round {
       const cells = [...this.active].filter((p) => living[p] === kind).sort((a, b) => a - b);
       if (cells.length >= LEAST_CELLS && cells.some((p) => !this.table.clusterOf(p).locked)) this.sleeping.push({ kind, cells });
     }
+    this.astir = null;
+    this.stirWait = this.rules.wake ? STIR_FIRST : Infinity;
+    this.stirrable = this.rules.wake ? stirParts([...this.active].filter((p) => !this.forged.has(p)), this.spec.regions, this.board.cols) : [];
   }
   get lush(): number { return this.awake.includes('greenery') ? LEAF_PAINT : 0; }
   get lively(): number { return this.awake.includes('figures') ? 1 : 0; }
@@ -666,7 +680,7 @@ export class Round {
     }
     if (this.clock <= 0) { this.clock = 0; return this.spec.levels ? this.endLevel() : [this.finish()]; }
     if (this.settled || this.between) return [];
-    const out = [...this.briefTick(dt), ...this.sweepTick()];
+    const out = [...this.briefTick(dt), ...this.sweepTick(), ...this.stirTick(dt)];
     if (this.over || this.between) return out;
     out.push(...this.helpTick(dt), ...this.giftTick(dt));
     if (this.over || this.between) return out;
@@ -790,6 +804,38 @@ export class Round {
     if (b.kind === 'group' && size >= b.need) b.got = b.need;
     b.got = Math.min(b.got, b.need);
     return b.got >= b.need ? this.briefEnd(true) : [];
+  }
+
+  // ---- a part of the painting comes alive
+
+  /** A part with pieces placed in it stirs; finished in time it calms, or what was placed there comes loose. */
+  private stirTick(dt: number): GameEvent[] {
+    const set = (p: number) => this.table.clusterOf(p).locked, a = this.astir;
+    const placed = (c: readonly number[]) => c.filter((p) => set(p) && !this.patched.includes(p));
+    if (a) {
+      if (a.cells.every(set)) { this.astir = null; this.stirWait = STIR_GAP; return [{ type: 'calm', cells: a.cells }]; }
+      a.left -= dt;
+      if (a.left > 0) return [];
+      this.astir = null;
+      this.stirWait = STIR_GAP;
+      const pieces = placed(a.cells);
+      for (const p of pieces) { const [x, y] = this.slot(p); this.table.detach(p, x, y); this.filled.delete(p); }
+      const out: GameEvent[] = [{ type: 'loosened', cells: a.cells, pieces }];
+      this.freshen(out);
+      return out;
+    }
+    if (!this.stirrable.length) return [];
+    this.stirWait -= dt;
+    if (this.stirWait > 0) return [];
+    // The more of a part is placed, the likelier it stirs: there is always something to lose.
+    const open = (c: readonly number[]) => c.filter((p) => !set(p)).length, ready = this.stirrable.filter((c) => open(c) > 0 && placed(c).length > 0);
+    if (!ready.length) { this.stirWait = 1; return []; }
+    const weights = ready.map((c) => placed(c).length);
+    let r = this.trick() * weights.reduce((x, y) => x + y, 0), i = 0;
+    while (i < ready.length - 1 && r >= weights[i]!) r -= weights[i++]!;
+    const cells = ready[i]!, time = stirTime(open(cells), this.rules.wake!, this.rules.strength ?? 1);
+    this.astir = { cells, left: time, time };
+    return [{ type: 'astir', cells, seconds: time }];
   }
 
   // ---- the varnish line

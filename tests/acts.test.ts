@@ -5,6 +5,7 @@ import { makeRng } from '../src/core/cut';
 import { CHALLENGES, drawActs, type Challenge } from '../src/core/duo';
 import { bossOf, gentle, mainRule, practiceText, touched } from '../src/core/items';
 import { OMEN_SECONDS, Round, type RoundSpec } from '../src/core/round';
+import { STIR_MOST, stirParts, stirTime } from '../src/core/living';
 
 const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
 
@@ -166,5 +167,54 @@ describe('boss twists at the table', () => {
   it('no warning for rules without birds or wind', () => {
     expect(big({}).omens).toBe(null);
     expect(big({ boss: 'pickpockets' }).omens).toBe(null);
+  });
+});
+
+describe('the painting comes alive (The Harvesters)', () => {
+  const make = (): Round => { const r = new Round({ board: { rows: 8, cols: 10, seed: 5 }, time: 200, target: 1e9, curios: [], boss: 'harvesters', memo: {} }); r.running = true; return r; };
+  const until = (r: Round, type: string) => { for (let i = 0; i < 2000; i++) { const e = r.tick(0.05).find((x) => x.type === type); if (e) return e; } return undefined; };
+  const home = (r: Round, p: number) => { const x = r as unknown as { lockHome: (p: number) => void; box: number[] }; x.box = x.box.filter((q) => q !== p); x.lockHome(p); };
+
+  it('cuts the canvas into parts of at most 8 places, every place in one', () => {
+    const cells = Array.from({ length: 80 }, (_, i) => i), parts = stirParts(cells, undefined, 10);
+    expect(parts.every((p) => p.length >= 2 && p.length <= STIR_MOST)).toBe(true);
+    expect(parts.flat().sort((a, b) => a - b)).toEqual(cells);
+    expect(stirTime(4, 2.5)).toBe(16);
+    expect(stirTime(4, 2.5, 0.4)).toBeGreaterThan(16);
+  });
+
+  it('only a part with pieces placed stirs; finished in time it calms', () => {
+    const r = make();
+    for (let i = 0; i < 400; i++) r.tick(0.05);
+    expect(r.astir).toBeNull(); // nothing placed, nothing to lose
+    for (const p of [0, 1, 2, 10, 11, 12, 40, 41, 42, 70, 71, 72]) home(r, p);
+    const e = until(r, 'astir') as { cells: number[]; seconds: number };
+    expect(e.cells.some((p) => r.table.clusterOf(p).locked)).toBe(true);
+    expect(r.astir!.left).toBe(e.seconds);
+    for (const p of e.cells) home(r, p);
+    expect(until(r, 'calm')).toMatchObject({ cells: e.cells });
+    expect(r.astir).toBeNull();
+  });
+
+  it('when its time runs out, the pieces placed there come loose beside the canvas, and can be placed again', () => {
+    const r = make();
+    for (const p of [0, 1, 2, 10, 11, 12, 40, 41, 42, 70, 71, 72]) home(r, p);
+    const e = until(r, 'astir') as { cells: number[] }, was = e.cells.filter((p) => r.table.clusterOf(p).locked);
+    const lost = until(r, 'loosened') as { pieces: number[] };
+    expect([...lost.pieces].sort()).toEqual([...was].sort());
+    const ids = new Set<number>();
+    for (const p of lost.pieces) { const c = r.table.clusterOf(p); expect(c.locked).toBe(false); expect(c.members).toEqual([p]); ids.add(c.id); expect(r.loose()).toContain(c); }
+    expect(ids.size).toBe(lost.pieces.length);
+    for (const p of [0, 1, 2, 10, 11, 12, 40, 41, 42, 70, 71, 72].filter((q) => !lost.pieces.includes(q))) expect(r.table.clusterOf(p).locked).toBe(true);
+    const c = r.table.clusterOf(lost.pieces[0]!);
+    r.table.move(c, 0, 0);
+    expect(r.drop(c).some((x) => x.type === 'slam')).toBe(true);
+    expect(r.table.clusterOf(lost.pieces[0]!).locked).toBe(true);
+  });
+
+  it('is The Harvesters’ main rule, practised with more time', () => {
+    const b = bossOf('harvesters')!;
+    expect(mainRule(b)).toBe('wake');
+    expect(gentle(b, 0.6)).toEqual({ wake: 2.5, strength: 0.6 });
   });
 });

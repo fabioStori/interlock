@@ -33,7 +33,8 @@ const painting = async (page: Page) => {
     await level(page);
     const s = await state(page);
     if (s.over) break;
-    await page.waitForFunction((l) => (window as any).__game.round.level > l, s.level);
+    await page.waitForFunction((l) => { const r = (window as any).__game.round; return r.level > l || r.over; }, s.level);
+    if ((await state(page)).over) break;
     await started(page);
   }
   await page.waitForSelector('#card h2 ~ .row #go', { state: 'visible' });
@@ -684,7 +685,7 @@ test('picture lessons: before each painting its rules, the Sunday helper once, t
 });
 
 test('look-alikes on Sunday: their places outlined while one is held, and a drop on the wrong one goes back at no cost', async ({ page }) => {
-  const errors = await open(page, '?seed=11');
+  const errors = await open(page, '?seed=11&target=99999');
   await page.click('#campaign');
   await page.click('[data-level=sunday]');
   await page.click('#go');

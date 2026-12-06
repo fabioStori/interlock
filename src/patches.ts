@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.57', date: '6 December 2026', title: 'The painting comes alive',
+    notes: [
+      'A new boss for the second act, The Harvesters: now and then a part of the painting comes alive, outlined, with its seconds. Fill it in time and it calms again; if time runs out, the pieces placed there come loose beside the canvas.',
+      'The paintings before it practise the rule with more time. On the Old Master’s rules its encore hides the reference in the noon haze.',
+      'A picture lesson shows the rule the first time, and the guide explains it. The Harvesters is a boss for one player.',
+      'With one more boss, the bosses drawn for a seed and for the daily challenge can change.',
+      'Fixed: a piece painted in by the Sunday Painter’s helper could leave the table frozen between levels.',
+    ],
+  },
+  {
     version: 'v0.56', date: '6 December 2026', title: 'The daily and two players count',
     notes: [
       'Reach the goal of today’s daily challenge and its painting hangs in your gallery, gold with no grey patch, and counts toward your paintbox points.',

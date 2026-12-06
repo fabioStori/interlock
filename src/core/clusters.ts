@@ -32,12 +32,15 @@ export class ClusterTable {
   apart: ReadonlySet<number> = new Set();
   /** Pieces in a hand, which nothing joins while two play. */
   aloft: (piece: number) => boolean = () => false;
+  /** The id the next group taken apart gets: past every piece, so ids never repeat. */
+  private fresh: number;
 
   constructor(rows: number, cols: number, positions: ReadonlyArray<readonly [number, number]>, tolerance = 0.22, layout: Layout = makeLayout(rows, cols)) {
     this.rows = rows;
     this.cols = cols;
     this.tolerance = tolerance;
     this.layout = layout;
+    this.fresh = rows * cols;
     for (const p of layout.cells) {
       const [x, y] = positions[p]!;
       this.clusters.set(p, { id: p, x, y, members: [p], locked: false });
@@ -75,6 +78,16 @@ export class ClusterTable {
       cluster = this.merge(cluster, other);
       joined++;
     }
+  }
+
+  /** Takes a piece out of its group, set or not, to lie alone at x, y. The rest of the group stays as it is. */
+  detach(p: number, x: number, y: number): Cluster {
+    const from = this.clusterOf(p), alone: Cluster = { id: this.fresh++, x, y, members: [p], locked: false };
+    from.members.splice(from.members.indexOf(p), 1);
+    if (!from.members.length) this.clusters.delete(from.id);
+    this.clusters.set(alone.id, alone);
+    this.owner[p] = alone.id;
+    return alone;
   }
 
   get complete(): boolean {

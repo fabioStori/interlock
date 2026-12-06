@@ -253,6 +253,8 @@ export interface BossRules {
   forgeries?: number;
   /** A bigger canvas: this many more rows and columns. */
   grow?: number;
+  /** Now and then a part of the painting comes alive: it must be finished in time, so many seconds for each empty place, or its placed pieces come loose. */
+  wake?: number;
   /** How strong the rule is, from gentle (0.4) to the boss's own (1): a lighter dark, fewer pieces turned, a slower line. */
   strength?: number;
 }
@@ -293,6 +295,7 @@ export const THEMED: Boss[] = [
   { id: 'northeaster', name: 'Northeaster', art: 'northeaster', tier: 2, by: 'wind', text: 'Every 7 seconds the gale blows a loose piece back into the box and knocks the piece you hold from your hand', rules: { thief: 7 } },
   { id: 'crossing', name: 'The Night Crossing', art: 'delaware', tier: 3, by: 'wave', text: 'Loose pieces lie in the dark, lit only near your hand, and every 9 seconds the ice moves them', rules: { dark: 'lamp', shuffle: 9 } },
   { id: 'varnishing', name: 'Varnishing Day', art: 'salisbury', tier: 2, text: 'A varnish line crosses the canvas each level, left to right. Places it passes before you fill them go grey', rules: { sweep: true } },
+  { id: 'harvesters', name: 'The Harvesters', art: 'harvesters', tier: 2, text: 'Now and then a part of the painting comes alive and starts to stir. Finish it before its time runs out, or the pieces you placed there come loose again', rules: { wake: 2.5 } },
   { id: 'forger', name: 'The Forger', art: 'maid-asleep', tier: 2, text: 'Two loose pieces on each level are fakes, a little off in colour. They never join. Drop them in the bin for fakes; placing one is a mistake', rules: { forgeries: 2 } },
   { id: 'salon', name: 'The Salon', art: 'horse-fair', tier: 3, by: 'hand', text: 'A bigger, crowded canvas: a supply for every 6 placements and a bonus piece with each, but every 8 seconds the crowd jostles the loose pieces', rules: { shuffle: 8, grow: 1, chaos: 6 } },
 ];
@@ -314,6 +317,7 @@ export const ENCORES: Record<string, Encore> = {
   pickpockets: { line: 'Loose pieces lie face down until you pick them up', text: 'Loose pieces lie face down until you pick them up, and every 8 seconds a pickpocket slips one back into the box', rules: { thief: 8, facedown: true } },
   northeaster: { line: 'Loose pieces lie upside down until you pick them up', text: 'Every 7 seconds the gale blows a loose piece back into the box and knocks the piece you hold from your hand, and loose pieces lie upside down until you pick them up', rules: { thief: 7, mirror: true } },
   varnishing: { line: 'A second varnish line comes from the other side', text: 'Two varnish lines cross the canvas each level, one from each side. Places they pass before you fill them go grey', rules: { sweep: 'both' } },
+  harvesters: { line: 'The reference is lost in the noon haze', text: 'Now and then a part of the painting comes alive and starts to stir. Finish it before its time runs out, or the pieces you placed there come loose again. The reference is lost in the noon haze', rules: { wake: 2.5, fog: true } },
   forger: { line: 'Three fakes on each level, not two', text: 'Three loose pieces on each level are fakes, a little off in colour. They never join. Drop them in the bin for fakes; placing one is a mistake', rules: { forgeries: 3 } },
   mistral: { line: 'The wind blows every 6 seconds, not 7', text: 'Every 6 seconds the wind blows the loose pieces to new places and knocks the piece you hold from your hand, and the flow dries faster', rules: { shuffle: 6, heat: 0.7 } },
   dusk: { line: 'Loose pieces lie face down, not upside down', text: 'The light fades as the clock runs down, and loose pieces lie face down until you pick them up', rules: { dusk: true, facedown: true } },
