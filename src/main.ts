@@ -27,7 +27,7 @@ import { VERSION } from './patches';
 import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
 import { bindSettings, lessonsOn, settingsHtml, startSettings } from './settings';
 import { BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, PAINTINGS, paintbox, pastCampaigns, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
-import { ideasCard, museumCard } from './trials';
+import { museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
 import { loadImage, overpainted, preparePicture, type Picture } from './view/picture';
@@ -681,7 +681,7 @@ async function main(): Promise<void> {
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="go"><b>Arcade</b><span>${best ? `${ROUNDS.length} quick rounds. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : `${ROUNDS.length} quick rounds. One miss ends it`}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
-      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="looks">Looks</button><button id="prefs">Settings</button><button id="ideas">New ideas</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
+      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="looks">Looks</button><button id="prefs">Settings</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
     $('log').onclick = async () => {
       const log = JSON.stringify({ arcade: stored(LOG, []), campaign: stored(PAINTINGS, []) });
@@ -710,7 +710,6 @@ async function main(): Promise<void> {
       $('home').onclick = title;
       $('card').querySelector('input')?.focus();
     };
-    $('ideas').onclick = () => ideasCard(card, title);
     document.getElementById('museum')?.addEventListener('click', () => museumCard(card, title, art, base));
     $('campaign').focus();
     music.play('title');

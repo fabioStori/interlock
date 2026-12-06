@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.63', date: '6 December 2026', title: 'Fewer switches',
+    notes: [
+      'New ideas is gone from the main menu, and with it the switches for Your museum and Briefs. Both are put away for now.',
+      'A save with either switched on still opens and plays as before, without them. Your museum’s rooms and tickets are kept.',
+      'Briefs stay in Back to Back, the boss for two players.',
+    ],
+  },
+  {
     version: 'v0.62', date: '6 December 2026', title: 'An even ladder',
     notes: [
       'The steps of the ladder are spread out again, so each one is a little harder than the one below, with no wall in the middle.',

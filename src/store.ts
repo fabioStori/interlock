@@ -185,10 +185,10 @@ export const readBeforeStore = (): Before | null => readBefore(stored<unknown>(B
 
 export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<object[]>(PAINTINGS, []).slice(-199), entry]);
 
-const TWISTS = 'interlock.twists', MUSEUM = 'interlock.museum';
-/** Ideas on trial that are switched on, and those every campaign has. The address can add more with ?try=. */
-export const twists = (): Set<TwistId> => new Set([...readTwists(stored<unknown>(TWISTS, []), typeof location === 'undefined' ? '' : location.search), ...BUILT_IN]);
-export const keepTwists = (on: Iterable<TwistId>): void => store(TWISTS, [...on].filter((id) => !BUILT_IN.includes(id)));
+const MUSEUM = 'interlock.museum';
+/** The ideas every campaign has. The ideas on trial (museum, briefs) are hidden now: switches kept in an old save
+ *  (interlock.twists) are left alone and ignored, and only the address can still try one, with ?try=. */
+export const twists = (): Set<TwistId> => new Set([...readTwists([], typeof location === 'undefined' ? '' : location.search), ...BUILT_IN]);
 /** Hours that have passed, as far as the museum knows: ?visitors=H pretends more have. */
 export const museumNow = (): number => Date.now() + (typeof location === 'undefined' ? 0 : Math.max(0, Number(new URLSearchParams(location.search).get('visitors')) || 0) * 3.6e6);
 export const readMuseumStore = (): Museum => readMuseum(stored<unknown>(MUSEUM, null), museumNow());

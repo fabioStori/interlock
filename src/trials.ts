@@ -1,33 +1,12 @@
-// The cards for ideas on trial: switching them on, and your museum.
+// Your museum: dormant, reached only with ?try=museum while it waits for a design pass.
 import { sounds } from './audio/sounds';
 import { esc, num, plural } from './cards';
 import type { Art } from './core/campaign';
 import { buy, collect, hangIn, nextPrice, pair, PERKS, rate, ROOM, waiting, type Museum, type Piece } from './core/museum';
-import { TWISTS } from './core/twists';
-import { gallery, keepMuseum, keepTwists, museumNow, readMuseumStore, twists } from './store';
+import { gallery, keepMuseum, museumNow, readMuseumStore } from './store';
 
 const $ = (id: string) => document.getElementById(id)!;
 type Show = (html: string) => void;
-
-/** Five ideas, each switched on or off. They reach campaigns and custom games. */
-export function ideasCard(card: Show, back: () => void): void {
-  const draw = (focus = '#home') => {
-    const on = twists();
-    card(`<h2>New ideas</h2><p>Ideas on trial. Switch on the ones you want to try: they change campaigns and custom games, never the daily challenge or arcade.</p>
-      <div class="ideas">${TWISTS.map((t) => `<button class="idea" data-idea="${t.id}" aria-pressed="${on.has(t.id)}"><b>${esc(t.name)}</b><small>${esc(t.text)}</small><span class="state">${on.has(t.id) ? 'On' : 'Off'}</span></button>`).join('')}</div>
-      <div class="row"><button class="big-btn" id="home">Back</button></div>`);
-    $('home').onclick = back;
-    $('card').querySelector<HTMLElement>(focus)?.focus();
-    for (const b of $('card').querySelectorAll<HTMLElement>('[data-idea]')) b.onclick = () => {
-      const id = b.dataset.idea as (typeof TWISTS)[number]['id'], now = twists();
-      if (!now.delete(id)) now.add(id);
-      keepTwists(now);
-      sounds.pick();
-      draw(`[data-idea="${id}"]`);
-    };
-  };
-  draw();
-}
 
 /** Paintings you won hang in rooms; visitors leave tickets that buy help for every campaign. */
 export function museumCard(card: Show, back: () => void, art: readonly Art[], base: string): void {

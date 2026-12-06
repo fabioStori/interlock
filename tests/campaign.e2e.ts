@@ -506,11 +506,12 @@ test('every look leaves the table, the column and the cards apart, and the last 
   }
 });
 
-test('new ideas: only the museum and briefs are on trial; commissions come on plain paintings, The Forger brings fakes and a Loupe', async ({ page }) => {
+test('no ideas on trial: a save with the museum and briefs switched on still opens, with neither; commissions come on plain paintings, The Forger brings fakes and a Loupe', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('interlock.twists', JSON.stringify(['museum', 'briefs'])); localStorage.setItem('interlock.museum', JSON.stringify({ rooms: [], tickets: 3 })); });
   let errors = await open(page);
-  await page.click('#ideas');
-  expect(await page.locator('[data-idea]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.idea))).toEqual(['museum', 'briefs']);
-  await shot(page, 'c12-ideas');
+  expect(await page.locator('#ideas, #museum, [data-idea]').count()).toBe(0);
+  expect(await page.locator('.row.extras button').count()).toBe(5);
+  await shot(page, 'c12-menu');
   errors = await open(page, '?seed=20&painting=5&target=3000&auto=campaign');
   await page.waitForSelector('[data-door="1"]');
   expect(await page.locator('.commission').count()).toBe(1);
@@ -518,6 +519,7 @@ test('new ideas: only the museum and briefs are on trial; commissions come on pl
   await page.click('[data-door="0"]');
   await started(page);
   expect(await page.evaluate(() => { const { round: r, run } = (window as any).__game; return [r.forgeries, r.forged.size, run.boosters.includes('loupe')]; })).toEqual([1, 1, true]);
+  expect(await page.evaluate(() => !!(window as any).__game.round.spec.briefs)).toBe(false);
   await shot(page, 'c14-forger-practice');
   await page.goto('/?seed=20&painting=7&target=3000&auto=campaign');
   await page.waitForSelector('.villain');
