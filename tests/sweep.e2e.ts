@@ -18,7 +18,7 @@ for (const [w, h, label, mobile] of [[390, 844, 'phone', true], [360, 640, 'smal
     test.slow(test.info().project.name === 'safari'); // WebKit is slower through every boss
     const errors: string[] = [], found: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript((s) => { localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.settings', s); }, LARGEST);
+    await page.addInitScript((s) => { localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.arcadeSkip', 'true'); localStorage.setItem('interlock.settings', s); }, LARGEST);
     const look = async (where: string) => {
       await page.waitForTimeout(450);
       let list = await cut(page);

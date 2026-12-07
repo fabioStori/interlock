@@ -19,7 +19,7 @@ export function stored<T>(key: string, fallback: T): T {
 export function store(key: string, value: unknown): void { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } }
 
 /** The furthest arcade round reached. */
-export const FURTHEST = 'interlock.furthest';
+export const FURTHEST = 'interlock.furthest', ARCADE_SKIP = 'interlock.arcadeSkip';
 export const BEST = 'interlock.best', LOG = 'interlock.rounds', TAUGHT = 'interlock.taught', PAINTINGS = 'interlock.paintings', MUSIC = 'interlock.music';
 /** The last custom setup, as an address. */
 export const CUSTOM = 'interlock.custom';

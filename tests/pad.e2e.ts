@@ -9,7 +9,7 @@ const open = async (page: Page, query: string) => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`); });
   await page.addInitScript(() => {
-    localStorage.setItem('interlock.taught', 'true');
+    localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.arcadeSkip', 'true');
     localStorage.setItem('interlock.settings', '{"lessons":false}');
     // A pretend controller: each frame reads the next state the test queued, and keeps the last one.
     const w = window as any, idle = () => ({ buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })), axes: [0, 0, 0, 0] });

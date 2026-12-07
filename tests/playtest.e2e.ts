@@ -9,7 +9,7 @@ for (const [w, h, label, mobile] of [[1280, 720, 'desktop', false], [390, 844, '
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.addInitScript(() => {
-      localStorage.setItem('interlock.taught', 'true');
+      localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.arcadeSkip', 'true');
       localStorage.setItem('interlock.settings', '{"lessons":false}');
       localStorage.setItem('interlock.past', JSON.stringify([{ day: '2026-12-05', collection: 'all', begun: 'bare', rules: 'Studio Painter', reached: 4, won: false, score: 41000, tools: ['oils'] }]));
       localStorage.setItem('interlock.paintings', JSON.stringify([{ painting: 1, id: 'x', boss: null, goal: 6000, score: 7200, met: true, gold: false, mistakes: 2 }]));

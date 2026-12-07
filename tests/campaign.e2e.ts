@@ -5,7 +5,7 @@ const open = async (page: Page, query = '', taught = true, lessons = false) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`); });
-  if (taught) await page.addInitScript(() => localStorage.setItem('interlock.taught', 'true'));
+  if (taught) await page.addInitScript(() => { localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.arcadeSkip', 'true'); });
   if (!lessons) await page.addInitScript(() => { if (!localStorage.getItem('interlock.settings')) localStorage.setItem('interlock.settings', '{"lessons":false}'); });
   await page.goto('/' + query);
   await page.waitForFunction(() => '__game' in window);

@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
 type Pt = { x: number; y: number };
-const open = async (page: Page, query: string) => {
+const open = async (page: Page, query: string, intro = false) => {
   const errors: string[] = [];
+  if (!intro) await page.addInitScript(() => localStorage.setItem('interlock.arcadeSkip', 'true'));
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} ${m.location().url}`); });
   await page.goto('/' + query);
@@ -34,7 +35,7 @@ const ROUNDING = 0.8;
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/${name}.png` });
 
 test('title, then slams score, quick ones chain, and mistakes cost', async ({ page }) => {
-  const errors = await open(page, '?seed=7');
+  const errors = await open(page, '?seed=7', true);
   await page.waitForTimeout(600);
   await shot(page, '1-title');
   await page.click('#go');
@@ -44,6 +45,12 @@ test('title, then slams score, quick ones chain, and mistakes cost', async ({ pa
   await expect(page.locator('#card')).toContainText('gold frame');
   await shot(page, '1-ready');
   await page.click('#go');
+  await expect(page.locator('#card h2')).toHaveText('Arcade'); // how Arcade works, before the first round
+  await expect(page.locator('#card')).toContainText('another is dealt');
+  await expect(page.locator('#card')).toContainText('Rounds 3, 6 and 9');
+  await shot(page, '1-arcade');
+  await page.click('#straight');
+  await page.click('#start');
   await page.waitForFunction(() => Number.isFinite((window as any).__game.round.spec.target));
   await started(page);
   await shot(page, '2-start');
@@ -474,7 +481,7 @@ test('Show me alone walks through the whole tutorial: three paintings, the shop 
 
 test('in the tutorial’s last painting, time running out offers another go', async ({ page }) => {
   const errors = await open(page, '');
-  await page.evaluate(() => localStorage.setItem('interlock.taught', 'true'));
+  await page.evaluate(() => { localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.arcadeSkip', 'true'); });
   await page.click('#learn');
   await page.click('[data-part="2"]');
   await expect(page.locator('#card h2')).toHaveText('The shop');

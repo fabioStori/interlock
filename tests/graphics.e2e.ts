@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const BOSS = '/?auto=custom&board=6x8&levels=1&secs=0&goal=99999&seed=4&boss=crows';
 const prime = (page: Page, graphics?: string) => page.addInitScript((g) => {
-  localStorage.setItem('interlock.taught', 'true');
+  localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.arcadeSkip', 'true');
   if (!localStorage.getItem('interlock.settings')) localStorage.setItem('interlock.settings', JSON.stringify(g ? { lessons: false, graphics: g } : { lessons: false }));
 }, graphics);
 const open = async (page: Page, url: string) => {

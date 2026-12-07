@@ -99,7 +99,7 @@ const campaign = () => [
 ];
 
 const arcade = () => [
-  part('The aim', `<p>Beat <b>${ROUNDS.length} rounds</b> in one sitting. Every third is a boss. Then keep going in endless, with steeper goals.</p>`),
+  part('The aim', `<p>Beat <b>${ROUNDS.length} rounds</b> in one sitting. Every third is a boss. Then keep going in endless, with steeper goals.</p><p>Before a run, a card tells how Arcade works. Tick <b>Go straight to the first round next time</b> to skip it.</p>`),
   part('When it ends', '<p>There are no saves: <b>the first goal you miss ends the run</b>. Your best total and the furthest round you reached are kept, and shown on the Arcade button.</p>'),
   part('A round', '<p>One clock, one goal. Finish a painting under the goal and another is dealt. A finished painting pays <b>10</b> a piece × the flow’s multiplier, <b>doubled</b> with no mistake on it.</p><p>Once the goal is reached the round is won, even if time runs out. <b>Sign it</b> now, or finish the painting.</p>'),
   part('Coins', dl([['$4', 'for the round, <b>$6</b> for a boss'], ['$1', 'per 8s left, up to $5'], ['$1', 'per finished painting'], ['$2', 'for a round with no mistakes']])),

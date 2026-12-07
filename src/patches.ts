@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.75', date: '7 December 2026', title: 'How Arcade works',
+    notes: [
+      'Before an Arcade run, a card tells how it goes: one clock and one goal a round, another painting dealt when one is finished short of the goal, Sign it once the goal is reached, the shop, the bosses, and that one missed goal ends the run.',
+      'Tick Go straight to the first round next time to skip it. The Arcade page of the guide keeps the same rules.',
+    ],
+  },
+  {
     version: 'v0.74', date: '6 December 2026', title: 'London Fog over the canvas',
     notes: [
       'London Fog, Blind Orion and The Mountain are now one boss: London Fog, the second boss of a campaign. Their paintings, Blind Orion Searching for the Rising Sun and Mont Sainte-Victoire, still come up as paintings.',

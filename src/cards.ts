@@ -10,7 +10,7 @@ import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
 import { budget, COINS_PER_POINT, cost, levelOf, polishPoints, MOST_COINS, MOST_POINTS, POINTS, sources, type Pack, type Progress } from './core/paintbox';
 import type { Round } from './core/round';
-import { BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Run } from './core/run';
+import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, SHELF_SIZE, type Offer, type Run } from './core/run';
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
@@ -365,6 +365,22 @@ export function shopHtml(run: Run, v: ShopView): string {
     </div>
     <div class="next">${v.next}</div>
     <div class="row foot-row"><button class="quiet" data-guide>Guide</button>${v.campaign ? '<button class="quiet" id="quit">Save and quit</button>' : ''}<button class="quiet" id="reroll" title="Draws two new shelves" ${run.coins < v.rerollCost ? 'disabled' : ''}>New shelves ${v.rerollCost ? `$${v.rerollCost}` : 'free'}</button><button class="big-btn" id="go">${v.button}</button></div></div>`;
+}
+
+// ---- arcade
+
+/** Before an Arcade run: how a round goes, what ends it and what comes between. */
+export function arcadeIntroHtml(best: number, furthest: number, skip: boolean): string {
+  const bosses = ROUNDS.map((p, i) => (p.boss ? i + 1 : 0)).filter(Boolean).join(', ').replace(/, (\d+)$/, ' and $1');
+  return `<h2>Arcade</h2><p class="which">${ROUNDS.length} rounds in one sitting${best ? `. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : ''}</p>
+    <dl class="plain"><dt>A round</dt><dd>One clock and one goal: reach the goal before the clock runs out. The first goal is <b>${num(ROUNDS[0]!.target)}</b>, and each round asks for more.</dd>
+    <dt>Paintings</dt><dd>Finish a painting short of the goal and <b>another is dealt</b>, on the same clock. Everything you score counts towards the goal, and a finished painting pays a bonus.</dd>
+    <dt>Goal reached</dt><dd>The round is won, even if the clock then runs out. <b>Sign it</b>${say(' (Space)', '')} to go to the shop, or keep placing for more coins.</dd>
+    <dt>The shop</dt><dd>Between rounds, spend your coins on tools, always on, and supplies, used once.</dd>
+    <dt>Bosses</dt><dd>Rounds ${bosses} are bosses, each with a rule of its own, shown in pictures before it starts.</dd>
+    <dt>The end</dt><dd><b>Miss one goal and the run is over.</b> There are no saves. Beat round ${ROUNDS.length} and keep going in endless, with steeper goals.</dd></dl>
+    <label class="check"><input type="checkbox" id="straight"${skip ? ' checked' : ''}> Go straight to the first round next time</label>
+    <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="start">Start</button></div>`;
 }
 
 // ---- custom

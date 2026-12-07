@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, bookHtml, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, arcadeIntroHtml, bookHtml, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
@@ -29,7 +29,7 @@ import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
 import { bindSettings, lessonsOn, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
@@ -660,7 +660,7 @@ async function main(): Promise<void> {
   function ready(): void {
     store(TAUGHT, true);
     card(readyHtml({ title: 'To the main menu', campaign: 'Start the campaign', arcade: 'Start playing' }[onward], onward !== 'title'));
-    $('go').onclick = { title, campaign: newCampaign, arcade: newRun }[onward];
+    $('go').onclick = { title, campaign: newCampaign, arcade: () => (stored(ARCADE_SKIP, false) ? newRun() : arcadeIntro()) }[onward];
     if (onward !== 'title') $('home').onclick = title;
     $('go').focus();
   }
@@ -682,6 +682,15 @@ async function main(): Promise<void> {
     runScore = 0;
     next = null;
     startRound();
+  }
+  /** How Arcade works, before a run, unless the player asked to go straight in. */
+  function arcadeIntro(): void {
+    document.body.classList.add('title');
+    card(arcadeIntroHtml(stored(BEST, 0), stored(FURTHEST, 0), stored(ARCADE_SKIP, false)));
+    $('home').onclick = title;
+    $<HTMLInputElement>('straight').onchange = (e) => store(ARCADE_SKIP, (e.target as HTMLInputElement).checked);
+    $('start').onclick = newRun;
+    $('start').focus();
   }
   function newCampaign(): void { unlockAudio(); mode = 'campaign'; camp.fresh(randomSeed(), true); }
   function title(): void {
@@ -709,7 +718,7 @@ async function main(): Promise<void> {
     };
     $('campaign').onclick = save ? () => { unlockAudio(); camp.resume(); } : () => taught('campaign', newCampaign);
     if (save) $('fresh').onclick = () => { if ($('fresh').dataset.sure) newCampaign(); else { $('fresh').dataset.sure = '1'; $('fresh').innerHTML = '<b>Give up the saved one?</b><span>Press again to begin a new one</span>'; } };
-    $('go').onclick = () => taught('arcade', newRun);
+    $('go').onclick = () => taught('arcade', stored(ARCADE_SKIP, false) ? newRun : arcadeIntro);
     $('custom').onclick = () => { unlockAudio(); own.form(); };
     $('duo').onclick = () => { unlockAudio(); duo.setup(); };
     $('learn').onclick = tutorMenu;
