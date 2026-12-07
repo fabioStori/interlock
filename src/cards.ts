@@ -11,7 +11,6 @@ import { SUBJECTS, type Subject } from './core/marks';
 import { budget, COINS_PER_POINT, cost, levelOf, polishPoints, MOST_COINS, MOST_POINTS, POINTS, sources, type Pack, type Progress } from './core/paintbox';
 import type { Round } from './core/round';
 import type { Restoration } from './core/restore';
-import type { Restoration } from './core/restore';
 import { arcadePlan, BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Pick, type Run } from './core/run';
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
