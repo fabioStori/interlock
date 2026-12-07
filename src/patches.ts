@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.79', date: '7 December 2026', title: 'Restoration',
+    notes: [
+      'The Research computer is gone. In its place is Restoration: every 40 pieces you place in a campaign, Arcade, Custom or the Daily readies a step of work on a painting in your gallery, up to 3 waiting.',
+      'Clean the varnish: rub old varnish off with a swab. It lifts as you rub, crusts crack off in flakes, and the last of it melts away in a shine. Or let the swab work by itself.',
+      'Find the details: tap where the magnifier’s close-up is on the painting. Mend the canvas: set the torn pieces back, with the same snap as the table.',
+      'A restored painting hangs clean in the gallery, keeps its details on its label, and tells its second fact and its museum, even in a patched frame. Open Restoration from the menu, the pause card or the campaign shop; a small meter beside the table shows the next step coming.',
+      'The guide has a part on Restoration.',
+    ],
+  },
+  {
     version: 'v0.78', date: '7 December 2026', title: 'Published straight away',
     notes: [
       'An update is published as soon as it builds and its quick checks pass. The browser checks still run, and anything they find is fixed afterwards.',

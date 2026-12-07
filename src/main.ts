@@ -29,7 +29,9 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { gain as gainRestore, doneOf, share as restoreShare } from './core/restore';
+import { RestorationUi } from './restore-ui';
 import { museumCard } from './trials';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
@@ -55,6 +57,7 @@ async function main(): Promise<void> {
 
   let run = new Run(1, art.length), round: Round | null = null, info = art[0]!, runScore = 0, mode: Mode = 'arcade';
   let playing = false, paused = false, shownScore = 0, lastSecond = 0, formulaUntil = 0, clockTime = 0;
+  let restoration = restoreState();
   /** How the last brief ended, shown in its card for a moment. */
   let briefEnd: { html: string; cls: string; until: number } | null = null, shownBrief = '';
   let explaining = false, lastParts: { parts: Parts; size: number; gained: number } | null = null, breakdownTimer = 0;
@@ -192,6 +195,7 @@ async function main(): Promise<void> {
     syncEyes();
     view.blocked = false;
     playing = true;
+    updateRestoreStrip();
     music.play(b.info.music ?? b.info.id);
     if (round.help > 1 && round.active.size > 0) view.after(1.2, () => tip('twins', 'Some pieces <b>look alike</b>. Hold one and their places are outlined; a drop on the wrong one of them costs nothing.'));
     const r0 = round;
@@ -245,6 +249,18 @@ async function main(): Promise<void> {
     const closing = events.some((e) => e.type === 'level' || e.type === 'end');
     for (const e of events) {
       if (e.type === 'slam') {
+        if (mode === 'campaign' || mode === 'arcade' || mode === 'custom') {
+          const previous = restoration, before = restoration.ready;
+          restoration = gainRestore(restoration, e.pieces.length);
+          if (restoration !== previous) keepRestore(restoration);
+          if (restoration.ready !== before) {
+            sounds.glint();
+            const strip = document.getElementById('restore-strip');
+            strip?.classList.remove('glint'); void strip?.offsetWidth; strip?.classList.add('glint');
+            if (firstTip('restore-ready')) tip('restore-ready', 'A <b>restoration step</b> is ready. Spend it on a painting in your gallery from the pause card, the shop or the menu.');
+          }
+          updateRestoreStrip();
+        }
         formula(e.chips, e.mult, e.pot ? `palette ${num(e.pot)} used` : `${e.pieces.length} ${e.pieces.length === 1 ? 'piece' : 'pieces'}`);
         lastParts = { parts: e.parts, size: e.size, gained: e.gained };
         // On a phone it would cover the tools and supplies: there it opens only when the score is tapped.
@@ -526,8 +542,26 @@ async function main(): Promise<void> {
   }
   function closeCard(): void { $('card').classList.remove('loading'); $('card').removeAttribute('role'); $('overlay').hidden = true; music.hush(false); }
 
+  function restoreDone(): Record<string, number> {
+    return Object.fromEntries(Object.keys(gallery()).map((id) => [id, doneOf(restoration, id)]));
+  }
+  function updateRestoreStrip(): void {
+    const root = document.getElementById('restore-strip');
+    if (!root) return;
+    root.hidden = phone() || short() || mode === 'practice' || mode === 'duo' || !playing;
+    const meter = root.querySelector<HTMLElement>('.restore-strip-meter i');
+    if (meter) meter.style.transform = `scaleX(${restoreShare(restoration)})`;
+    const status = root.querySelector<HTMLElement>('.restore-strip-status');
+    if (status) status.textContent = restoration.ready >= 3 ? '3 steps waiting' : `${restoration.ready} ready · ${restoration.pieces}/40`;
+  }
+  const restorationUi = new RestorationUi({
+    art, base, card, get: () => restoration, keep: (s) => { restoration = s; keepRestore(s); updateRestoreStrip(); },
+    hung: gallery,
+  });
+
   const host: Host = {
     view, art, base, card, banner, begin, stop, shop, drawLevels, title, once,
+    restore: (returnTo) => restorationUi.open(returnTo), restoreReady: () => restoration.ready,
     show: (r, m) => { mode = m; run = r; drawCards(); fit(); },
   };
   const camp = new CampaignUi(host), own = new CustomUi(host);
@@ -698,7 +732,7 @@ async function main(): Promise<void> {
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="go"><b>Arcade</b><span>${best ? `Quick rounds, more pieces each time. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : 'Quick rounds, more pieces each time. One miss ends it'}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
-      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="looks">Looks</button><button id="prefs">Settings</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
+      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="restore-menu"><b>Restoration</b><span>${restoration.ready} ready</span></button><button id="looks">Looks</button><button id="prefs">Settings</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
     $('log').onclick = async () => {
       const log = JSON.stringify(playRecord(VERSION));
@@ -734,7 +768,7 @@ async function main(): Promise<void> {
   }
   function hall(shown = 'all'): void {
     const hung = gallery();
-    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn(), framed()));
+    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn(), framed(), restoreDone()));
     $('home').onclick = title;
     $('record').onclick = () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(playRecord(VERSION), null, 2)], { type: 'application/json' }));
@@ -752,17 +786,20 @@ async function main(): Promise<void> {
       $('card').scrollTop = at;
       $('card').querySelector<HTMLElement>(`[data-room="${id}"]`)?.focus({ preventScroll: true });
     };
-    for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => {
-      const id = b.dataset.label!, at = $('card').scrollTop;
-      card(labelHtml(art.find((a) => a.id === id)!, hung[id]!, base, framed()[id]));
+    for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => showLabel(b.dataset.label!, shown, $('card').scrollTop);
+  }
+  function showLabel(id: string, shown: string, at: number): void {
+    const hung = gallery(), a = art.find((x) => x.id === id);
+    if (!a || !hung[id]) { hall(shown); return; }
+    const back = () => { hall(shown); $('card').scrollTop = at; $('card').querySelector<HTMLElement>('[data-label="' + id + '"]')?.focus({ preventScroll: true }); };
+    const draw = () => {
+      card(labelHtml(a, hung[id]!, base, framed()[id], doneOf(restoration, id), restoration.ready, restoration.pieces, restoration.paintings[id]));
       $('card').scrollTop = 0;
-      $('back').onclick = () => {
-        hall(shown);
-        $('card').scrollTop = at;
-        $('card').querySelector<HTMLElement>(`[data-label="${id}"]`)?.focus({ preventScroll: true });
-      };
-      $('back').focus();
+      $('back').onclick = back;
+      document.getElementById('restore-label')?.addEventListener('click', () => restorationUi.open(draw, true, id));
+      $('back').focus({ preventScroll: true });
     };
+    draw();
   }
   function looks(keepScroll = false): void {
     const w = wardrobe(), hung = gallery(), at = $('card').scrollTop, draft = w.mine;
@@ -798,14 +835,16 @@ async function main(): Promise<void> {
   });
 
   function shop(o: ShopOptions): () => void {
-    let first = true;
+    let first = true, restoreReturn = false;
     const draw = () => {
-      if (!first && !document.getElementById('slots')) return; // the shop was left
-      const html = shopHtml(run, { counter: o.counter(), title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign });
+      if (!first && !document.getElementById('slots') && !restoreReturn) return; // the shop was left
+      restoreReturn = false;
+      const html = shopHtml(run, { counter: o.counter(), title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign, restore: o.restore ? o.restoreReady?.() : undefined });
       if (first) { card(html); $('card').onclick = pick; } else $('card').innerHTML = html;
       first = false;
       $('reroll').onclick = () => { if (o.ask) { o.ask('reroll', ''); return; } o.reroll(); sounds.pick(); o.changed?.(); draw(); };
       $('go').onclick = () => { if (!starting) o.leave(); };
+      document.getElementById('restore-open')?.addEventListener('click', () => { const top = $('card').scrollTop; restoreReturn = true; o.restore?.(() => { restoreReturn = true; draw(); $('card').scrollTop = top; }); });
       if (o.quit) $('quit').onclick = o.quit;
       sortable($('slots'), '[data-tool]', '.grab', (from, to, keys) => {
         if (o.ask) { o.ask('move', `${from},${to}`); return; }
@@ -914,23 +953,30 @@ async function main(): Promise<void> {
   function pause(quiet = false, rules = false): void {
     if (!playing || paused) return;
     paused = true;
+    updateRestoreStrip();
     view.release();
     hideTip(); // a tip left over the pause card reads as part of it
     const s = mode === 'duo' ? duo.session : null;
     if (s && !quiet) s.send({ t: 'pause', on: true });
     const leave = mode === 'campaign' ? 'Save and quit' : s ? (s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit') : 'Quit';
-    card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${rulesOf() ? `<details class="how lessons"${rules ? ' open' : ''}><summary>This painting’s rules, in pictures</summary>${rulesOf()}</details>` : ''}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
-    $('go').onclick = () => resume();
-    $('quit').onclick = mode === 'campaign' ? camp.quit : s ? () => duo.leave() : title;
-    bindSettings($('card'));
-    if (s) duo.bindPause($('card'));
-    $('go').focus();
+    const drawPause = () => {
+      card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${rulesOf() ? `<details class="how lessons"${rules ? ' open' : ''}><summary>This painting’s rules, in pictures</summary>${rulesOf()}</details>` : ''}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button>${restoration.ready > 0 && mode !== 'duo' ? `<button class="quiet" id="restore-pause">Restoration<small>${restoration.ready} ready</small></button>` : ''}<button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
+      $('go').onclick = () => resume();
+      $('quit').onclick = mode === 'campaign' ? camp.quit : s ? () => duo.leave() : title;
+      bindSettings($('card'));
+      if (s) duo.bindPause($('card'));
+      $('card').querySelector<HTMLElement>('#restore-pause')?.addEventListener('click', () => restorationUi.open(drawPause, true));
+      $('go').focus();
+    };
+    drawPause();
   }
   /** On a small screen the column's settings are in the pause card. */
   const settings = () => (phone() || short() ? settingsHtml() : '');
   function resume(quiet = false): void {
     if (!paused) return;
+    restorationUi.close();
     paused = false;
+    updateRestoreStrip();
     closeCard();
     if (mode === 'duo' && !quiet) duo.session?.send({ t: 'pause', on: false });
   }
@@ -944,14 +990,14 @@ async function main(): Promise<void> {
     if (starting || guide.open) return;
     if (mode === 'duo') pause(); // two clocks: the game waits on the pause card for both
     guideStopped = playing && !paused;
-    if (guideStopped) { paused = true; view.release(); }
+    if (guideStopped) { paused = true; view.release(); updateRestoreStrip(); }
     const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics', duo: 'duo' };
     guide.classList.toggle('can-try', !playing && !!document.querySelector('#card .menu')); // Try it: from the main menu only
     turnTo(guide, document.querySelector('#card .form') ? 'custom' : document.body.classList.contains('title') && mode !== 'campaign' ? 'basics' : here[mode]);
     guide.showModal();
     music.hush(true);
   }
-  guide.addEventListener('close', () => { music.hush(!$('overlay').hidden && !document.body.classList.contains('title')); if (guideStopped) paused = false; guideStopped = false; });
+  guide.addEventListener('close', () => { music.hush(!$('overlay').hidden && !document.body.classList.contains('title')); if (guideStopped) paused = false; guideStopped = false; updateRestoreStrip(); });
   guide.onclick = (e) => {
     const t = e.target as HTMLElement, page = t.closest<HTMLElement>('[data-page]')?.dataset.page;
     const tryIt = t.closest<HTMLElement>('[data-try]')?.dataset.try;

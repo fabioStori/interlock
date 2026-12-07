@@ -10,6 +10,8 @@ import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
 import { budget, COINS_PER_POINT, cost, levelOf, polishPoints, MOST_COINS, MOST_POINTS, POINTS, sources, type Pack, type Progress } from './core/paintbox';
 import type { Round } from './core/round';
+import type { Restoration } from './core/restore';
+import type { Restoration } from './core/restore';
 import { arcadePlan, BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Pick, type Run } from './core/run';
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
@@ -277,9 +279,9 @@ export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: s
 const unlockHtml = (id: LookId): string => `<div class="unlock"><img class="mini" src="${miniOf(id)}" alt=""><div><b>New look: ${LOOKS[id].name}</b><span>${LOOKS[id].note}</span></div><button class="quiet" data-wear="${id}">Wear it</button></div>`;
 
 /** What the label beside a painting tells. A gold frame tells the rest. */
-export function wallLabel(a: Art, gold: boolean): string {
+export function wallLabel(a: Art, open: boolean): string {
   const [one, two] = a.facts ?? [];
-  return one ? `<aside class="label"><b class="kicker">Did you know?</b><p>${esc(one)}</p>${two ? (gold ? `<p>${esc(two)}</p>` : '<p class="more"><i class="gilt"></i>One more fact is kept for a gold frame: finish a painting with no piece left grey and it hangs in gold.</p>') : ''}</aside>` : '';
+  return one ? `<aside class="label"><b class="kicker">Did you know?</b><p>${esc(one)}</p>${two ? (open ? `<p>${esc(two)}</p>` : '<p class="more"><i class="gilt"></i>One more fact: hang it in gold, or restore it.</p>') : ''}</aside>` : '';
 }
 export const noteHtml = (c: Collection, n: number, text: string): string => `<aside class="label note"><b class="kicker">${esc(c.name)} · note ${n} of ${c.notes!.length}</b><p>${esc(text)}</p></aside>`;
 
@@ -320,7 +322,7 @@ export function adviceFor(r: Round, run: Run): string | null {
 
 /** Something sold over the counter, at any visit. */
 export interface Service { id: 'sitting' | 'lift'; name: string; text: string; price: number; /** Why there is nothing more to buy. */ done: string | null }
-export interface ShopView { title: string; rows: string; next: string; button: string; rerollCost: number; gift: readonly string[]; campaign: boolean; counter: readonly Service[] }
+export interface ShopView { title: string; rows: string; next: string; button: string; rerollCost: number; gift: readonly string[]; campaign: boolean; counter: readonly Service[]; restore?: number }
 
 const price = (cost: number, coins: number): string => `<span class="price ${cost > coins ? 'dear' : ''}">$${cost}</span>`;
 export function shopHtml(run: Run, v: ShopView): string {
@@ -364,7 +366,7 @@ export function shopHtml(run: Run, v: ShopView): string {
       <section class="zone bench"><h3>Your supplies <small>one use each; buy the same again for a level higher</small></h3><ul class="supplies">${supplies}</ul></section>
     </div>
     <div class="next">${v.next}</div>
-    <div class="row foot-row"><button class="quiet" data-guide>Guide</button>${v.campaign ? '<button class="quiet" id="quit">Save and quit</button>' : ''}<button class="quiet" id="reroll" title="Draws two new shelves" ${run.coins < v.rerollCost ? 'disabled' : ''}>New shelves ${v.rerollCost ? `$${v.rerollCost}` : 'free'}</button><button class="big-btn" id="go">${v.button}</button></div></div>`;
+    <div class="row foot-row"><button class="quiet" data-guide>Guide</button>${v.campaign ? `${v.restore ? `<button class="quiet" id="restore-open">Restoration<small>${v.restore} ready</small></button>` : ''}<button class="quiet" id="quit">Save and quit</button>` : ''}<button class="quiet" id="reroll" title="Draws two new shelves" ${run.coins < v.rerollCost ? 'disabled' : ''}>New shelves ${v.rerollCost ? `$${v.rerollCost}` : 'free'}</button><button class="big-btn" id="go">${v.button}</button></div></div>`;
 }
 
 // ---- arcade
@@ -455,9 +457,14 @@ export function dailyResultHtml(r: Round, a: Art, img: string, met: boolean, log
 }
 
 /** A hung painting, seen close, with what its label tells. */
-export function labelHtml(a: Art, frame: Frame, base: string, step = 0): string {
+export function labelHtml(a: Art, frame: Frame, base: string, step = 0, done = 0, ready = 0, pieces = 0, restoration?: Restoration): string {
   const f = stepFrame(step, 1);
-  return `<h2>${esc(a.title)}</h2><p class="which">${esc(a.artist)}, ${esc(a.date)}</p><figure class="hung close ${frame}${f.fig}"><img src="${base}${a.file}" alt=""${f.img}></figure>${wallLabel(a, frame === 'gold')}
+  const restored = done >= 3, next = ['Clean the varnish', 'Find the details', 'Mend the canvas'][Math.min(2, done)]!;
+  const details = restoration?.details;
+  const closeups = details ? `<div class="restore-detail-tiles">${details.cells.map((cell, i) => `<figure><div style="background-image:url('${base}${a.file}');background-size:${details.cols * 100}% ${details.rows * 100}%;background-position:${(cell % details.cols) / (details.cols - 1) * 100}% ${Math.floor(cell / details.cols) / (details.rows - 1) * 100}%" role="img" aria-label="Found detail ${i + 1}"></div></figure>`).join('')}</div>` : '';
+  return `<h2>${esc(a.title)}</h2><p class="which">${esc(a.artist)}, ${esc(a.date)}</p><figure class="hung close ${frame}${f.fig}"><img src="${base}${a.file}" alt=""${f.img}></figure>${wallLabel(a, frame === 'gold' || restored)}
+    ${done ? `<aside class="label restore-label"><b class="kicker">Restoration</b><div class="restore-marks">${['Cleaned', 'Details found', 'Restored'].slice(0, done).map((x) => `<span>${x}</span>`).join('')}</div>${closeups}${restored ? `<p>Museum: ${esc(a.museum ?? 'Not listed')}.</p>` : ''}</aside>` : ''}
+    ${!restored ? (ready ? `<p><button class="quiet" id="restore-label">Restore: ${next}</button></p>` : `<p class="which">Next step: ${next}. Place ${Math.max(0, 40 - pieces)} more ${40 - pieces === 1 ? 'piece' : 'pieces'}.</p>`) : ''}
     ${step ? `<p class="which">In the ${STEP_FRAMES[step - 1]!.name} frame: hung at Step ${step}</p>` : ''}
     <p class="which">Hangs in: ${COLLECTIONS.filter((c) => c.tag && a.tags?.includes(c.tag)).map((c) => esc(c.name)).join(', ') || 'The whole gallery'}</p>
     <div class="row"><button class="big-btn" id="back">Back to the gallery</button></div>`;
@@ -494,14 +501,20 @@ const stepFrame = (step: number | undefined, scale: number): { fig: string; img:
   const f = step ? STEP_FRAMES[step - 1] : undefined;
   return f ? { fig: ` framed" style="padding:${Math.round(f.rings[0]![0] * scale)}px`, img: ` style="${frameCss(f.rings, scale)}"` } : { fig: '', img: '' };
 };
-export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = [], shown = 'all', won: readonly string[] = [], steps: Record<string, number> = {}): string {
+export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = [], shown = 'all', won: readonly string[] = [], steps: Record<string, number> = {}, restoration: Record<string, number> = {}): string {
   const told = COLLECTIONS.filter((c) => c.notes && notesOf(c)), all = COLLECTIONS.filter((c) => c.notes).length;
   const notes = `<h3>Notes <small>beat bosses in themed campaigns to read more</small></h3>${told.length ? told.map((c) => `<details class="label note"><summary><b>${esc(c.name)}</b> ${notesOf(c)} of ${c.notes!.length}</summary>${c.notes!.slice(0, notesOf(c)).map((x) => `<p>${esc(x)}</p>`).join('')}</details>`).join('') : `<p>${all} themed campaigns have three notes each to find.</p>`}`;
-  const n = art.filter((a) => hung[a.id]).length, gold = art.filter((a) => hung[a.id] === 'gold').length, framedN = art.filter((a) => hung[a.id] && steps[a.id]).length;
+  const n = art.filter((a) => hung[a.id]).length, gold = art.filter((a) => hung[a.id] === 'gold').length, framedN = art.filter((a) => hung[a.id] && steps[a.id]).length, restored = art.filter((a) => restoration[a.id] === 3).length;
   const room = paintingsIn(shown, art).map((i) => art[i]!), themed = won.filter((id) => collection(id).tag).length;
-  return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames${framedN ? `, ${framedN} in frames of the ladder` : ''}${themed ? `, ${plural(themed, 'collection')} won` : ''}. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Pick a collection to see its room; open a hung painting to read its label.</p>
+  const wall = room.map((a) => {
+    if (!hung[a.id]) return '<figure class="hung empty"><span>?</span></figure>';
+    const done = restoration[a.id] ?? 0, f = stepFrame(steps[a.id], 0.5);
+    const dots = done > 0 && done < 3 ? `<span class="restore-dots" aria-label="${done} of 3 steps done">${['Cleaned', 'Details found', 'Restored'].map((_, i) => `<i class="${i < done ? 'done' : ''}">${i < done ? '●' : '○'}</i>`).join('')}</span>` : '';
+    return `<button class="plainbtn${done === 3 ? ' restored' : ''}" data-label="${a.id}"><figure class="hung ${hung[a.id]}${f.fig}${done ? ' restore-done' : ' restore-amber'}"><img src="${base}${a.file}" alt="" loading="lazy"${f.img}>${dots}<figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>`;
+  }).join('');
+  return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames${framedN ? `, ${framedN} in frames of the ladder` : ''}${themed ? `, ${plural(themed, 'collection')} won` : ''}${restored ? `, ${restored} restored` : ''}. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Pick a collection to see its room; open a hung painting to read its label.</p>
     ${roomsHtml(art, hung, shown, won)}
-    <div class="wall">${room.map((a) => (hung[a.id] ? `<button class="plainbtn" data-label="${a.id}">${((f) => `<figure class="hung ${hung[a.id]}${f.fig}"><img src="${base}${a.file}" alt="" loading="lazy"${f.img}>`)(stepFrame(steps[a.id], 0.5))}<figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>` : '<figure class="hung empty"><span>?</span></figure>')).join('')}</div>
+    <div class="wall">${wall}</div>
     ${notes}${pastHtml(past)}<div class="row"><button class="quiet" id="record" title="A file of the campaigns and paintings played here, to send to whoever runs a playtest">Save play record</button><button class="big-btn" id="home">Back</button></div>`;
 }
 

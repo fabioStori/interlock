@@ -105,4 +105,25 @@ export const sounds = {
   clock: () => knock(1500, 0.03, 0.5),
   lose: () => [392, 349, 311, 247].forEach((f, i) => tone(f, i * 0.16, 0.5, 0.12, 'triangle')),
   boost: () => tone(400, 0, 0.3, 0.14, 'triangle', 2.5),
+  /** A crust of old varnish cracks off. */
+  flake: () => knock(vary(3600, 0.2), 0.03, 0.22),
+  /** A wrong place in Find the details: soft, it costs nothing. */
+  miss: () => knock(500, 0.05, 0.25),
+  /** A stamp on a gallery label. */
+  stamp: () => { knock(140, 0.16, 1.1); knock(1200, 0.04, 0.35); },
 };
+
+/** A swab on old varnish: a hiss that rises and falls with how fast it moves. */
+export function scrubber(): { set: (level: number) => void; stop: () => void } {
+  if (!ctx || !bus) return { set: () => {}, stop: () => {} };
+  const c = ctx, n = Math.floor(c.sampleRate * 1.5), buffer = c.createBuffer(1, n, c.sampleRate), d = buffer.getChannelData(0);
+  for (let i = 0, last = 0; i < n; i++) { last = last * 0.55 + (Math.random() * 2 - 1) * 0.45; d[i] = last; }
+  const src = c.createBufferSource(), band = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = buffer; src.loop = true; band.type = 'bandpass'; band.frequency.value = 1000; band.Q.value = 0.9; g.gain.value = 0;
+  src.connect(band).connect(g).connect(bus); src.start();
+  let stopped = false;
+  return {
+    set: (level) => { if (stopped) return; const v = Math.max(0, Math.min(1, level)); g.gain.setTargetAtTime(v * 0.5 * volume, c.currentTime, 0.04); band.frequency.setTargetAtTime(800 + v * 2200, c.currentTime, 0.06); },
+    stop: () => { if (stopped) return; stopped = true; g.gain.setTargetAtTime(0, c.currentTime, 0.04); src.stop(c.currentTime + 0.3); },
+  };
+}

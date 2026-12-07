@@ -10,12 +10,13 @@ body:is(.phone, .short) { touch-action: pan-x pan-y; }
 body.phone {
   --l: 0px; --r: 0px; --far: 0px; height: 100dvh; display: grid; gap: 5px 6px; align-items: stretch;
   padding: calc(env(safe-area-inset-top) + 6px) max(8px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 8px) max(8px, env(safe-area-inset-left));
-  grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: 46px 52px minmax(0, 1fr) 42px auto;
+  grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: 46px 52px minmax(0, 1fr) 42px 0 auto;
   grid-template-areas:
     "ref ref ref sum sum sum sum sum sum sum men men"
     "ref ref ref nam nam nam nam nam tim tim tim tim"
     ". . . . . . . . . . . ."
     "tic tic tic tic tic cha cha cha cha cha cha cha"
+    ". . . . . . . . . . . ."
     "cur cur cur cur cur cur cur boo boo boo boo boo";
 }
 body.phone #hud { display: contents; }

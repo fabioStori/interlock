@@ -11,6 +11,7 @@ import { addPast, before, readBefore, readPast, type Before, type Past } from '.
 import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
+import { doneOf, readRestore, type RestoreState } from './core/restore';
 
 /** A stored value that may be missing, blocked or malformed. */
 export function stored<T>(key: string, fallback: T): T {
@@ -194,10 +195,12 @@ export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<
  *  paintings, the last Arcade rounds, the ladder and the gallery. Nothing about the player but their play. */
 export function playRecord(version: string): object {
   const hung = gallery();
+  const restoration = restoreState();
   return {
     game: 'Interlock', version, saved: new Date().toISOString(),
     ladder: { open: topStep(), climbed: ladderClimbed() },
     gallery: { hung: Object.keys(hung).length, gold: Object.values(hung).filter((f) => f === 'gold').length },
+    restoration: { ready: restoration.ready, restored: Object.keys(hung).filter((id) => doneOf(restoration, id) === 3).length },
     campaigns: pastCampaigns(), paintings: stored<unknown[]>(PAINTINGS, []), rounds: stored<unknown[]>(LOG, []),
   };
 }
@@ -210,3 +213,8 @@ export const twists = (): Set<TwistId> => new Set([...readTwists([], typeof loca
 export const museumNow = (): number => Date.now() + (typeof location === 'undefined' ? 0 : Math.max(0, Number(new URLSearchParams(location.search).get('visitors')) || 0) * 3.6e6);
 export const readMuseumStore = (): Museum => readMuseum(stored<unknown>(MUSEUM, null), museumNow());
 export const keepMuseum = (m: Museum): void => store(MUSEUM, m);
+
+/** Restoration steps, kept separately from campaigns and keyed by stable painting ID. */
+const RESTORE = 'interlock.restore';
+export const restoreState = (): RestoreState => readRestore(stored<unknown>(RESTORE, null));
+export const keepRestore = (state: RestoreState): void => store(RESTORE, state);
