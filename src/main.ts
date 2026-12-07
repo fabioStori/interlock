@@ -20,7 +20,7 @@ import { pips, tile } from './icons';
 import { guideHtml, readyHtml, turnTo, type Page } from './guide';
 import { ACT_ENDS, STANDARD, START_BOOSTERS, type Art } from './core/campaign';
 import { dayKey, dayNumber } from './core/daily';
-import { booster, bossOf, curio, gentle, type BossRules, type Eye, type ShelfId } from './core/items';
+import { booster, bossOf, curio, gentle, veilKind, type BossRules, type Eye, type ShelfId } from './core/items';
 import { briefText, Round, type BoardSpec, type GameEvent, type Parts } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
 import * as ask from './params';
@@ -126,7 +126,8 @@ async function main(): Promise<void> {
     const c = document.createElement('canvas'), w = 720, g = c.getContext('2d')!;
     c.width = w;
     c.height = Math.round((w * picture.canvas.height) / picture.canvas.width);
-    if (rules.planes) { // a boss breaks it into blocks of colour, about two to a piece's width; gently, smaller ones
+    const kind = veilKind(rules, round?.board.seed ?? 0);
+    if (kind === 'planes') { // a boss breaks it into blocks of colour, about two to a piece's width; gently, smaller ones
       const small = document.createElement('canvas'), across = Math.max(6, Math.round(((round?.board.cols ?? 6) * 2) / (rules.strength ?? 1)));
       small.width = across;
       small.height = Math.max(4, Math.round((across * c.height) / w));
@@ -134,7 +135,7 @@ async function main(): Promise<void> {
       g.imageSmoothingEnabled = false;
       g.drawImage(small, 0, 0, w, c.height);
     } else g.drawImage(picture.canvas, 0, 0, w, c.height);
-    $('lid').classList.toggle('fog', !!rules.fog);
+    $('lid').classList.toggle('fog', kind === 'fog');
     $('lid').style.setProperty('--fog', String(rules.strength ?? 1));
     $<HTMLImageElement>('lid').src = c.toDataURL('image/jpeg', 0.9);
     $('lid-title').textContent = `${i.title}, ${i.artist}`;

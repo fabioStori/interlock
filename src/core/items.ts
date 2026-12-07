@@ -247,6 +247,8 @@ export interface BossRules {
   fog?: boolean;
   /** The reference is broken into blocks of colour. */
   planes?: boolean;
+  /** London Fog: the reference is blurred or in blocks of colour, one or the other for each painting, and fog comes and goes over the grey picture on the canvas, more often as the boss nears. */
+  veil?: boolean;
   /** Parts of the reference show an earlier version, painted over since; the pieces show the painting as it is. */
   earlier?: boolean;
   /** Visitors stand before part of the canvas and move along, hiding what is behind them. */
@@ -282,11 +284,10 @@ export const THEMED: Boss[] = [
   { id: 'kitchen', name: 'The Dark Kitchen', art: 'fireplace', tier: 1, text: 'Loose pieces lie in the dark. Only the ones near your hand are lit', rules: { dark: 'lamp' } },
   { id: 'crows', name: 'The Crows', art: 'wheat-field', tier: 2, by: 'crow', text: 'Every 7 seconds crows fly over the canvas, and one carries a piece back to the box: the one in your hand, if you hold one', rules: { thief: 7 } },
   { id: 'mistral', name: 'The Mistral', art: 'cypresses', tier: 3, by: 'wind', text: 'Every 7 seconds the wind blows the loose pieces to new places and knocks the piece you hold from your hand, and the flow dries faster', rules: { shuffle: 7, heat: 0.7 } },
-  { id: 'fog', name: 'London Fog', art: 'parliament', tier: 1, text: 'The reference is lost in fog', rules: { fog: true } },
   { id: 'reflections', name: 'Reflections', art: 'water-lilies', tier: 2, text: 'Loose pieces lie upside down, like reflections in the pond, until you pick them up', rules: { mirror: true } },
   { id: 'dusk', name: 'Dusk', art: 'wheatstacks', tier: 3, text: 'The light fades as the clock runs down, and loose pieces lie upside down until you pick them up', rules: { dusk: true, mirror: true } },
   { id: 'cards', name: 'The Card Players', art: 'card-players', tier: 1, text: 'Loose pieces lie face down until you pick them up', rules: { facedown: true } },
-  { id: 'mountain', name: 'The Mountain', art: 'sainte-victoire', tier: 2, text: 'The reference is broken into blocks of colour', rules: { planes: true } },
+  { id: 'fog', name: 'London Fog', art: 'parliament', tier: 2, text: `Every ${veilPeriod(1)} seconds fog drifts over the grey picture on the canvas and clears again, and the reference is lost in fog or broken into blocks of colour`, rules: { veil: true } },
   { id: 'table', name: 'The Tilted Table', art: 'basket-apples', tier: 3, by: 'wave', text: 'Every 8 seconds the loose pieces roll to new places, and the reference is in blocks of colour', rules: { shuffle: 8, planes: true } },
   { id: 'star', name: 'The Star', art: 'the-star', tier: 1, text: 'The stage is dark. A spotlight wanders over the loose pieces, and your hand lights a few', rules: { dark: 'spot' } },
   { id: 'class', name: 'The Dance Class', art: 'dance-class', tier: 2, by: 'dance', text: 'Every 7 seconds the loose pieces change places, like dancers', rules: { shuffle: 7 } },
@@ -294,7 +295,6 @@ export const THEMED: Boss[] = [
   { id: 'ejiri', name: 'The Wind at Ejiri', art: 'ejiri', tier: 1, by: 'wind', text: 'Every 8 seconds the wind blows a loose piece back into the box and knocks the piece you hold from your hand', rules: { thief: 8 } },
   { id: 'wave', name: 'The Great Wave', art: 'great-wave', tier: 2, by: 'wave', text: 'Every 8 seconds a wave washes the loose pieces to new places', rules: { shuffle: 8 } },
   { id: 'storm', name: 'Storm below the Summit', art: 'storm-fuji', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 9 seconds the wind takes a loose piece and knocks the piece you hold from your hand', rules: { dark: 'storm', thief: 9 } },
-  { id: 'orion', name: 'Blind Orion', art: 'orion', tier: 1, text: 'Orion cannot see, and the reference is lost in mist', rules: { fog: true } },
   { id: 'pickpockets', name: 'The Pickpockets', art: 'fortune-teller', tier: 2, by: 'hand', text: 'Every 8 seconds a pickpocket slips a loose piece back into the box', rules: { thief: 8 } },
   { id: 'toledo', name: 'Storm over Toledo', art: 'toledo', tier: 3, by: 'wind', text: 'Darkness, lit by lightning every few seconds, and every 8 seconds the wind moves the loose pieces and knocks the piece you hold from your hand', rules: { dark: 'storm', shuffle: 8 } },
   { id: 'gulf', name: 'The Gulf Stream', art: 'gulf-stream', tier: 1, by: 'wave', text: 'Every 10 seconds a wave washes the loose pieces to new places', rules: { shuffle: 10 } },
@@ -311,15 +311,13 @@ export const THEMED: Boss[] = [
 export interface Encore { line: string; text: string; rules: BossRules; by?: Boss['by'] }
 export const ENCORES: Record<string, Encore> = {
   kitchen: { line: 'The flow dries faster', text: 'Loose pieces lie in the dark. Only the ones near your hand are lit, and the flow dries faster', rules: { dark: 'lamp', heat: 0.8 } },
-  fog: { line: 'Every 12 seconds the loose pieces change places', text: 'The reference is lost in fog, and every 12 seconds the loose pieces change places', rules: { fog: true, shuffle: 12 } },
+  fog: { line: 'Every 12 seconds the loose pieces change places', text: `Every ${veilPeriod(1)} seconds fog drifts over the grey picture on the canvas, the reference is lost in fog or broken into blocks of colour, and every 12 seconds the loose pieces change places`, rules: { veil: true, shuffle: 12 } },
   cards: { line: 'Every 10 seconds a hand slips a loose piece back into the box', text: 'Loose pieces lie face down until you pick them up, and every 10 seconds a hand slips one back into the box', rules: { facedown: true, thief: 10 }, by: 'hand' },
   star: { line: 'Every 12 seconds the loose pieces change places, like dancers', text: 'The stage is dark. A spotlight wanders over the loose pieces, your hand lights a few, and every 12 seconds they change places', rules: { dark: 'spot', shuffle: 12 }, by: 'dance' },
   ejiri: { line: 'The reference is lost in mist', text: 'Every 8 seconds the wind blows a loose piece back into the box and knocks the piece you hold from your hand, and the reference is lost in mist', rules: { thief: 8, fog: true } },
-  orion: { line: 'Loose pieces lie in the dark, lit only near your hand', text: 'Orion cannot see: the reference is lost in mist, and loose pieces lie in the dark, lit only near your hand', rules: { fog: true, dark: 'lamp' } },
   gulf: { line: 'Loose pieces lie upside down until you pick them up', text: 'Every 10 seconds a wave washes the loose pieces to new places, and they lie upside down until you pick them up', rules: { shuffle: 10, mirror: true } },
   crows: { line: 'The reference is lost in mist', text: 'Every 7 seconds crows fly over the canvas, and one carries a piece back to the box: the one in your hand, if you hold one. The reference is lost in mist', rules: { thief: 7, fog: true } },
   reflections: { line: 'Every 12 seconds ripples move the loose pieces', text: 'Loose pieces lie upside down, like reflections in the pond, until you pick them up, and every 12 seconds ripples move them', rules: { mirror: true, shuffle: 12 }, by: 'wave' },
-  mountain: { line: 'Every mistake costs 4 seconds', text: 'The reference is broken into blocks of colour, and every mistake costs 4 seconds', rules: { planes: true, mistakeTime: 4 } },
   class: { line: 'Loose pieces lie upside down until you pick them up', text: 'Every 7 seconds the loose pieces change places, like dancers, and they lie upside down until you pick them up', rules: { shuffle: 7, mirror: true } },
   wave: { line: 'The reference is lost in spray', text: 'Every 8 seconds a wave washes the loose pieces to new places, and the reference is lost in spray', rules: { shuffle: 8, fog: true } },
   pickpockets: { line: 'Loose pieces lie face down until you pick them up', text: 'Loose pieces lie face down until you pick them up, and every 8 seconds a pickpocket slips one back into the box', rules: { thief: 8, facedown: true } },
@@ -388,6 +386,13 @@ export function gentle(b: Boss, s: number): BossRules {
     default: return { [k]: v, strength: s };
   }
 }
+/** London Fog: how many seconds pass between one fog over the canvas and the next, at a strength. Shorter as the boss nears: 16 at the gentlest, 6 at the boss. */
+export function veilPeriod(s = 1): number { return Math.round(22 - 16 * s); }
+/** How the reference is hidden: blurred, in blocks of colour, or not at all. London Fog picks one for each painting, by its seed. */
+export function veilKind(r: BossRules, seed: number): 'fog' | 'planes' | null {
+  if (r.veil) return Math.imul(seed | 0, 0x9e3779b1) >>> 31 ? 'planes' : 'fog';
+  return r.fog ? 'fog' : r.planes ? 'planes' : null;
+}
 /** Whether a rule that touches only some pieces at this strength touches this one. The same pieces every time. */
 export const touched = (p: number, s = 1): boolean => s >= 1 || (Math.imul(p + 1, 0x9e3779b1) >>> 0) / 2 ** 32 < s;
 const AGENTS: Record<NonNullable<Boss['by']>, string> = { crow: 'a crow', wind: 'the wind', hand: 'a hand', wave: 'a wave', dance: 'a dancer' };
@@ -400,6 +405,7 @@ export function practiceText(b: Boss, r: BossRules): string {
   if (r.dark === 'lamp') return 'The room is dim. Loose pieces are brighter near your hand';
   if (r.dark === 'spot') return 'The stage is dim. A spotlight wanders over the loose pieces';
   if (r.dark === 'storm') return 'The table is dim, and lightning lights it now and then';
+  if (r.veil) return `Every ${veilPeriod(r.strength)} seconds fog drifts over the grey picture on the canvas, and the reference is a little misty or in blocks of colour`;
   if (r.fog) return 'The reference is a little misty';
   if (r.forgeries) return `${r.forgeries === 1 ? 'One loose piece on each level is a fake' : `${r.forgeries} loose pieces on each level are fakes`}, a little off in colour. Drop fakes in the bin`;
   if (r.planes) return 'The reference is broken into small blocks of colour';

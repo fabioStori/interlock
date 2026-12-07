@@ -1,7 +1,7 @@
 import { Application, ColorMatrixFilter, Container, Graphics, RendererType, Sprite, Text, Texture } from 'pixi.js';
 import { insidePolygon, makeCut, type Cut } from '../core/cut';
 import type { Cluster } from '../core/clusters';
-import { curio, touched, valueOf, type Eye } from '../core/items';
+import { curio, touched, valueOf, veilKind, veilPeriod, type Eye } from '../core/items';
 import { RELAY_SECONDS, sideOf, type GameEvent, type Round, type Special, type Work } from '../core/round';
 import { PLAYER_COLOURS } from '../core/duo';
 import { ALIVE, type Kind } from '../core/living';
@@ -41,6 +41,30 @@ const EDGES = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]] as const;
 const FAKE_RED = 0xff4b3e;
 
 /** Traces the outer edge of a group of places: each side that does not touch another place of the group. */
+/** London Fog over the grey picture: blurred, or in blocks of colour about two to a piece's width (gently, smaller ones). Plain canvas work, so it is the same in every browser. */
+function fogged(src: HTMLCanvasElement, kind: 'fog' | 'planes', cols: number, s: number): HTMLCanvasElement {
+  const out = document.createElement('canvas'), g = out.getContext('2d')!;
+  out.width = src.width;
+  out.height = src.height;
+  const across = kind === 'planes' ? Math.max(6, Math.round((cols * 2) / s)) : Math.max(3, Math.round(cols * (1.6 - 0.8 * s)));
+  const small = document.createElement('canvas');
+  small.width = across;
+  small.height = Math.max(3, Math.round((across * src.height) / src.width));
+  small.getContext('2d')!.drawImage(src, 0, 0, small.width, small.height);
+  if (kind === 'planes') { g.imageSmoothingEnabled = false; g.drawImage(small, 0, 0, out.width, out.height); return out; }
+  // Up in two steps, so the blur is soft rather than square, and a pale wash over it like fog.
+  const mid = document.createElement('canvas'), m = mid.getContext('2d')!;
+  mid.width = small.width * 4;
+  mid.height = small.height * 4;
+  m.imageSmoothingEnabled = true;
+  m.drawImage(small, 0, 0, mid.width, mid.height);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(mid, 0, 0, out.width, out.height);
+  g.fillStyle = 'rgba(236, 232, 224, 0.22)';
+  g.fillRect(0, 0, out.width, out.height);
+  return out;
+}
+
 function traceEdge(line: Graphics, cells: Iterable<number>, inside: (p: number) => boolean, cols: number): Graphics {
   for (const p of cells) {
     const x = p % cols, y = Math.floor(p / cols), around = [y > 0 ? p - cols : -1, x < cols - 1 ? p + 1 : -1, p + cols, x > 0 ? p - 1 : -1];
@@ -125,6 +149,8 @@ export class TableView {
   private pieces: PieceView[] = [];
   private views = new Map<number, ClusterView>();
   private finished: Sprite | null = null;
+  /** London Fog: the grey picture, a fogged copy over it that comes and goes, and how strong the grey picture is. */
+  private veil: { clear: Sprite; fogged: Sprite; alpha: number; period: number } | null = null;
   private cover: Graphics | null = null; // blank cells of later sections, and the edge of the one in play
   private places: Graphics | null = null; // where lit pieces go
   private patches: Graphics | null = null;
@@ -727,7 +753,8 @@ export class TableView {
       if (m) { s.addChild(m); s.mask = m; }
       return s;
     };
-    add(this.picture.sketch, sketch, this.boardLayer);
+    const under = add(this.picture.sketch, sketch, this.boardLayer), kind = this.round.rules.veil ? veilKind(this.round.rules, this.round.board.seed) : null;
+    if (kind && sketch > 0) this.veil = { clear: under, fogged: add(fogged(this.picture.sketch, kind, cols, this.round.rules.strength ?? 1), 0, this.boardLayer), alpha: sketch, period: veilPeriod(this.round.rules.strength) };
     const weave = new Graphics();
     for (const p of cells) {
       const x0 = (p % cols) * CELL, y0 = Math.floor(p / cols) * CELL;
@@ -1264,6 +1291,7 @@ export class TableView {
     const boxed = new Set([...this.round.box, ...this.round.waiting]), r = this.round, rules = r.rules, quiet = r.settled || this.ending || r.over;
     const lamps = !!(rules.dark || rules.dusk), warn = (rules.thief || rules.shuffle) && r.running && r.frozen <= 0 && !quiet && r.mischief < 0.9 && !this.fx.reduced ? 1 - r.mischief / 0.9 : 0;
     this.weather(dt, quiet);
+    if (this.veil) this.drift();
     const passed = r.spec.duo?.sorter !== undefined && r.passed.size > 0, fitter = PLAYER_COLOURS[1 - (r.spec.duo?.sorter ?? 0)] ?? GOLD;
     this.lights = this.lightSources();
     const d = r.spec.duo;
@@ -1451,6 +1479,7 @@ export class TableView {
     this.revealing = false;
     this.finished?.destroy({ children: true });
     this.finished = null;
+    this.veil = null;
     for (const v of this.views.values()) v.root.destroy({ children: true });
     this.views.clear();
     this.pieces = [];
@@ -1581,8 +1610,14 @@ export class TableView {
     if (rules.dusk) b = Math.min(b, Math.max(this.duskLevel, hands(1.3)));
     return b;
   }
-  /** Lightning lights everything for a moment, flickering. */
-  private get flashLevel(): number {
+  /** London Fog: the fog comes over the grey picture for the second half of each turn, fading in and out, and clears again. */
+  private drift(): void {
+    const v = this.veil!, t = this.time % v.period, start = v.period * 0.5, fade = Math.min(1.2, v.period * 0.12);
+    const raw = t < start ? 0 : t < start + fade ? (t - start) / fade : t < v.period - fade ? 1 : (v.period - t) / fade, f = raw * raw * (3 - 2 * raw);
+    v.clear.alpha = v.alpha * (1 - f);
+    v.fogged.alpha = v.alpha * f;
+  }
+  /** Lightning lights everything for a moment, flickering. */  private get flashLevel(): number {
     const t = this.time - this.struck;
     return t < 0.07 ? 1 : t < 0.15 ? 0.3 : t < 0.24 ? 0.95 : Math.max(0, 0.95 - (t - 0.24) * 1.5);
   }

@@ -553,6 +553,25 @@ test('a custom game: the form, no clock, the result, and the same setup from its
   expect(errors).toEqual([]);
 });
 
+test('London Fog: the reference is misty or in blocks of colour, and fog comes and goes over the grey picture on the canvas', async ({ page }) => {
+  const errors = await open(page, '');
+  for (const seed of [4, 5, 6]) {
+    await page.goto(`/?auto=custom&board=6x8&levels=1&secs=90&goal=99999&seed=${seed}&boss=fog`);
+    await page.waitForFunction(() => '__game' in window);
+    await started(page);
+    await page.evaluate(() => { (window as any).__game.view.preview = false; });
+    const veil = () => page.evaluate(() => { const v = (window as any).__game.view.veil; return v ? { clear: v.clear.alpha, fogged: v.fogged.alpha, period: v.period } : null; });
+    const first = await veil();
+    expect(first?.period).toBe(6);
+    expect(first!.clear + first!.fogged).toBeCloseTo(0.45, 2);
+    await page.waitForFunction(() => (window as any).__game.view.veil.fogged.alpha > 0.4);
+    await shot(page, `66-fog-${seed}-fogged`);
+    await page.waitForFunction(() => (window as any).__game.view.veil.clear.alpha > 0.4);
+    await shot(page, `66-fog-${seed}-clear`);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('the crows fly over the table before they strike, and one takes the piece in your hand; the wind knocks it out', async ({ page }) => {
   const errors = await open(page, '');
   await page.goto('/?auto=custom&board=6x8&levels=1&secs=90&goal=99999&seed=4&boss=crows');

@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.74', date: '6 December 2026', title: 'London Fog over the canvas',
+    notes: [
+      'London Fog, Blind Orion and The Mountain are now one boss: London Fog, the second boss of a campaign. Their paintings, Blind Orion Searching for the Rising Sun and Mont Sainte-Victoire, still come up as paintings.',
+      'At London Fog, fog drifts over the grey picture on the canvas every 6 seconds and clears again. The paintings before it practise the same, with the fog up to 16 seconds apart at first, then more often as the boss nears.',
+      'Each painting, the reference is either lost in fog or broken into blocks of colour. Other bosses whose reference is misty keep the mist on the reference only.',
+      'A campaign under way that was to meet Blind Orion or The Mountain meets London Fog instead. With two fewer bosses, the bosses drawn for a seed and for the daily challenge can change.',
+    ],
+  },
+  {
     version: 'v0.73', date: '6 December 2026', title: 'Clearer steps in the tutorial',
     notes: [
       'Earn a Splash now says to join the four pieces before placing them. The hand shows each join in turn, and four small squares fill as the block comes together. Placing one of them alone first gets a word about it.',

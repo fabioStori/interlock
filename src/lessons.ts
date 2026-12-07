@@ -5,7 +5,7 @@ import { IDEA_FROM, type Campaign } from './core/campaign';
 import { HELP_SPARES } from './core/difficulty';
 import { crowdCount } from './core/crowd';
 import { earlierCount } from './core/earlier';
-import type { Boss, BossRules } from './core/items';
+import { veilPeriod, type Boss, type BossRules } from './core/items';
 import type { TwistId } from './core/twists';
 import { arrow, bird, canvas, GREY, hand as pointer, INK, LEAF, no, painting, piece, SAND, shape, side, SKY, svg, word } from './duo-lessons';
 import { store, stored } from './store';
@@ -17,7 +17,7 @@ interface Lesson { title: string; steps: [string, string][] }
 export interface At { rules: BossRules; by?: Boss['by']; helper: number; gift: number; /** Help with look-alikes, as in `Rules.alike`. */ alike: number }
 
 const SEEN = 'interlock.lessons', HAND = '#e0568a', GOLD = '#e0a91f', OFF = '#b4cde4';
-const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'fog', 'planes', 'earlier', 'crowd', 'facedown', 'mirror', 'dusk', 'sweep', 'wake', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
+const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'veil', 'fog', 'planes', 'earlier', 'crowd', 'facedown', 'mirror', 'dusk', 'sweep', 'wake', 'heat', 'mistakeTime', 'solo', 'capacity', 'stroke', 'palette', 'grow', 'chaos'];
 
 // ---- what each painting brings
 
@@ -196,8 +196,20 @@ function lesson(t: Topic, at: At): Lesson {
           : 'The room is dim. Loose pieces are brighter near your hand.';
       return { title: r.dark === 'spot' ? 'A spotlight' : r.dark === 'storm' ? 'A storm' : 'A dim room', steps: [[svg(pic), text]] };
     }
-    case 'fog': return {
-      title: 'Mist',
+    case 'veil': {
+      const mist = [[62, 32, 26, 11], [100, 48, 26, 12], [72, 68, 30, 11]].map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity=".6"/>`).join('');
+      const grey = `<rect x="30" y="14" width="100" height="72" fill="${GREY}" opacity=".5"/>`;
+      return {
+        title: 'Fog that comes and goes',
+        steps: [
+          [svg(canvas(30, 14, 100, 72) + grey + mist),
+            `Every ${veilPeriod(r.strength)} seconds fog drifts over the grey picture on the canvas, then clears again. Place what you can while it is clear. Nearer the boss, it comes more often.`],
+          [svg(painting(8, 22, 58, 56) + `<rect x="8" y="22" width="58" height="56" fill="#fff" opacity=".45"/>` + word(80, 55, 'or', INK, 12) + `<rect x="94" y="22" width="58" height="30" fill="${SKY}"/><rect x="123" y="22" width="29" height="15" fill="#f6e27a"/><rect x="94" y="52" width="58" height="26" fill="${SAND}"/><rect x="108" y="52" width="15" height="13" fill="${LEAF}"/>`),
+            'The reference is lost in fog or broken into blocks of colour, one or the other each painting. Go by the pieces too: their colours, and the edges they share.'],
+        ],
+      };
+    }
+    case 'fog': return {      title: 'Mist',
       steps: [[svg(painting(30, 14, 100, 72) + '<rect x="30" y="14" width="100" height="72" fill="#fff" opacity=".3"/>' + [[48, 30, 30, 12], [100, 44, 34, 14], [62, 62, 40, 13], [112, 76, 22, 8], [40, 80, 18, 6]].map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity=".55"/>`).join('')),
         'The reference beside the table is misty. Go by the pieces themselves: their colours, and the edges they share.']],
     };

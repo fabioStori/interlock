@@ -447,8 +447,9 @@ export class Campaign {
       if (s.duo) c.useActs(s.acts as Challenge[]);
       else {
         if (c.collection === 'exhibition' && copy.rooms?.length === ACT_ENDS.length) c.useRooms(copy.rooms.map((id) => collection(id).id));
-        const bosses = (copy.bosses ?? []).map(bossOf);
-        if (bosses.length === c.bosses.length && bosses.every(Boolean)) c.bosses = bosses as Boss[];
+        // Blind Orion and The Mountain became London Fog in v0.74: a campaign under way meets London Fog in their place.
+        const ids = (copy.bosses ?? []).map((id) => (id === 'orion' || id === 'mountain' ? 'fog' : id)), bosses = ids.map(bossOf);
+        if (bosses.length === c.bosses.length && bosses.every(Boolean) && new Set(ids).size === ids.length) c.bosses = bosses as Boss[];
       }
       // Cards that no longer exist are dropped, so an older save still opens.
       copy.curios = [...new Set(copy.curios.filter((id) => curio(id)))]; // and a tool owned twice, once
