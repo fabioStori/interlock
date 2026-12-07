@@ -3,6 +3,12 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.77', date: '7 December 2026', title: 'Updates go live sooner',
+    notes: [
+      'The checks each update must pass before it is published now run on four machines at once in Edge, beside Safari, so a new version reaches the game sooner.',
+    ],
+  },
+  {
     version: 'v0.76', date: '7 December 2026', title: 'Quicker Arcade',
     notes: [
       'Arcade is one painting a round. Reach the goal and the round is won: finish the painting for its bonus, or Sign it to go on at once. Run out of time, or finish the painting short of the goal, and the run is over.',
