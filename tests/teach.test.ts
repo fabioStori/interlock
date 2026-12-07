@@ -130,13 +130,13 @@ describe('what the coach says', () => {
   });
   it('never names an outline or a glow while none is drawn', () => {
     for (const id of ids) for (const s of all.filter((x) => !x.outline)) expect(line(id, s), id).not.toMatch(/outline|glow/i);
-    for (const n of ['miss', 'park', 'mark', 'crow'] as const) {
+    for (const n of ['miss', 'park', 'mark', 'crow', 'early'] as const) {
       const said = nudge(n, { outline: false });
       if (said) expect(said, n).not.toMatch(/outline|glow/i);
     }
   });
   it('nudges are short too', () => {
-    for (const n of ['miss', 'park', 'mark', 'crow'] as const) for (const outline of [false, true]) {
+    for (const n of ['miss', 'park', 'mark', 'crow', 'early'] as const) for (const outline of [false, true]) {
       const said = nudge(n, { outline });
       if (said) expect(words(said), said).toBeLessThanOrEqual(12);
     }

@@ -361,7 +361,7 @@ export function shopHtml(run: Run, v: ShopView): string {
       <section class="zone sale"><h3>For sale <small>${head}</small></h3><div class="row">${run.shelves.length ? run.shelves.map(shelf).join('') : offers}</div></section>
       <section class="zone counter"><h3>Counter <small>always here</small></h3>${counter}</section>
       <section class="zone mine"><h3>Your tools <small>always on, worked from 1 to ${shown}${run.curios.length > 1 ? `. Drag ${say('one', 'a picture')} to change the order` : ''}</small></h3><ol class="slots" id="slots">${tools}</ol></section>
-      <section class="zone"><h3>Your supplies <small>one use each; buy the same again for a level higher</small></h3><ul class="supplies">${supplies}</ul></section>
+      <section class="zone bench"><h3>Your supplies <small>one use each; buy the same again for a level higher</small></h3><ul class="supplies">${supplies}</ul></section>
     </div>
     <div class="next">${v.next}</div>
     <div class="row foot-row"><button class="quiet" data-guide>Guide</button>${v.campaign ? '<button class="quiet" id="quit">Save and quit</button>' : ''}<button class="quiet" id="reroll" title="Draws two new shelves" ${run.coins < v.rerollCost ? 'disabled' : ''}>New shelves ${v.rerollCost ? `$${v.rerollCost}` : 'free'}</button><button class="big-btn" id="go">${v.button}</button></div></div>`;

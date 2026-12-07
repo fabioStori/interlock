@@ -418,7 +418,18 @@ test('Show me alone walks through the whole tutorial: three paintings, the shop 
     const h2 = await page.evaluate(() => (document.getElementById('overlay')!.hidden ? '' : document.querySelector('#card h2')?.textContent ?? ''));
     if (h2 === 'The rules in short') break;
     if (h2 === 'The shop') {
-      await expect(page.locator('.shop .teach')).toContainText('Tools are always on');
+      // the shop is walked through one part at a time, all else dimmed
+      await expect(page.locator('#tour .tip')).toContainText('coins');
+      await shot(page, '22-tutorial-shop-tour');
+      const said: string[] = [];
+      for (let k = 0; k < 10 && (await page.locator('#tour').count()); k++) { said.push((await page.locator('#tour .tip p').textContent()) ?? ''); await page.click('#tour-next'); }
+      await expect(page.locator('#tour')).toHaveCount(0);
+      expect(said.join(' ')).toContain('Tools are always on');
+      expect(said.length).toBe(7);
+      await page.click('#tour-again'); // it can be seen again, and Escape ends it
+      await expect(page.locator('#tour')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#tour')).toHaveCount(0);
       expect(await page.evaluate(() => (window as any).__game.run.coins)).toBe(10);
       await page.click('[data-shelf]'); // a shelf opens, and something can be bought
       await page.click('[data-buy]:not([disabled])');

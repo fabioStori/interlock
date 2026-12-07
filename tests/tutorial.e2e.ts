@@ -77,7 +77,11 @@ async function playThrough(page: Page, each: (s: string, first: boolean) => Prom
   for (let i = 0; i < 400; i++) {
     const h2 = await heading(page);
     if (h2 === 'The rules in short') break;
-    if (h2 === 'The shop') { await page.click('#go', { timeout: 2000 }).catch(() => {}); continue; } // a card fading out may still be read
+    if (h2 === 'The shop') { // its walk-through first, passed with Skip
+      if (await page.locator('#tour').count()) await page.click('#tour-skip', { timeout: 2000 }).catch(() => {});
+      else await page.click('#go', { timeout: 2000 }).catch(() => {}); // a card fading out may still be read
+      continue;
+    }
     if (h2 === 'Acts and bosses') { await page.click('#lesson-ok', { timeout: 2000 }).catch(() => {}); continue; }
     if (h2 === 'Time!') { await page.click('#again', { timeout: 2000 }).catch(() => {}); continue; }
     if (h2) { await page.waitForTimeout(300); continue; }

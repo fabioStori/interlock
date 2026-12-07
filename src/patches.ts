@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.73', date: '6 December 2026', title: 'Clearer steps in the tutorial',
+    notes: [
+      'Earn a Splash now says to join the four pieces before placing them. The hand shows each join in turn, and four small squares fill as the block comes together. Placing one of them alone first gets a word about it.',
+      'On Use a supply, the hand comes down and taps the supply.',
+      'The first time the shop opens, it is shown one part at a time, with the rest dimmed. Next goes on, Skip ends it, and How the shop works shows it again.',
+    ],
+  },
+  {
     version: 'v0.72', date: '6 December 2026', title: 'Lessons after the choice, for two',
     notes: [
       'Two players now choose a painting first; a new rule is shown in pictures after the choice, just before the painting starts. On two devices, the painting starts once both of you have read it.',

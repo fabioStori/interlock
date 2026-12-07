@@ -27,6 +27,8 @@ export const speedLine = (): string => GRADES.map(([s, g, paint]) => `<b>${GRADE
 const num = (v: number) => (Number.isInteger(v) ? v.toLocaleString('en') : v.toFixed(1));
 /** Seconds with nothing done before the hand shows the step again. */
 export const IDLE = 20;
+/** The same, on steps that are hard to guess from the table alone: building the block, and using a supply. */
+export const IDLE_HARD = 6;
 
 export interface TutorHost {
   /** Every step of this painting is done. */
@@ -96,6 +98,7 @@ export class Tutor {
         if (this.part === 0) praise = `<b>+${num(e.gained)}</b>: ${num(e.chips)} paint × ${num(e.mult)}.`;
         const kinds = before ? MARKS[before] : undefined;
         if (kinds && !e.blasts.some((b) => kinds.includes(b.kind))) slip = 'mark';
+        else if (before === 'block' && e.size < 4) slip = 'early'; // placed before the block was built
       }
       if (this.lessons.see([e]).includes('quick') && 'grade' in e && e.grade) praise = `That was ${e.grade === 'masterstroke' ? 'a ' : ''}<b>${GRADE_NAMES[e.grade as Exclude<Grade, ''>]}</b>!`;
     }
@@ -106,7 +109,8 @@ export class Tutor {
     else if (praise) this.say(praise, 3);
     else if (events.length) this.note = ''; // a good move clears the last slip
     if (this.id !== before) { replay($('coach'), 'yes'); this.stopHand(); }
-    else if (slip === 'miss' || slip === 'park' || slip === 'mark') this.view.after(0.4, () => this.showHand());
+    else if (slip === 'miss' || slip === 'park' || slip === 'mark' || slip === 'early') this.view.after(0.4, () => this.showHand());
+    else if (before === 'block' && events.some((e) => e.type === 'join')) this.view.after(0.5, () => { if (this.id === 'block') this.showHand(); }); // the next join of the block
     this.refresh();
   }
   /** A supply was used. */
@@ -267,13 +271,13 @@ export class Tutor {
   private tick(): void {
     if (this.done) return;
     if (!$('coach').hidden && $('coach').dataset.outline !== String(this.outlined())) this.draw(); // a board dealt, a piece taken: the line follows
-    if (performance.now() - this.last < IDLE * 1000) return;
+    if (performance.now() - this.last < (this.id === 'block' || this.id === 'supply' ? IDLE_HARD : IDLE) * 1000) return;
     this.last = performance.now();
     this.showHand();
   }
   private showHand(): void {
     const to = this.aim(null), id = this.id;
-    if (id === 'supply') { replay(document.querySelector('#boosters .chip'), 'taught'); return; } // nothing to drag: the supply itself pulses
+    if (id === 'supply') { this.tapHand(); return; } // nothing to drag: the hand taps the supply
     if (!to || !id || this.view.blocked || this.round.complete || !$('overlay').hidden || document.querySelector('dialog[open]')) return;
     const { view, round } = this, p = to.cluster.members[0]!, cols = round.layout.cols, r = view.canvasRect, px = view.cellPx;
     const from = view.screen(p), dest = { x: r.x + (to.x + (p % cols) + 0.5) * px, y: r.y + (to.y + Math.floor(p / cols) + 0.5) * px };
@@ -287,8 +291,33 @@ export class Tutor {
     h.dataset.at = id;
     this.handGoing.onfinish = () => { h.hidden = true; this.handGoing = null; };
   }
+  /** The hand comes down on the first supply and taps it. */
+  private tapHand(): void {
+    const chip = document.querySelector<HTMLElement>('#boosters .chip');
+    replay(chip, 'taught');
+    if (!chip || this.view.blocked || this.round.complete || !$('overlay').hidden || document.querySelector('dialog[open]')) return;
+    const r = chip.getBoundingClientRect();
+    if (!r.width) return;
+    this.stopHand();
+    const h = this.hand, at = { x: r.left + r.width / 2, y: r.top + r.height / 2 }, still = document.body.classList.contains('calm');
+    const t = (dy: number, s: number) => `translate(${Math.round(at.x)}px, ${Math.round(at.y + dy)}px) scale(${s})`;
+    h.hidden = false;
+    this.handGoing = still
+      ? h.animate([{ transform: t(0, 1), opacity: 0 }, { transform: t(0, 1), opacity: 1, offset: 0.2 }, { transform: t(0, 1), opacity: 1, offset: 0.8 }, { transform: t(0, 1), opacity: 0 }], { duration: 1800 })
+      : h.animate([{ transform: t(-50, 1.2), opacity: 0 }, { transform: t(-10, 1), opacity: 1, offset: 0.3 }, { transform: t(0, 0.75), opacity: 1, offset: 0.42 }, { transform: t(-6, 1), opacity: 1, offset: 0.54 }, { transform: t(0, 0.75), opacity: 1, offset: 0.66 }, { transform: t(-6, 1), opacity: 1, offset: 0.78 }, { transform: t(-6, 1), opacity: 0 }], { duration: 1900, easing: 'ease-out' });
+    h.dataset.at = 'supply';
+    this.handGoing.onfinish = () => { h.hidden = true; this.handGoing = null; };
+  }
   private stopHand(): void { this.handGoing?.cancel(); this.handGoing = null; this.hand.hidden = true; }
 
+  /** The block as four small squares: those already joined together are filled. */
+  private quad(): string {
+    const cs = this.block();
+    if (!cs) return '';
+    const cells = [...new Set(cs.flatMap((c) => c.members))].sort((a, b) => a - b), big = [...cs].sort((a, b) => b.members.length - a.members.length)[0]!;
+    const on = big.members.length > 1 ? big.members.length : 0;
+    return `<span class="quad" role="img" aria-label="${on} of 4 joined">${cells.map((p) => `<i class="${on && big.members.includes(p) ? 'on' : ''}"></i>`).join('')}</span>`;
+  }
   private draw(): void {
     const el = $('coach'), id = this.id;
     if (!id) return;
@@ -296,6 +325,7 @@ export class Tutor {
     el.hidden = false;
     $('coach-dots').innerHTML = lessons.map((l, i) => `<i class="${this.known.has(l) ? 'past' : i === at ? 'now' : ''}"></i>`).join('');
     $('coach-title').textContent = TITLES[id];
+    if (id === 'block') $('coach-title').insertAdjacentHTML('beforeend', this.quad()); // beside the title, so the line keeps its room
     $('coach-part').textContent = `Painting ${this.part + 1} of ${PARTS.length}: ${PARTS[this.part]!.title}`;
     const said = line(id, { outline, joined: this.round.loose().some((c) => c.members.length > 1), desktop: !touch(), target: this.round.spec.target });
     const note = this.note && (outline || !/outline|glow/i.test(this.note)) ? this.note : ''; // said while the outline was there

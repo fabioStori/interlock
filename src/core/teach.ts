@@ -143,7 +143,7 @@ export function line(id: LessonId, s: Seen): string {
       return 'Place the <b>joined</b> pieces: they score together.';
     case 'quick': return 'Fit two pieces <b>fast</b>, one right after the other.';
     case 'finish': return 'Place the <b>rest</b>. Not sure? Clear table costs nothing.';
-    case 'block': return s.outline ? 'Join the glowing four into a <b>2×2 block</b>.' : 'Join four pieces into a <b>2×2 block</b> off the canvas.';
+    case 'block': return s.outline ? 'Before placing, join the four glowing pieces into a <b>2×2 block</b>.' : 'Before placing, join four pieces into a <b>2×2 block</b> off the canvas.';
     case 'splash': return s.outline ? 'Place the piece with the <b>star</b>: its neighbours paint in.' : 'A <b>Splash</b> is coming: four joined in a block earn one.';
     case 'stroke': return s.outline ? 'Place the piece with the <b>arrow</b>: its line paints in.' : 'A <b>Stroke</b> is coming: it paints a whole line.';
     case 'swatch': return s.outline ? 'Place the <b>rainbow</b> piece: its look-alikes paint in.' : 'A <b>Swatch</b> is coming: it paints in look-alikes.';
@@ -151,9 +151,10 @@ export function line(id: LessonId, s: Seen): string {
     case 'goal': return `Reach <b>${s.target.toLocaleString('en')}</b> points before the clock runs out.`;
   }
 }
-export type Nudge = 'miss' | 'park' | 'mark' | 'crow';
+export type Nudge = 'miss' | 'park' | 'mark' | 'crow' | 'early';
 /** A word after a slip, under the step's line. Null: better said with nothing. */
 export function nudge(n: Nudge, s: Pick<Seen, 'outline'>): string | null {
+  if (n === 'early') return 'That fit, but alone. Join the <b>four</b> first, then place them.';
   if (n === 'crow') return 'A crow took a loose piece. <b>Joined</b> pieces are safe.';
   if (n === 'miss') return s.outline ? 'Not there: drop it right on the <b>outline</b>.' : 'Not there. Not sure? Clear table costs nothing.';
   if (n === 'park') return s.outline ? 'Parked, which is free. The <b>outline</b> shows where.' : null;

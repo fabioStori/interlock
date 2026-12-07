@@ -8,6 +8,7 @@ import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
 import { ACT_BOSS, ACT_STRENGTH, PARTS, Tutor } from './tutorial';
+import { tour, type Stop } from './tour';
 import { CustomUi } from './custom-ui';
 import { DuoUi } from './duo-ui';
 import { bindKeys, keysHtml } from './keys';
@@ -584,8 +585,19 @@ async function main(): Promise<void> {
     else if (part === 1) { markSeen(['splash', 'swatch']); firstTip('special'); view.after(1.6, tutorShop); }
     else { firstTip('booster'); view.after(1.6, ready); } // supplies were taught
   }
+  /** The shop, one part at a time, the first time it opens. */
+  const shopStops = (): Stop[] => [
+    { at: '.shop .purse', html: `After each painting you are paid in <b>coins</b>, to spend here. Here are <b>$${TUTOR_COINS}</b> to try it.` },
+    { at: '.shop .zone.sale', html: 'Open <b>one of the two shelves</b> to see what is on it. The other goes away.' },
+    { at: '#reroll', html: '<b>New shelves</b> puts out two more, for a few coins.' },
+    { at: '.shop .zone.mine', html: `<b>Tools</b> are always on. You hold up to ${CURIO_SLOTS}, and they work from left to right, so their order counts. <b>Polish</b> one to make it stronger.` },
+    { at: '.shop .zone.bench', html: `<b>Supplies</b> work once, when you use them in play. You hold up to ${BOOSTER_SLOTS}, and buying one you have raises its level. Here are two to start.` },
+    { at: '.shop .zone.counter', html: 'The <b>counter</b> is always here, whatever the shelves hold.' },
+    { at: '#go', html: 'Buy what you like, then go on to the <b>next painting</b>.' },
+  ];
   /** Between the second painting and the third: the shop, with coins to try it. */
   function tutorShop(): void {
+    let toured = stored(TAUGHT, false); // walked through by itself the first time; How the shop works shows it again
     mode = 'practice';
     run.coins = TUTOR_COINS;
     run.boosters = [...START_BOOSTERS];
@@ -593,14 +605,16 @@ async function main(): Promise<void> {
     sounds.cash();
     shop({
       campaign: true, title: 'The shop', button: 'Next painting',
-      rows: `<div class="teach"><p>After each painting you are paid in coins, to spend here. Here are <b>$${TUTOR_COINS}</b> to try it.</p><ul>
-        <li><b>Tools</b> are always on. You hold up to ${CURIO_SLOTS}, and they work from left to right, so their order counts. <b>Polish</b> one to make it stronger.</li>
-        <li><b>Supplies</b> work once, when you use them in play. You hold up to ${BOOSTER_SLOTS}, and buying one you have raises its level.</li>
-        <li>Open <b>one of the two shelves</b>: the other goes away. <b>New shelves</b> puts out two more.</li></ul></div>`,
+      rows: `<p class="teach"><span>Here are <b>$${TUTOR_COINS}</b> to try the shop.</span><button class="quiet" id="tour-again">How the shop works</button></p>`,
       next: () => `<p>Next: <b>painting 3 of ${PARTS.length}</b>, the start of an act, with a clock and a goal.</p>`,
       counter: () => [sitting(run, 'in the next painting')], serve: () => run.buySitting(),
       gift: () => [], rerollCost: () => run.rerollCost, open: (id) => run.open(id), reroll: () => { run.reroll(); },
-      drawn: () => $('quit')?.remove(), // nothing to save
+      drawn: () => {
+        $('quit')?.remove(); // nothing to save
+        const again = document.getElementById('tour-again');
+        if (again) again.onclick = (e) => { e.stopPropagation(); tour(shopStops()); };
+        if (!toured) { toured = true; setTimeout(() => { if (document.getElementById('slots')) tour(shopStops()); }, 350); } // once the card has landed
+      },
       leave: actCard,
     });
   }
