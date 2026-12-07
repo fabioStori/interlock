@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, arcadeIntroHtml, bookHtml, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, payRows, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
@@ -22,11 +22,11 @@ import { ACT_ENDS, STANDARD, START_BOOSTERS, type Art } from './core/campaign';
 import { dayKey, dayNumber } from './core/daily';
 import { booster, bossOf, curio, gentle, veilKind, type BossRules, type Eye, type ShelfId } from './core/items';
 import { briefText, Round, type BoardSpec, type GameEvent, type Parts } from './core/round';
-import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, Run, type Offer } from './core/run';
+import { BOOSTER_SLOTS, CURIO_SLOTS, Run, type Offer, type Pick } from './core/run';
 import * as ask from './params';
 import { VERSION } from './patches';
-import { lessonHtml, markSeen, rulesHtml, topicsOf } from './lessons';
-import { bindSettings, lessonsOn, readSettings, settingsHtml, startSettings } from './settings';
+import { markSeen, rulesHtml } from './lessons';
+import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
 import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
@@ -202,30 +202,18 @@ async function main(): Promise<void> {
   }
   const startRound = () => once(async () => {
     mode = 'arcade';
-    const plan = run.plan(), boss = run.boss(), got = await takeBoard();
-    const r = new Round({ board: got.board, time: ask.whole('time', 1, 9999) ?? plan.time + run.extra, target: ask.whole('target', 1, 1e9) ?? plan.target, curios: run.curios, polish: run.polish, boss: boss?.id ?? null, memo: run.memo });
+    const plan = run.plan(), got = await takeBoard();
+    const r = new Round({ board: got.board, time: ask.whole('time', 1, 9999) ?? plan.time + run.extra, target: ask.whole('target', 1, 1e9) ?? plan.target, curios: run.curios, polish: run.polish, boss: null, memo: run.memo });
     run.extra = 0;
-    const name = boss ? boss.name : `Round ${run.index + 1}`;
+    const name = `Round ${run.index + 1}`;
     begin({
-      round: r, run, info: got.info, picture: got.picture, sketch: sketch(), boss: !!boss, name,
-      note: () => (boss ? boss.text : run.index < ROUNDS.length ? `of ${ROUNDS.length}` : 'Endless'),
-      rules: () => (boss ? rulesHtml(boss.rules, boss.by) : ''),
-      aim: () => (`<p><b>${run.index < ROUNDS.length ? `Round ${run.index + 1} of ${ROUNDS.length}` : `Round ${run.index + 1}`}.</b> ${num(r.score)} of ${num(r.spec.target)} points so far. ${r.targetHit ? 'The round is won.' : 'Miss the goal and the run ends.'}</p>`),
+      round: r, run, info: got.info, picture: got.picture, sketch: sketch(), boss: false, name,
+      note: () => `${plan.rows * plan.cols} pieces`,
+      rules: () => '',
+      aim: () => (`<p><b>Round ${run.index + 1}.</b> ${num(r.score)} of ${num(r.spec.target)} points so far. ${r.targetHit ? 'The round is won: finish the painting for its bonus, or sign it.' : 'Run out of time or finish the painting short of the goal, and the run ends.'}</p>`),
     });
-    banner(name, boss ? `${boss.text}\nReach ${num(r.spec.target)}` : `Reach ${num(r.spec.target)}\nThe clock starts with your first piece`, 2.4, true);
+    banner(name, `Reach ${num(r.spec.target)} in this painting\nThe clock starts with your first piece`, 2.4, true);
   });
-
-  /** Arcade: a boss with rules of its own comes after them in pictures, while picture lessons are on. */
-  function bossLesson(): void {
-    const boss = run.boss(), topics = boss ? topicsOf(boss.rules) : [];
-    if (!boss || !topics.length || !lessonsOn()) { startRound(); return; }
-    const at = { rules: boss.rules, by: boss.by, helper: 0, gift: 0, alike: 0 };
-    document.body.classList.add('title');
-    card(`<h2>${esc(boss.name)}</h2><p>${esc(boss.text)}.</p>${topics.map((t) => lessonHtml(t, at)).join('')}<p class="small">These pictures come before each boss. Turn them off in Settings: <b>Picture lessons</b>.</p><div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
-    const ok = $('lesson-ok');
-    ok.focus();
-    ok.onclick = () => { markSeen(topics); sounds.pick(); startRound(); };
-  }
 
   async function nextBoard(): Promise<void> {
     const r = round!, got = await takeBoard();
@@ -271,7 +259,7 @@ async function main(): Promise<void> {
       else if (e.type === 'target') {
         if (mode !== 'arcade' && closing) continue; // told with the level, or as it completes itself
         sounds.target();
-        if (mode === 'arcade') { $('cash').hidden = false; banner('Goal reached!', 'Keep going for coins, or sign it', 1.4, true); } else banner('Goal reached!', 'Keep going for a better score', 1.4, true);
+        if (mode === 'arcade') { $('cash').hidden = false; banner('Goal reached!', 'Finish the painting for its bonus, or sign it', 1.4, true); } else banner('Goal reached!', 'Keep going for a better score', 1.4, true);
       }
       else if (e.type === 'painting') finishPainting(e);
       else if (e.type === 'settled') settling(host, e);
@@ -301,7 +289,7 @@ async function main(): Promise<void> {
       view.reveal();
       banner(e.flawless ? 'Flawless!' : 'Finished!', `+${num(e.bonus)}\n${info.title}\n${info.artist}`, 1.4);
     });
-    view.after(2.2, () => { if (!r.over) void nextBoard(); });
+    view.after(2.2, () => { if (r.over) return; if (mode === 'arcade') { r.close(); endRound(false, true); } else void nextBoard(); }); // in Arcade, one painting a round
   }
 
   /** Nothing can be moved any more. */
@@ -313,14 +301,14 @@ async function main(): Promise<void> {
     hideTip();
     $('cash').hidden = true;
   }
-  function endRound(won: boolean): void {
+  function endRound(won: boolean, short = false): void {
     const r = round!;
     stop();
     runScore += r.score;
     store(LOG, [...stored<object[]>(LOG, []).slice(-199), { round: run.index + 1, won, score: r.score, target: r.spec.target, secondsLeft: Math.round(r.clock), slams: r.slams, mistakes: r.mistakes, paintings: r.paintings, bestCombo: r.bestCombo, bestSlam: r.bestSlam, curios: [...run.curios], ...view.pace.report() }]);
-    if (!won) { sounds.lose(); banner('Time!', '', 1); }
-    const wait = r.complete ? 2.3 : 1.1;
-    view.after(wait, () => (won ? (run.index === ROUNDS.length - 1 ? victory(r) : arcadeShop(r)) : defeat(r)));
+    if (!won) { sounds.lose(); banner(short ? 'Finished short' : 'Time!', '', 1); }
+    const wait = r.complete && !short ? 2.3 : 1.1;
+    view.after(wait, () => (won ? arcadePick(r) : defeat(r)));
   }
 
   // ---- heads-up display
@@ -439,7 +427,7 @@ async function main(): Promise<void> {
     $('levels').title = n ? `Level ${round!.level + 1} of ${n}` : '';
     for (const u of document.querySelectorAll('#plaque u')) u.remove();
     for (const l of round?.spec.levels ?? []) if (l.pace) $('progress').insertAdjacentHTML('afterend', `<u style="left:${Math.min(100, (l.pace / round!.spec.target) * 100)}%"></u>`);
-    $('purse').hidden = mode === 'custom' || mode === 'practice';
+    $('purse').hidden = mode === 'custom' || mode === 'practice' || mode === 'arcade';
   }
 
   function drawCards(): void {
@@ -708,7 +696,7 @@ async function main(): Promise<void> {
         ${steps}<div class="camp-go"><button class="mode main" id="campaign"><b>${save ? 'Continue' : 'Start a campaign'}</b><span>${camp1}</span></button>${save ? '<button class="mode" id="fresh"><b>New campaign</b><span>Begins again at painting 1</span></button>' : ''}</div></section>
       <div class="modes"><button class="mode" id="duo"><b>Two players</b><span>A campaign for two, on one computer or two devices</span></button>
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
-        <button class="mode" id="go"><b>Arcade</b><span>${best ? `${ROUNDS.length} quick rounds. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : `${ROUNDS.length} quick rounds. One miss ends it`}</span></button>
+        <button class="mode" id="go"><b>Arcade</b><span>${best ? `Quick rounds, more pieces each time. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : 'Quick rounds, more pieces each time. One miss ends it'}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
       <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="looks">Looks</button><button id="prefs">Settings</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
@@ -852,20 +840,25 @@ async function main(): Promise<void> {
     draw();
     return draw;
   }
-  function arcadeShop(r: Round): void {
-    const pay = run.payout(r);
-    run.coins += pay.total;
-    run.openShop();
-    sounds.cash();
-    const boss = run.boss(run.index + 1), plan = run.plan(run.index + 1);
-    shop({
-      campaign: false, title: 'Shop', button: 'Next round',
-      rows: payRows([['Round won', pay.base], ['Time left', pay.time], ['Paintings finished', pay.paintings], ['No mistakes', pay.flawless]]),
-      next: () => `<p>Next: <b>${boss ? `${boss.name}. ${boss.text}` : `Round ${run.index + 2}`}</b>. Goal ${num(plan.target)}, ${plan.rows * plan.cols} pieces, ${plan.time + run.extra}s</p>`,
-      counter: () => [sitting(run, 'in the next round')], serve: () => run.buySitting(),
-      gift: () => [], rerollCost: () => run.rerollCost, open: (id) => run.open(id), reroll: () => { run.reroll(); },
-      leave: () => { run.index++; bossLesson(); },
-    });
+  /** Keys 1 to 4 on the pick card. */
+  let pickKey: ((n: number) => void) | null = null;
+  /** Between Arcade rounds: pick one of four, and the next round starts at once. */
+  function arcadePick(r: Round): void {
+    const picks = run.offerPicks();
+    sounds.target();
+    card(picksHtml(run, picks, { score: r.score, target: r.spec.target, total: runScore }));
+    const go = (p?: Pick) => {
+      if (starting || (p && !run.take(p))) return;
+      pickKey = null;
+      if (p) sounds.special();
+      run.index++;
+      startRound();
+    };
+    pickKey = (n) => { if (picks[n]) go(picks[n]); };
+    $('card').onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]'); if (b) go(picks[+b.dataset.pick!]); };
+    if (picks.length) document.querySelector<HTMLElement>('[data-pick="0"]')!.focus();
+    else { $('go').onclick = () => go(); $('go').focus(); }
+    drawCards();
   }
 
   function saveBest(): string {
@@ -877,20 +870,12 @@ async function main(): Promise<void> {
   }
   function defeat(r: Round): void {
     const advice = adviceFor(r, run);
-    card(`<h2>${num(r.spec.target - r.score)} short</h2><p>${esc($('round-name').textContent ?? '')}: ${num(r.score)} of ${num(r.spec.target)}</p>
+    card(`<h2>${num(r.spec.target - r.score)} short</h2><p>${esc($('round-name').textContent ?? '')}: ${num(r.score)} of ${num(r.spec.target)}. ${r.complete ? 'The painting was finished short of the goal.' : 'The clock ran out.'}</p>
       <p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo} · Mistakes ${r.mistakes}</p><p>Run total ${num(runScore)}. ${saveBest()}</p>${advice ? tipHtml(advice) : ''}
       <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Go again <kbd>Enter</kbd></button></div>`);
     $('go').onclick = newRun;
     $('home').onclick = title;
     $('go').focus();
-  }
-  function victory(r: Round): void {
-    sounds.target();
-    card(`<h2>The gallery is complete!</h2><p>Run total ${num(runScore)}. ${saveBest()}</p><p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo}</p>
-      <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="more">Keep going (endless)</button><button class="big-btn" id="go">New run</button></div>`);
-    $('go').onclick = newRun;
-    $('home').onclick = title;
-    $('more').onclick = () => arcadeShop(r);
   }
 
   // ---- settings and keys
@@ -1000,7 +985,7 @@ async function main(): Promise<void> {
     if (guide.open) return; // Escape closes it by itself
     view.hurry();
     if (e.key === 'Escape' || e.key === 'p') { if (paused) resume(); else pause(); }
-    else if (e.key >= '1' && e.key <= '9') useBooster(+e.key - 1);
+    else if (e.key >= '1' && e.key <= '9') { if (pickKey && !$('overlay').hidden) pickKey(+e.key - 1); else useBooster(+e.key - 1); }
     else if (e.key === 'e' || e.key === 'E') flipEyes(ownedEyes());
     else if (e.key === ' ' && !$('cash').hidden && $('overlay').hidden) { e.preventDefault(); cashIn(); }
   });

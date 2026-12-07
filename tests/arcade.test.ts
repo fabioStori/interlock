@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Round, type GameEvent, type RoundSpec } from '../src/core/round';
-import { ROUNDS, Run } from '../src/core/run';
+import { ARCADE_POOL, arcadePlan, PICKS, Run, SIZES } from '../src/core/run';
 import { BOOSTERS, BOSSES, CURIOS, CURIO_SHELVES, SHELVES, THEMED } from '../src/core/items';
 import { FIZZLE } from '../src/core/round';
 import { EYES, LEVELS, PAIRS, curio, fill } from '../src/core/items';
@@ -323,33 +323,48 @@ describe('random play', () => {
 });
 
 describe('a run', () => {
-  it('has nine rising rounds with a boss every third, then endless', () => {
-    const run = new Run(3);
-    expect(ROUNDS.map((x) => x.boss)).toEqual([false, false, true, false, false, true, false, false, true]);
-    expect(ROUNDS.every((x, i) => !i || x.target > ROUNDS[i - 1]!.target)).toBe(true);
-    expect(run.plan(9).target).toBeGreaterThan(run.plan(8).target);
-    expect(new Set([2, 5, 8].map((i) => run.boss(i)!.id)).size).toBe(3);
+  it('deals one painting a round, more pieces every second round and a higher goal every round, with no end', () => {
+    const plans = Array.from({ length: 30 }, (_, i) => arcadePlan(i)), pieces = plans.map((p) => p.rows * p.cols);
+    expect(pieces[0]).toBe(12);
+    for (let i = 1; i < plans.length; i++) {
+      expect(pieces[i]).toBeGreaterThanOrEqual(pieces[i - 1]!);
+      expect(plans[i]!.target).toBeGreaterThan(plans[i - 1]!.target);
+      if (i % 2 === 0 && i / 2 < SIZES.length) expect(pieces[i]).toBeGreaterThan(pieces[i - 1]!);
+    }
+    expect(pieces.at(-1)).toBe(70);
+    expect(new Run(3).plan(5)).toEqual(arcadePlan(5));
   });
-  it('meets a boss named after a painting at rounds 3, 6 and 9, gentle to hardest', () => {
-    for (let seed = 1; seed < 30; seed++) {
+  it('offers four picks, tools and supplies, new or a level higher, and never one that cannot be taken', () => {
+    for (let seed = 1; seed < 40; seed++) {
       const run = new Run(seed);
-      expect([2, 5, 8].map((i) => run.boss(i)!.tier)).toEqual([1, 2, 3]);
-      expect([0, 1, 3, 4, 6, 7].every((i) => run.boss(i) === null)).toBe(true);
+      for (let round = 0; round < 25; round++) {
+        run.index = round;
+        const picks = run.offerPicks();
+        expect(picks.length).toBeLessThanOrEqual(PICKS);
+        expect(new Set(picks.map((p) => `${p.kind}${p.id}`)).size).toBe(picks.length);
+        if (round === 0) expect(picks.length).toBe(PICKS);
+        if (round === 0) expect(new Set(picks.map((p) => p.kind)).size).toBe(2);
+        for (const p of picks) {
+          if (p.kind === 'curio') {
+            expect(ARCADE_POOL.some((c) => c.id === p.id), p.id).toBe(true);
+            expect(p.upgrade).toBe(run.curios.includes(p.id));
+            if (p.upgrade) expect(p.level).toBe(run.level(p.id) + 1);
+          } else expect(p.upgrade).toBe(run.boosters.includes(p.id));
+        }
+        if (!picks.length) continue;
+        const p = picks[round % picks.length]!, before = p.kind === 'curio' ? run.level(p.id) : run.grade(p.id);
+        expect(run.take(p)).toBe(true);
+        expect(run.take(p)).toBe(false); // picked once only
+        if (p.upgrade) expect(p.kind === 'curio' ? run.level(p.id) : run.grade(p.id)).toBe(before + 1);
+        else expect(p.kind === 'curio' ? run.curios : run.boosters).toContain(p.id);
+        expect(run.curios.length).toBeLessThanOrEqual(run.toolSlots);
+        expect(run.boosters.length).toBeLessThanOrEqual(run.supplyRoom);
+      }
     }
   });
-  it('in endless takes turns, a painting boss then a first boss, and repeats no painting boss until all have come', () => {
-    const run = new Run(7), named = new Set(THEMED.map((b) => b.id)), first = new Set(BOSSES.map((b) => b.id));
-    const endless = Array.from({ length: THEMED.length * 2 }, (_, k) => run.boss(11 + k * 3)!);
-    expect(endless.every((b, k) => (k % 2 ? first : named).has(b.id))).toBe(true);
-    const painted = endless.filter((_, k) => k % 2 === 0).map((b) => b.id);
-    expect(new Set(painted).size).toBe(THEMED.length);
-  });
-  it('a boss with a bigger canvas grows its round, its clock and its goal', () => {
-    const seed = Array.from({ length: 400 }, (_, s) => s).find((s) => new Run(s).boss(8)!.id === 'salon')!;
-    const p = new Run(seed).plan(8);
-    expect([p.rows, p.cols]).toEqual([ROUNDS[8]!.rows + 1, ROUNDS[8]!.cols + 1]);
-    expect(p.time).toBeGreaterThan(ROUNDS[8]!.time);
-    expect(p.target).toBeGreaterThan(ROUNDS[8]!.target);
+  it('picks the same for the same seed and round, and never draws a tool for coins or canvases', () => {
+    expect(new Run(9).offerPicks()).toEqual(new Run(9).offerPicks());
+    for (const id of ['patron', 'dealer', 'connoisseur']) expect(ARCADE_POOL.some((c) => c.id === id)).toBe(false);
   });
   it('shops only within means and slots, and never offers an owned curio', () => {
     const run = new Run(3);
@@ -393,11 +408,10 @@ describe('a run', () => {
     }
     expect(boosters.size).toBe(2);
   });
-  it('puts every tool on one shelf, a few that bridge two kinds on two, each pairing on both of its own, and never starts with a hard boss', () => {
+  it('puts every tool on one shelf, a few that bridge two kinds on two, and each pairing on both of its own', () => {
     const all = CURIO_SHELVES.flatMap((s) => SHELVES[s].ids), twice = new Set(['missing', 'quick', 'steady', 'drybrush', 'edge-eye']);
     for (const c of [...CURIOS, ...EYES]) expect(all.filter((id) => id === c.id).length, c.id).toBe(twice.has(c.id) ? 2 : 1);
     for (const p of PAIRS) for (const s of p.pair!) expect(SHELVES[s].ids, p.id).toContain(p.id);
-    for (let seed = 1; seed < 60; seed++) expect(new Run(seed).boss(2)!.hard).toBeFalsy();
   });
 });
 

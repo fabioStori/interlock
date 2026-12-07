@@ -133,3 +133,24 @@ test('picture lessons on a phone: the card once a door is chosen, and the plate 
   await page.screenshot({ path: 'test-results/p-plate.png' });
   expect(errors).toEqual([]);
 });
+
+test('Arcade between rounds on a phone: four picks one under another, all on the screen, and a tap starts the next round', async ({ page }) => {
+  const errors = await open(page, '?seed=7&auto=1&curios=glue,block,hot&boosters=knife');
+  await started(page);
+  await page.evaluate(() => { const g = (window as any).__game; g.round.targetHit = true; g.view.onEvents(g.round.close()); });
+  await expect(page.locator('[data-pick]')).toHaveCount(4, { timeout: 5000 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/phone-picks.png' });
+  const boxes = await page.locator('[data-pick]').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom }; }));
+  for (let i = 1; i < 4; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.b - 1);
+  for (const b of boxes) { expect(b.x).toBeGreaterThanOrEqual(0); expect(b.r).toBeLessThanOrEqual(UP.width); expect(b.b).toBeLessThanOrEqual(UP.height); }
+  await page.setViewportSize(SIDE);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'test-results/phone-picks-side.png' });
+  await page.setViewportSize(UP);
+  await page.waitForTimeout(300);
+  await page.locator('[data-pick]').nth(3).tap();
+  await started(page);
+  expect(await page.evaluate(() => (window as any).__game.run.index)).toBe(1);
+  expect(errors).toEqual([]);
+});

@@ -961,6 +961,8 @@ export class Round {
 
   /** Ends the round early once the target is met. */
   cashIn(): GameEvent[] { return this.targetHit && !this.over && !this.spec.levels ? [this.finish()] : []; }
+  /** Ends the round now, won or not: in Arcade a painting finished short of the goal ends the run. */
+  close(): GameEvent[] { return this.over ? [] : [this.finish()]; }
 
   /** `player` is whose hand let go, when two play. */
   drop(cluster: Cluster, player = 0): GameEvent[] {

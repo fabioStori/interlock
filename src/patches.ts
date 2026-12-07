@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.76', date: '7 December 2026', title: 'Quicker Arcade',
+    notes: [
+      'Arcade is one painting a round. Reach the goal and the round is won: finish the painting for its bonus, or Sign it to go on at once. Run out of time, or finish the painting short of the goal, and the run is over.',
+      'The shop is gone from Arcade. Between rounds you pick one of four, drawn from every tool and supply; picking one you already have takes it a level higher. One click or a key from 1 to 4, and the next round starts.',
+      'No bosses and no coins in Arcade, and no last round. Every round asks for more points, and every second round the painting has more pieces, from 12 up to 70.',
+      'The card before a run, the Arcade button and the guide tell the new rules. Campaigns, the daily painting and Custom are as before.',
+    ],
+  },
+  {
     version: 'v0.75', date: '7 December 2026', title: 'How Arcade works',
     notes: [
       'Before an Arcade run, a card tells how it goes: one clock and one goal a round, another painting dealt when one is finished short of the goal, Sign it once the goal is reached, the shop, the bosses, and that one missed goal ends the run.',

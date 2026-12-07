@@ -6,10 +6,10 @@ import { CUTS, CUT_NAMES } from './core/cut';
 import { DIFFICULTIES, HELP_SPARES, MASTER_STEP, PRESETS, RULE_NAMES, ruleValue, STEP_ADDS, stepName, STEPS, type Rules } from './core/difficulty';
 import { GESSO, GRADES, PRIMED } from './core/round';
 import { ALL_BOSSES, BOARDS } from './core/custom';
-import { BOOSTERS, booster, BOSSES, ENCORES, THEMED, bossOf, curio, fill, modsFor, SHELVES, veilPeriod, type ShelfId } from './core/items';
+import { BOOSTERS, booster, ENCORES, THEMED, bossOf, curio, fill, modsFor, SHELVES, veilPeriod, type ShelfId } from './core/items';
 import { CHALLENGES, type Challenge } from './core/duo';
 import { REST_SECONDS, TRAY_NAMES, WRONG_SECONDS } from './core/trays';
-import { ROUNDS } from './core/run';
+import { arcadePlan, PICKS, SIZES } from './core/run';
 import { say } from './device';
 import { shelfIcon, tile } from './icons';
 import { GRADE_NAMES, speedLine } from './tutorial';
@@ -83,7 +83,7 @@ const campaign = () => [
   part('Themed campaigns', `<p>Only paintings of one artist, style, subject or colour come up.</p><p>Each boss you beat in one tells you a <b>note</b> about its theme. There are three for each, kept in the gallery.</p>${dl(COLLECTIONS.filter((c) => c.tag).map((c) => [c.name, c.text] as const))}`),
   part('The Exhibition', `<p>Win a campaign in ${EXHIBITION_OPENS} different collections, at any difficulty, and <b>the Exhibition</b> opens among the paintings when you start a campaign. The whole gallery does not count as a collection. The main menu counts how many you have won.</p><p>It draws three of the collections you have won, one for each act. Its paintings come from those three, and each act's boss from its own collection, gentle first and hardest last. The choice of canvas names each act's collection. Painting 10 closes it, and winning it is the end of the road. Every campaign stays open after it.</p>`),
   part('How you begin', '<p>A new campaign begins one of three ways. <b>Bare canvas</b>: nothing, and you buy every tool in the shop. A <b>preset</b>: a pair of tools, sometimes supplies, and a small rule of its own for the whole campaign. <b>Custom</b>: your paintbox, packed with points, with no rule. A preset and the paintbox never go together.</p><p>The Apprentice is open from the start. Every other preset opens once all its tools are in your paintbox: keep them when a campaign ends. Presets opened before version 0.47 stay open.</p><p>Two players choose a preset on the Two players card, and share it. On two devices the host chooses, from the presets open to the host.</p>'),
-  part('Picture lessons', '<p>Once you choose a painting with its own rules, and before an arcade boss, a card shows them in <b>pictures</b> before it starts. The doors keep them too, folded, under <b>How it works, in pictures</b>. Bonus pieces and the helper get one the first time they come up. During the painting, click its name at the top to see its rules again. <b>Picture lessons</b> in Settings turns the cards off.</p>'),
+  part('Picture lessons', '<p>Once you choose a painting with its own rules, a card shows them in <b>pictures</b> before it starts. The doors keep them too, folded, under <b>How it works, in pictures</b>. Bonus pieces and the helper get one the first time they come up. During the painting, click its name at the top to see its rules again. <b>Picture lessons</b> in Settings turns the cards off.</p>'),
   part('Wall labels', '<p>A painting you hang has a <b>label</b> that tells something about it. A <b>gold frame</b> tells a second thing. Read them again by opening the painting in the gallery.</p>'),
   part('Reaching the goal', '<p>Once the score reaches the goal, the rest of the painting <b>places itself</b>. The seconds left on that level are paid, and its later levels count as finished in time. You win the canvas’s prize, then go to the shop.</p>'),
   part('When it ends', '<p><b>Miss a goal and the campaign ends.</b> There is no second try. Grey patches alone do not end it: what counts is the score when the last level is over.</p>'),
@@ -99,12 +99,11 @@ const campaign = () => [
 ];
 
 const arcade = () => [
-  part('The aim', `<p>Beat <b>${ROUNDS.length} rounds</b> in one sitting. Every third is a boss. Then keep going in endless, with steeper goals.</p><p>Before a run, a card tells how Arcade works. Tick <b>Go straight to the first round next time</b> to skip it.</p>`),
-  part('When it ends', '<p>There are no saves: <b>the first goal you miss ends the run</b>. Your best total and the furthest round you reached are kept, and shown on the Arcade button.</p>'),
-  part('A round', '<p>One clock, one goal. Finish a painting under the goal and another is dealt. A finished painting pays <b>10</b> a piece × the flow’s multiplier, <b>doubled</b> with no mistake on it.</p><p>Once the goal is reached the round is won, even if time runs out. <b>Sign it</b> now, or finish the painting.</p>'),
-  part('Coins', dl([['$4', 'for the round, <b>$6</b> for a boss'], ['$1', 'per 8s left, up to $5'], ['$1', 'per finished painting'], ['$2', 'for a round with no mistakes']])),
-  part('Rounds', `<table><tr><th>Round</th><th>Pieces</th><th>Time</th><th>Goal</th></tr>${ROUNDS.map((p, i) => `<tr><td>${i + 1}${p.boss ? ' ♛' : ''}</td><td>${p.rows * p.cols}</td><td>${p.time}s</td><td>${num(p.target)}</td></tr>`).join('')}</table>`),
-  part('Bosses', `<p>Rounds 3, 6 and 9 each meet a boss named after a painting, the same bosses as in campaigns: a gentle one first, the hardest last, drawn anew each run. A boss with a bigger canvas makes its round bigger, with more time and a higher goal. In endless, every third round is a boss: one named after a painting, then one of these, in turn. The bosses named after paintings each come once before any comes again.</p>${dl(([[3, 1], [6, 2], [9, 3]] as const).map(([r, t]) => [`Round ${r}`, THEMED.filter((b) => b.tier === t).map((b) => b.name).join(', ')] as const))}<p>And in endless:</p>${dl(BOSSES.map((b) => [b.name, b.text] as const))}`),
+  part('The aim', '<p>Quick rounds, one after another, for as long as you can keep up. Each round is one painting; the paintings grow and the goals rise as you go. There are no bosses and no coins in Arcade.</p><p>Before a run, a card tells how Arcade works. Tick <b>Go straight to the first round next time</b> to skip it.</p>'),
+  part('When it ends', '<p>There are no saves: <b>run out of time, or finish the painting short of the goal, and the run is over</b>. Your best total and the furthest round you reached are kept, and shown on the Arcade button.</p>'),
+  part('A round', '<p>One painting, one clock, one goal. A finished painting pays <b>10</b> a piece × the flow’s multiplier, <b>doubled</b> with no mistake on it.</p><p>Once the goal is reached the round is won, even if time runs out. <b>Sign it</b> to go on at once, or finish the painting for its bonus.</p>'),
+  part('Between rounds', `<p><b>Pick one of ${PICKS}</b>, drawn from every tool and supply: a new tool, always on; a new supply, used once; or one you already have, a level higher. There is at least one tool and one supply among them when there can be. Picking one starts the next round straight away. Press <kbd>1</kbd> to <kbd>${PICKS}</kbd> to pick by key.</p><p>Tools and supplies that only work with coins or with a choice of canvases are not drawn here.</p>`),
+  part('Rounds', `<p>Every second round the painting has more pieces, up to ${(([r, c]) => r! * c!)(SIZES[SIZES.length - 1]!)}; every round the goal is a quarter higher for each piece.</p><table><tr><th>Round</th><th>Pieces</th><th>Time</th><th>Goal</th></tr>${Array.from({ length: 12 }, (_, i) => arcadePlan(i)).map((p, i) => `<tr><td>${i + 1}</td><td>${p.rows * p.cols}</td><td>${p.time}s</td><td>${num(p.target)}</td></tr>`).join('')}</table>`),
 ];
 
 const custom = () => [
@@ -118,7 +117,7 @@ const custom = () => [
 const items = () => [
   part('Two kinds', '<p><b>Tools</b> are always on. They work from left to right, so put <b>+</b> before <b>×</b>: drag them in the shop. You can hold 5.</p><p><b>Supplies</b> work once, when you click them or press their number. You can hold 3.</p><p>Get a supply you already hold, bought or as a prize, and it goes a <b>level</b> higher instead of taking room, up to level 3. Its tile turns <b>ultramarine</b> at level 2 and <b>gold</b> at level 3. Used, the whole supply is gone.</p><p>In a campaign the difficulty can change both, and some tools make more room.</p>'),
   part('Eyes', '<p>An <b>Eye</b> lights and <b>numbers</b> pieces and the places they go: the same number, the same place. <b>Colour Eye</b> lights the places whose colours match the piece you hold, and numbers the first few you pick up on each level. <kbd>E</kbd> turns Eyes off and on.</p>'),
-  part('The shop', '<p>Two closed shelves are drawn at random. Open one to see up to three items; the other goes away. <b>New shelves</b> draws two others. Selling pays half the price.</p><p>In a campaign the <b>counter</b> is always there: <b>Longer sitting</b> adds 10 seconds to each level of the next painting, and <b>Lift the cloths</b> shows the next paintings before you choose.</p>'),
+  part('The shop', '<p>Two closed shelves are drawn at random. Open one to see up to three items; the other goes away. <b>New shelves</b> draws two others. Selling pays half the price.</p><p>Arcade has no shop: between rounds you pick one of four instead.</p><p>In a campaign the <b>counter</b> is always there: <b>Longer sitting</b> adds 10 seconds to each level of the next painting, and <b>Lift the cloths</b> shows the next paintings before you choose.</p>'),
   ...(Object.keys(SHELVES) as ShelfId[]).map((id) => {
     const s = SHELVES[id], rows = s.ids.map((x) => { const i = id === 'boosters' ? booster(x) : curio(x); return [`<span class="named">${tile(x, 1, false)}${i.name}</span>`, `${fill(i.text, i)} <span class="cost">$${i.price}</span>${id === 'boosters' && fill(i.text, i, 3) !== fill(i.text, i) ? `<br><small>At level 3: ${fill(i.text, i, 3)}</small>` : ''}`] as const; });
     return part(`<span class="named">${shelfIcon(id)}${s.name}</span> <small>${id === 'boosters' ? 'one use' : 'always on'}</small>`, `${id === 'subjects' ? '<p>Faces and trees: not in Arcade.</p>' : ''}${dl(rows)}`);
@@ -139,7 +138,7 @@ const link = (q: string, what: string) => `<p><a href="${q.replace(/&/g, '&amp;'
 const hacks = (art: readonly Art[]) => [
   part('How it works', '<p>Add these to the end of the address: a <code>?</code> first, then <code>&amp;</code> between them. Anything that can’t be read is ignored.</p><p>A hacked campaign is a real one, so it <b>replaces your saved campaign</b>. Custom never touches it.</p>'),
   part('Try one', [
-    link('?auto=campaign&painting=4', 'The first campaign boss, right away'), link('?auto=1&round=9&curios=glue,block,hot', 'The last arcade round, with three tools'),
+    link('?auto=campaign&painting=4', 'The first campaign boss, right away'), link('?auto=1&round=9&curios=glue,block,hot', 'Arcade from round 9, with three tools'),
     link('?auto=custom&board=7x10&levels=1&secs=0', '70 pieces, no clock'), link('?auto=custom&board=frame-large&boss=hoarder&secs=90&goal=15000', 'The Hoarder on a large frame'),
     link('?auto=1&boosters=wand,wand,wand', 'Nothing but bonus pieces'), link('?auto=custom&board=tondo-large&cut=wave&secs=0', 'A round canvas cut in waves'), link('?look=night', 'Another look, for this visit'),
   ].join('')),

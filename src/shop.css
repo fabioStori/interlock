@@ -342,3 +342,30 @@ body.phone .rooms .room b { font-size: calc(12px * var(--ts, 1)); }
 .hung.framed { box-sizing: border-box; }
 .hung.framed img { border-width: 4px; }
 .step-won { color: var(--head); font-weight: 700; }
+
+/* Arcade, between rounds: four to pick from, one click each. Two by two on a phone. */
+#card:has(.picks) { width: min(820px, 100vw - 24px); }
+.picks h3 { margin: 10px 0 6px; }
+.pick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.offer.pick { width: auto; min-height: 210px; cursor: pointer; }
+.offer.pick kbd { position: absolute; top: 6px; left: 6px; }
+.offer.pick.up { background-image: linear-gradient(#f2b21b22, #0000 45%); }
+.offer.pick:is(:hover, :focus-visible) { translate: 0 -3px; }
+.picks .held { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 24px; margin: 12px 0 4px; font-size: calc(13px * var(--ts, 1)); opacity: .9; }
+.picks .held > div { display: flex; align-items: center; gap: 8px; }
+#card .picks .held ul { display: flex; gap: 5px; width: auto; margin: 0; padding: 0; list-style: none; }
+.picks .held li { display: grid; }
+.picks .held .tile { --size: 34px; }
+.picks .held .tile .badge { display: none; }
+.picks .held li.empty { width: 34px; height: 34px; border-radius: 22%; border: 2px dashed #8888; }
+body.phone .pick-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+body.phone .offer.pick { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 2px 11px; padding: 8px 10px 8px 8px; }
+body.phone .offer.pick .tile { --size: 50px; grid-row: 1 / 4; }
+body.phone .offer.pick .price { grid-column: 2; grid-row: 2; justify-self: start; padding: 1px 9px; font-size: calc(13px * var(--ts, 1)); }
+body.phone .offer.pick span.text { grid-row: 3; }
+body.phone .offer.pick b { grid-column: 2; grid-row: 1; }
+body:is(.phone, .short) .offer.pick kbd { display: none; }
+body.short .pick-row { gap: 8px; }
+body.short .offer.pick { width: auto; }
+body.short #card:has(.picks) h2 { margin-block: 0; }
+body.short .picks .held { display: none; }

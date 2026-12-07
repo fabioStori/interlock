@@ -10,7 +10,7 @@ import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
 import { budget, COINS_PER_POINT, cost, levelOf, polishPoints, MOST_COINS, MOST_POINTS, POINTS, sources, type Pack, type Progress } from './core/paintbox';
 import type { Round } from './core/round';
-import { BOOSTER_SLOTS, CURIO_SLOTS, ROUNDS, SHELF_SIZE, type Offer, type Run } from './core/run';
+import { arcadePlan, BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Pick, type Run } from './core/run';
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
@@ -369,16 +369,27 @@ export function shopHtml(run: Run, v: ShopView): string {
 
 // ---- arcade
 
+/** Between Arcade rounds: four things to pick from, one click each, and what comes next. */
+export function picksHtml(run: Run, picks: readonly Pick[], won: { score: number; target: number; total: number }): string {
+  const next = arcadePlan(run.index + 1);
+  const what = (p: Pick) => p.upgrade ? `${p.kind === 'curio' ? 'Tool' : 'Supply'} to level ${p.level}` : p.kind === 'curio' ? 'New tool, always on' : 'New supply, used once';
+  const cards = picks.map((p, i) => `<button class="offer pick kind-${shelfOf(p.id)}${p.upgrade ? ' up' : ''}" data-pick="${i}"><kbd>${i + 1}</kbd>${tile(p.id, p.level)}<b>${esc(item(p.id).name)}${p.level > 1 ? ` ${pips(p.level)}` : ''}</b><span class="price">${what(p)}</span><span class="text">${textOf(item(p.id), false, p.level)}</span></button>`).join('');
+  const tools = run.curios.map((id) => `<li title="${esc(curio(id).name)}">${tile(id, run.level(id))}</li>`).join('') + Array.from({ length: Math.max(0, run.toolSlots - run.curios.length) }, () => '<li class="empty"></li>').join('');
+  const supplies = run.boosters.map((id) => `<li title="${esc(booster(id).name)}">${tile(id, run.grade(id))}</li>`).join('') + Array.from({ length: Math.max(0, run.supplyRoom - run.boosters.length) }, () => '<li class="empty"></li>').join('');
+  return `<div class="picks"><h2>Round ${run.index + 1} won</h2><p class="which">${num(won.score)} of ${num(won.target)} · run total ${num(won.total)}</p>
+    ${picks.length ? `<h3>Pick one <small>${say('or press 1 to 4', 'to go on')}</small></h3><div class="pick-row">${cards}</div>` : '<p>Everything you hold is at its top level.</p>'}
+    <div class="held"><div><span>Tools</span><ul>${tools}</ul></div><div><span>Supplies</span><ul>${supplies}</ul></div></div>
+    <p class="next">Next: <b>Round ${run.index + 2}</b>. ${next.rows * next.cols} pieces, goal ${num(next.target)}, ${next.time}s</p>
+    <div class="row foot-row"><button class="quiet" data-guide>Guide</button>${picks.length ? '' : '<button class="big-btn" id="go">Next round</button>'}</div></div>`;
+}
 /** Before an Arcade run: how a round goes, what ends it and what comes between. */
 export function arcadeIntroHtml(best: number, furthest: number, skip: boolean): string {
-  const bosses = ROUNDS.map((p, i) => (p.boss ? i + 1 : 0)).filter(Boolean).join(', ').replace(/, (\d+)$/, ' and $1');
-  return `<h2>Arcade</h2><p class="which">${ROUNDS.length} rounds in one sitting${best ? `. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : ''}</p>
-    <dl class="plain"><dt>A round</dt><dd>One clock and one goal: reach the goal before the clock runs out. The first goal is <b>${num(ROUNDS[0]!.target)}</b>, and each round asks for more.</dd>
-    <dt>Paintings</dt><dd>Finish a painting short of the goal and <b>another is dealt</b>, on the same clock. Everything you score counts towards the goal, and a finished painting pays a bonus.</dd>
-    <dt>Goal reached</dt><dd>The round is won, even if the clock then runs out. <b>Sign it</b>${say(' (Space)', '')} to go to the shop, or keep placing for more coins.</dd>
-    <dt>The shop</dt><dd>Between rounds, spend your coins on tools, always on, and supplies, used once.</dd>
-    <dt>Bosses</dt><dd>Rounds ${bosses} are bosses, each with a rule of its own, shown in pictures before it starts.</dd>
-    <dt>The end</dt><dd><b>Miss one goal and the run is over.</b> There are no saves. Beat round ${ROUNDS.length} and keep going in endless, with steeper goals.</dd></dl>
+  const first = arcadePlan(0);
+  return `<h2>Arcade</h2><p class="which">Quick rounds, one after another${best ? `. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : ''}</p>
+    <dl class="plain"><dt>A round</dt><dd>One painting, one clock and one goal. The first has <b>${first.rows * first.cols} pieces</b> and a goal of <b>${num(first.target)}</b>; each round asks for more points, and every second round the painting has more pieces.</dd>
+    <dt>Goal reached</dt><dd>The round is won, even if the clock then runs out. Finish the painting for its bonus, or <b>Sign it</b>${say(' (Space)', '')} to go on at once.</dd>
+    <dt>Between rounds</dt><dd><b>Pick one of four</b>: a tool, always on, or a supply, used once. Picking one you already have takes it a level higher.</dd>
+    <dt>The end</dt><dd><b>Run out of time, or finish the painting short of the goal, and the run is over.</b> There are no saves, and no last round: see how far you get.</dd></dl>
     <label class="check"><input type="checkbox" id="straight"${skip ? ' checked' : ''}> Go straight to the first round next time</label>
     <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="start">Start</button></div>`;
 }

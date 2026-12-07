@@ -1,32 +1,36 @@
-// A run: nine timed rounds in three galleries, with a shop between rounds.
+// A run of Arcade: one painting a round, each with more pieces and a higher goal, and one pick between rounds.
 import { makeRng } from './cut.ts';
 import { CUTS, type CutStyle } from './cut.ts';
-import { BOSSES, THEMED, CURIOS, CURIO_SHELVES, LEVELS, PAIRS, SHELVES, booster, curio, gentleFirst, modsFor, paired, polishCost, shelvesOf, worth, type Boss, type Curio, type ShelfId } from './items.ts';
-import type { Round } from './round.ts';
+import { CURIOS, CURIO_SHELVES, LEVELS, PAIRS, SHELVES, booster, curio, modsFor, paired, polishCost, shelvesOf, worth, type Curio, type ShelfId } from './items.ts';
 
-export interface RoundPlan { rows: number; cols: number; time: number; target: number; boss: boolean }
-export const ROUNDS: RoundPlan[] = [
-  { rows: 3, cols: 4, time: 75, target: 700, boss: false },
-  { rows: 3, cols: 4, time: 75, target: 1300, boss: false },
-  { rows: 3, cols: 5, time: 75, target: 2200, boss: true },
-  { rows: 4, cols: 5, time: 80, target: 4000, boss: false },
-  { rows: 4, cols: 5, time: 80, target: 6500, boss: false },
-  { rows: 4, cols: 5, time: 75, target: 10000, boss: true },
-  { rows: 4, cols: 6, time: 85, target: 14000, boss: false },
-  { rows: 4, cols: 6, time: 85, target: 20000, boss: false },
-  { rows: 5, cols: 6, time: 95, target: 30000, boss: true },
-];
+export interface RoundPlan { rows: number; cols: number; time: number; target: number }
+/** Board sizes in turn: a step up every second round, up to the last. */
+export const SIZES: readonly (readonly [number, number])[] = [[3, 4], [3, 5], [4, 5], [4, 6], [5, 6], [5, 7], [6, 7], [6, 8], [7, 8], [7, 9], [7, 10]];
+/** Points a piece asks for in round 1, and how much more each round asks. */
+export const PER_PIECE = 45, STEEPER = 1.25;
+/** The clock: seconds to begin with, and for each piece. */
+export const BASE_TIME = 40, TIME_PER_PIECE = 3;
+/** Things on offer between rounds. */
+export const PICKS = 4;
 export const CURIO_SLOTS = 5, BOOSTER_SLOTS = 3, SHELF_SIZE = 3;
 /** The tools of a run with no subjects marked: all but those about faces and trees. */
 export const PLAIN_POOL: readonly Curio[] = [...CURIOS, ...PAIRS.filter((c) => !c.subject)];
+/** Arcade has no coins and no canvases to choose: tools about those are not offered. */
+export const ARCADE_POOL: readonly Curio[] = PLAIN_POOL.filter((c) => !c.text.includes('$') && !c.doors);
 /** How much likelier a shelf of a kind already owned is to be put out, and a pairing to be on its shelf. */
 const OWNED_SHELF = 3, PAIR_WEIGHT = 2;
 /** A longer sitting: seconds on each level of the next painting, and its price. */
 export const SITTING = 10, SITTING_PRICE = 5;
 
 export interface Offer { kind: 'curio' | 'booster'; id: string; price: number; sold: boolean }
-export interface Payout { base: number; time: number; paintings: number; flawless: number; total: number }
+/** One of the things to pick between rounds: new, or a level higher than the one held. */
+export interface Pick { kind: 'curio' | 'booster'; id: string; level: number; upgrade: boolean }
 
+/** Round i of Arcade (from 0): its board, clock and goal. */
+export function arcadePlan(i: number): RoundPlan {
+  const [rows, cols] = SIZES[Math.min(Math.floor(i / 2), SIZES.length - 1)]!, n = rows * cols;
+  return { rows, cols, time: Math.round((BASE_TIME + TIME_PER_PIECE * n) / 5) * 5, target: Math.round((n * PER_PIECE * STEEPER ** i) / 50) * 50 };
+}
 export class Run {
   index = 0;
   coins = 4;
@@ -53,45 +57,24 @@ export class Run {
   markup = 0;
   readonly seed: number;
   private readonly rng: () => number;
-  private readonly bosses: Boss[];
-  /** The bosses of rounds 3, 6 and 9: one named after a painting of each tier. */
-  private readonly ladder: Boss[];
-  /** Endless: the bosses named after paintings, each once before any comes again. */
-  private readonly encores: Boss[];
   private readonly pictures: number[];
+  /** What is on offer between rounds. */
+  picks: Pick[] = [];
 
   constructor(seed: number, pictureCount = 16) {
     this.seed = seed;
     this.rng = makeRng(seed);
-    this.bosses = gentleFirst(this.shuffled(BOSSES));
+    this.rng(); this.rng(); // drawn for bosses once, kept so that a seed deals the same pictures as before
     this.pictures = this.shuffled(Array.from({ length: pictureCount }, (_, i) => i));
-    const rng = makeRng(seed ^ 0x51ed27), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)]!;
-    this.ladder = ([1, 2, 3] as const).map((t) => pick(THEMED.filter((b) => b.tier === t)));
-    const rest = THEMED.filter((b) => !this.ladder.includes(b)).map((b) => [rng(), b] as const).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
-    this.encores = [...rest, ...this.ladder];
   }
 
-  /** Beyond round nine the last plan repeats with steeper targets. A boss with a bigger canvas grows the round, its clock and its goal. */
-  plan(i = this.index): RoundPlan {
-    const last = ROUNDS.length - 1, p = i <= last ? ROUNDS[i]! : { ...ROUNDS[last]!, target: Math.round((ROUNDS[last]!.target * 1.6 ** (i - last)) / 500) * 500, boss: i % 3 === 2 };
-    const g = p.boss ? this.bossAt(i).rules.grow ?? 0 : 0;
-    if (!g) return p;
-    const rows = p.rows + g, cols = p.cols + g, ratio = (rows * cols) / (p.rows * p.cols);
-    return { ...p, rows, cols, time: Math.round((p.time * ratio) / 5) * 5, target: Math.round((p.target * ratio) / 500) * 500 };
-  }
-  /** Rounds 3, 6 and 9 meet a boss named after a painting, gentle to hardest; endless then takes turns, one named after a painting, then one of the first bosses. */
-  private bossAt(i: number): Boss {
-    const k = Math.floor(i / 3);
-    if (k < 3) return this.ladder[k]!;
-    const j = k - 3;
-    return j % 2 === 0 ? this.encores[(j / 2) % this.encores.length]! : this.bosses[((j - 1) / 2) % this.bosses.length]!;
-  }
-  boss(i = this.index): Boss | null { return this.plan(i).boss ? this.bossAt(i) : null; }
+  /** The round's board, clock and goal. */
+  plan(i = this.index): RoundPlan { return arcadePlan(i); }
   /** A different picture each time, cycling only when all have been used. */
   private drawn = 0;
   nextPicture(): number { return this.pictures[this.drawn++ % this.pictures.length]!; }
 
-  /** How the pieces are cut: the usual way in the first gallery. */
+  /** How the pieces are cut: the usual way in the first rounds. */
   cut(i = this.index): CutStyle {
     const rng = makeRng(this.seed ^ (i * 7919 + 77));
     return i < 3 || rng() < 0.4 ? 'classic' : CUTS[1 + Math.floor(rng() * (CUTS.length - 1))]!;
@@ -99,10 +82,36 @@ export class Run {
   /** Places for supplies, with what the tools add. */
   get supplyRoom(): number { return this.supplySlots + modsFor(this.curios, this.polish).supplies; }
 
-  payout(r: Round): Payout {
-    const base = this.plan().boss ? 6 : 4, time = Math.min(5, Math.floor(r.clock / 8));
-    const paintings = r.paintings * (1 + r.mods.clearCoins), flawless = r.mistakes === 0 ? 2 : 0;
-    return { base, time, paintings, flawless, total: base + time + paintings + flawless };
+  /** What could be picked now, each with how likely: a new tool if there is room, a new supply if there is room, or one held a level higher. */
+  private pickable(pool: readonly Curio[]): { pick: Pick; w: number }[] {
+    const out: { pick: Pick; w: number }[] = [];
+    for (const id of this.curios) if (this.level(id) < this.topLevel) out.push({ pick: { kind: 'curio', id, level: this.level(id) + 1, upgrade: true }, w: 1.5 });
+    if (this.curios.length < this.toolSlots) for (const c of pool) if (!this.curios.includes(c.id) && paired(c, this.curios)) out.push({ pick: { kind: 'curio', id: c.id, level: 1, upgrade: false }, w: c.pair ? PAIR_WEIGHT : 1 });
+    for (const id of SHELVES.boosters.ids) {
+      if (this.boosters.includes(id)) { if (this.grade(id) < LEVELS) out.push({ pick: { kind: 'booster', id, level: this.grade(id) + 1, upgrade: true }, w: 1 }); }
+      else if (this.boosters.length < this.supplyRoom) out.push({ pick: { kind: 'booster', id, level: 1, upgrade: false }, w: 0.6 });
+    }
+    return out;
+  }
+  /** Puts out what to pick from: up to four, at least one tool and one supply where there are any. */
+  offerPicks(pool: readonly Curio[] = ARCADE_POOL, n = PICKS): Pick[] {
+    const rng = makeRng(this.seed ^ ((this.index + 1) * 0x9e37 + 0x5bd1)), all = this.pickable(pool);
+    const order = this.weighted(all, (x) => x.w, rng).map((x) => x.pick), chosen = order.slice(0, n);
+    for (const kind of ['curio', 'booster'] as const) {
+      if (chosen.some((p) => p.kind === kind)) continue;
+      const other = order.slice(n).find((p) => p.kind === kind), last = [...chosen].reverse().findIndex((p) => chosen.filter((q) => q.kind === p.kind).length > 1);
+      if (other && last >= 0) chosen[chosen.length - 1 - last] = other;
+    }
+    return (this.picks = chosen);
+  }
+  /** Takes one of the picks: a new tool or supply, or the one held a level higher. */
+  take(p: Pick): boolean {
+    if (!this.picks.includes(p)) return false;
+    if (p.kind === 'booster') { if (!this.gain(p.id)) return false; }
+    else if (p.upgrade) { if (!this.curios.includes(p.id) || this.level(p.id) >= this.topLevel) return false; this.polish[p.id] = this.level(p.id) + 1; }
+    else { if (this.curios.length >= this.toolSlots || this.curios.includes(p.id)) return false; this.curios.push(p.id); }
+    this.picks = [];
+    return true;
   }
 
   openShop(): void { this.rerollCost = 2; this.stock(); }
