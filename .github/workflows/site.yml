@@ -17,20 +17,23 @@ jobs:
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5
         with: { path: dist }
-  # The browser tests, in Edge and in Safari's engine. Edge is split over four machines that run at once. For now they do not block publishing: check them afterwards.
+  # Browser suites are split into small shards, with one worker per runner.
   browser:
+    name: browser (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { project: edge, install: msedge, workers: 2, shard: 1/4, name: edge-1 }
-          - { project: edge, install: msedge, workers: 2, shard: 2/4, name: edge-2 }
-          - { project: edge, install: msedge, workers: 2, shard: 3/4, name: edge-3 }
-          - { project: edge, install: msedge, workers: 2, shard: 4/4, name: edge-4 }
-          - { project: safari, install: webkit, workers: 1, shard: 1/1, name: safari }
-    name: browser (${{ matrix.name }})
+          - { project: edge, install: msedge, workers: 1, shard: 1/4, name: edge-1 }
+          - { project: edge, install: msedge, workers: 1, shard: 2/4, name: edge-2 }
+          - { project: edge, install: msedge, workers: 1, shard: 3/4, name: edge-3 }
+          - { project: edge, install: msedge, workers: 1, shard: 4/4, name: edge-4 }
+          - { project: safari, install: webkit, workers: 1, shard: 1/4, name: safari-1 }
+          - { project: safari, install: webkit, workers: 1, shard: 2/4, name: safari-2 }
+          - { project: safari, install: webkit, workers: 1, shard: 3/4, name: safari-3 }
+          - { project: safari, install: webkit, workers: 1, shard: 4/4, name: safari-4 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

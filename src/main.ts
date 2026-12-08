@@ -305,7 +305,7 @@ async function main(): Promise<void> {
       view.reveal();
       banner(e.flawless ? 'Flawless!' : 'Finished!', `+${num(e.bonus)}\n${info.title}\n${info.artist}`, 1.4);
     });
-    view.after(2.2, () => { if (r.over) return; if (mode === 'arcade') { r.close(); endRound(false, true); } else void nextBoard(); }); // in Arcade, one painting a round
+    view.after(2.2, () => { if (r.over) return; if (mode === 'arcade') { r.close(); endRound(r.targetHit, true); } else void nextBoard(); }); // in Arcade, one painting a round
   }
 
   /** Nothing can be moved any more. */
@@ -744,6 +744,7 @@ async function main(): Promise<void> {
     $('custom').onclick = () => { unlockAudio(); own.form(); };
     $('duo').onclick = () => { unlockAudio(); duo.setup(); };
     $('learn').onclick = tutorMenu;
+    $('restore-menu').onclick = () => restorationUi.open(title, true);
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
     document.getElementById('book')?.addEventListener('click', () => {

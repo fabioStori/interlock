@@ -510,7 +510,7 @@ test('no ideas on trial: a save with the museum and briefs switched on still ope
   await page.addInitScript(() => { localStorage.setItem('interlock.twists', JSON.stringify(['museum', 'briefs'])); localStorage.setItem('interlock.museum', JSON.stringify({ rooms: [], tickets: 3 })); });
   let errors = await open(page);
   expect(await page.locator('#ideas, #museum, [data-idea]').count()).toBe(0);
-  expect(await page.locator('.row.extras button').count()).toBe(5);
+  expect(await page.locator('.row.extras button').count()).toBe(6);
   await shot(page, 'c12-menu');
   errors = await open(page, '?seed=20&painting=5&target=3000&auto=campaign');
   await page.waitForSelector('[data-door="1"]');
