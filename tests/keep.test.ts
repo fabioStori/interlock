@@ -22,7 +22,7 @@ const same = (r: Round) => JSON.stringify(r.snapshot());
 describe('save and quit mid-level', () => {
   const cases: [string, Partial<RoundSpec>][] = [
     ['the crows', { boss: 'crows' }],
-    ['two varnish lines and a crowd', { rules: { sweep: 'both', crowd: true, thief: 8 }, by: 'wind' }],
+    ['two varnish lines and a thief', { rules: { sweep: 'both', thief: 8 }, by: 'wind' }],
     ['the painting comes alive', { boss: 'harvesters', levels: undefined, time: 200 }],
     ['fakes and a helper', { forgeries: 3, helper: 4 }],
   ];

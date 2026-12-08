@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.80', date: '7 December 2026', title: 'The visitors leave',
+    notes: [
+      'The Monet Family is no longer a boss, and visitors no longer stand before the canvas. Its lesson is gone too.',
+      'A campaign under way that was to meet The Monet Family meets The Musicians in its place. Acts and daily challenges that drew it draw another boss.',
+    ],
+  },
+  {
     version: 'v0.79', date: '7 December 2026', title: 'Restoration',
     notes: [
       'The Research computer is gone. In its place is Restoration: every 40 pieces you place in a campaign, Arcade, Custom or the Daily readies a step of work on a painting in your gallery, up to 3 waiting.',

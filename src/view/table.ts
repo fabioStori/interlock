@@ -5,7 +5,6 @@ import { curio, touched, valueOf, veilKind, veilPeriod, type Eye } from '../core
 import { RELAY_SECONDS, sideOf, type GameEvent, type Round, type Special, type Work } from '../core/round';
 import { PLAYER_COLOURS } from '../core/duo';
 import { ALIVE, type Kind } from '../core/living';
-import { crowdCount, visitors } from '../core/crowd';
 import { SORT_SIDE, slotsIn, TRAY_NAMES, TRAY_TAB } from '../core/trays';
 import { signSvg } from '../tray-signs';
 import { LOOKS, type TableLook } from './looks';
@@ -35,8 +34,6 @@ const RAINBOW = [0xff5a4f, 0xffd23f, 0x2fc878, 0x3f8cff, 0x9a63ff];
 export const KIND_COLORS: Record<Kind, number> = { sky: 0x8fd8ff, water: 0x3f8cff, greenery: 0x2fc878, figures: 0xff7db8 };
 /** The outline of a part of the painting that has come alive, while it stirs. */
 const STIR_COLOR = 0xff5fa2;
-/** Coats of the visitors at a crowded gallery: dark, a little warm or cool. */
-const CROWD_SHADES = [0x2b2238, 0x3a2f2a, 0x26323a, 0x3b2a33];
 const EDGES = [[0, 0, 1, 0], [1, 0, 1, 1], [0, 1, 1, 1], [0, 0, 0, 1]] as const;
 const FAKE_RED = 0xff4b3e;
 
@@ -140,8 +137,6 @@ export class TableView {
   private regionsKey = '';
   /** The part that stirs, always shown, with the seconds it has left. */
   private stirView: Container | null = null;
-  /** Visitors before the canvas, at a crowded gallery. */
-  private crowdView: Container | null = null;
   private stirShown: { at: object | null; left: number; tall: boolean } = { at: null, left: 0, tall: false };
   private partCells = new WeakMap<Container, ReadonlySet<number>>();
   private binView: Container | null = null;
@@ -269,7 +264,6 @@ export class TableView {
     if (round.forgeries) this.boardLayer.addChild((this.binView = new Container()));
     this.world.addChildAt((this.regions = new Container()), this.world.getChildIndex(this.looseLayer));
     this.world.addChildAt((this.stirView = new Container()), this.world.getChildIndex(this.looseLayer));
-    if (round.rules.crowd) this.drawCrowd();
     this.preview = !this.noPreview;
     this.finished!.alpha = this.preview ? 1 : 0;
     this.drawDuo();
@@ -985,30 +979,6 @@ export class TableView {
     if (a) { const beat = this.fx.reduced ? 1 : 0.7 + 0.3 * Math.sin(this.time * (a.left < 5 ? 14 : 6)); g.children.forEach((c, i) => { c.alpha = i === g.children.length - 1 ? 1 : beat; }); } // the outline beats, the tag stays easy to read
   }
 
-  /** Visitors before the canvas: dark figures standing on its lower edge, under the loose pieces and the hand. */
-  private drawCrowd(): void {
-    const { rows, cols, seed } = this.round.board, n = crowdCount(this.round.rules.strength);
-    this.world.addChildAt((this.crowdView = new Container()), this.world.getChildIndex(this.looseLayer));
-    for (const v of visitors(0, cols, rows, n, seed)) {
-      const g = new Graphics(), w = v.w * CELL, top = -v.tall * CELL, r = w * 0.19, neck = top + r * 1.75, foot = 0.12 * CELL;
-      const colour = CROWD_SHADES[v.shade % CROWD_SHADES.length]!;
-      g.moveTo(-w / 2, foot).lineTo(-w / 2, neck + r * 2.2).bezierCurveTo(-w / 2, neck + r * 0.3, -w * 0.3, neck, 0, neck).bezierCurveTo(w * 0.3, neck, w / 2, neck + r * 0.3, w / 2, neck + r * 2.2).lineTo(w / 2, foot).closePath().fill({ color: colour });
-      g.ellipse(0, top + r, r * 0.9, r).fill({ color: colour });
-      if (v.hat) g.rect(-r * 1.5, top + r * 0.2, r * 3, r * 0.25).fill({ color: colour }).rect(-r * 0.95, top - r * 0.75, r * 1.9, r * 1.05).fill({ color: colour });
-      g.alpha = 0.93;
-      g.y = rows * CELL;
-      this.crowdView.addChild(g);
-    }
-    this.syncCrowd();
-  }
-  /** The visitors stand a while and walk on, by the round's own time. */
-  private syncCrowd(): void {
-    const g = this.crowdView;
-    if (!g) return;
-    const { rows, cols, seed } = this.round.board;
-    visitors(this.round.elapsed, cols, rows, g.children.length, seed).forEach((v, i) => { g.children[i]!.x = v.x * CELL; });
-  }
-
   /** The bin for fakes, under the canvas. */
   private drawBin(): void {
     const g = this.binView;
@@ -1424,7 +1394,6 @@ export class TableView {
     this.fx.fade(faded);
     if (this.places) this.places.alpha = faded;
     this.syncStir();
-    this.syncCrowd();
     if (this.regions) { // shown only while a piece is held, and faintly: the name only on the parts the held piece touches
       this.regions.alpha = this.dim * REGION_ALPHA;
       this.regions.visible = this.dim > 0.01;
@@ -1504,8 +1473,6 @@ export class TableView {
     this.regionsKey = '';
     this.stirView?.destroy({ children: true });
     this.stirView = null;
-    this.crowdView?.destroy({ children: true });
-    this.crowdView = null;
     this.stirShown = { at: null, left: 0, tall: false };
     this.spotGlow?.destroy();
     this.bolt?.destroy();
