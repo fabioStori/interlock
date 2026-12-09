@@ -544,6 +544,7 @@ test('London Fog: the reference is misty or in blocks of colour, and fog comes a
     await page.waitForFunction(() => '__game' in window);
     await started(page);
     await page.evaluate(() => { (window as any).__game.view.preview = false; });
+    await slam(page, (await state(page)).loose[0]!.p); // boss timers start with the first move
     const veil = () => page.evaluate(() => { const v = (window as any).__game.view.veil; return v ? { clear: v.clear.alpha, fogged: v.fogged.alpha, period: v.period } : null; });
     const first = await veil();
     expect(first?.period).toBe(6);

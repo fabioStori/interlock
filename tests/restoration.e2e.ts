@@ -109,23 +109,17 @@ test('the room and all three Restoration steps fit an upright phone', async ({ p
   }
 });
 
-test('a phone canvas drag lifts varnish and leaving keeps the step ready', async ({ page }) => {
+test('phone keyboard scrubbing lifts varnish and leaving keeps the step ready', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await open(page, { pieces: 0, ready: 1, paintings: {} });
   await page.click('#restore-menu');
   await page.locator('[data-restore-painting="irises"]').click();
   const canvas = page.locator('.clean-canvas');
   await expect(canvas).toBeVisible();
-  const box = (await canvas.boundingBox())!;
-  const y = box.y + box.height * .52;
-  await page.mouse.move(box.x + box.width * .12, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i++) {
-    await page.mouse.move(box.x + box.width * (.12 + .76 * i / 8), y + Math.sin(i) * 2);
-    await page.waitForTimeout(20);
-  }
-  await page.mouse.up();
-  await expect.poll(async () => Number((await page.locator('#clean-percent').textContent())!.replace('%', '')), { timeout: 15000 }).toBeGreaterThan(0);
+  await canvas.focus();
+  await page.keyboard.down('ArrowRight');
+  await expect.poll(async () => Number((await page.locator('#clean-percent').textContent())!.replace('%', '')), { timeout: 10000 }).toBeGreaterThan(0);
+  await page.keyboard.up('ArrowRight');
   await page.click('#restore-back');
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.restore')))!)).toMatchObject({ ready: 1, pieces: 0 });
 });

@@ -239,7 +239,8 @@ export class Tutor {
     this.waiting = true;
     view.after(0.7, () => {
       this.waiting = false;
-      if (this.done || round.complete || view.blocked || this.id !== id) return;
+      if (this.done || round.complete || this.id !== id) return;
+      if (view.blocked) { this.unstick(); return; } // a slow reveal can still be blocking when the check comes due
       const now = need(round, id, this.host.supplies());
       if (now === 'mark' && view.apply(() => round.grant(MARKS[id]![0]!))) { this.refresh(); return; } // the mark is shown by the table
       if (now === 'mark' || now === 'board') this.host.redeal();

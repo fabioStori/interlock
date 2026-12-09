@@ -1048,14 +1048,16 @@ async function main(): Promise<void> {
   });
 
   app.ticker.add((t) => {
-    const dt = t.deltaMS / 1000;
+    const dt = t.deltaMS / 1000, elapsed = Math.min(0.25, t.elapsedMS / 1000);
     clockTime += dt;
     if (!paused) {
-      if (round && playing && !(mode === 'duo' && duo.session)) { const events = (clockless && (round.clock = 1), round.tick(dt)); if (events.length) { view.react(events); view.onEvents(events); } }
+      // Keep gameplay clocks tied to wall time on slow screens; cap catch-up to avoid a jump after a stall.
+      if (round && playing && !(mode === 'duo' && duo.session)) { const events = (clockless && (round.clock = 1), round.tick(elapsed)); if (events.length) { view.react(events); view.onEvents(events); } }
       view.pace.tick();
       // Auto graphics watches real frame spacing; Pixi caps deltaMS at 100 ms for simulation.
       if (round && playing && view.pace.frame(t.elapsedMS / 1000)) slowFrames();
-      view.update(dt);
+      // Once play is stopped, card and reveal timers should follow real time on slow screens too.
+      view.update(playing ? dt : elapsed);
     }
     if (mode === 'duo') duo.session?.frame(paused ? 0 : dt, !paused && !!round && playing);
     hud(dt);
