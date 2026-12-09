@@ -1053,7 +1053,8 @@ async function main(): Promise<void> {
     if (!paused) {
       if (round && playing && !(mode === 'duo' && duo.session)) { const events = (clockless && (round.clock = 1), round.tick(dt)); if (events.length) { view.react(events); view.onEvents(events); } }
       view.pace.tick();
-      if (round && playing && view.pace.frame(dt)) slowFrames();
+      // Auto graphics watches real frame spacing; Pixi caps deltaMS at 100 ms for simulation.
+      if (round && playing && view.pace.frame(t.elapsedMS / 1000)) slowFrames();
       view.update(dt);
     }
     if (mode === 'duo') duo.session?.frame(paused ? 0 : dt, !paused && !!round && playing);

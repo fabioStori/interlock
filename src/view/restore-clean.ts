@@ -173,7 +173,7 @@ export function cleanVarnish(host: HTMLElement, img: HTMLImageElement, seed: num
   function autoStep(dt: number): void {
     if (!auto || !swab) return;
     auto.t += dt;
-    const lane = r * 0.9, pace = gw * 1.15;
+    const lane = r * 0.9, pace = gw * 1.65;
     let x = swab.x + auto.dirX * pace * dt, y = swab.y;
     if (x < r * 0.5 || x > gw - r * 0.5) {
       x = Math.max(r * 0.5, Math.min(gw - r * 0.5, x));

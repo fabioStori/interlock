@@ -25,7 +25,7 @@ async function detailCells(page: Page): Promise<number[]> {
   return page.evaluate(async () => {
     const art = await (await fetch('/puzzles/puzzles.json')).json() as { id: string; file: string }[];
     const painting = art.find((a) => a.id === 'irises')!;
-    const img = new Image(); img.src = `/puzzles/${painting.file}`; await img.decode();
+    const img = new Image(); img.src = `/${painting.file}`; await img.decode();
     const { gridFor, pickDetails } = await import('/src/core/restore.ts');
     const grid = gridFor(img.naturalWidth, img.naturalHeight, 5), canvas = document.createElement('canvas');
     canvas.width = grid.cols * 16; canvas.height = grid.rows * 16;
@@ -100,10 +100,10 @@ test('the room and all three Restoration steps fit an upright phone', async ({ p
   for (const [id, step] of [['irises', 'Clean the varnish'], ['sunflowers', 'Find the details'], ['wheat-field', 'Mend the canvas']] as const) {
     await page.locator(`[data-restore-painting="${id}"]`).click();
     await expect(page.locator('.restore-step h2')).toHaveText(step);
-    const layout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth, back: document.getElementById('restore-back')!.getBoundingClientRect() }));
+    const layout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, back: document.getElementById('restore-back')!.getBoundingClientRect() }));
     expect(layout.width).toBeLessThanOrEqual(layout.viewport);
     expect(layout.back.left).toBeGreaterThanOrEqual(0);
-    expect(layout.back.bottom).toBeLessThanOrEqual(innerHeight);
+    expect(layout.back.bottom).toBeLessThanOrEqual(window.innerHeight);
     await page.click('#restore-back');
     await expect(page.locator('.restore-room')).toBeVisible();
   }

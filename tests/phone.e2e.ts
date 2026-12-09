@@ -31,7 +31,8 @@ const onTable = (page: Page) => page.evaluate(() => {
 });
 const strays = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#hud > *, #plaque, #tools, .chip, #curios, #boosters')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < -1 || b.top < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1); }).map((e) => e.id || e.className));
 
-test('upright: everything fits, a finger slams, and letting the system take the touch costs nothing', async ({ page, context }) => {
+test('upright: everything fits, a finger slams, and letting the system take the touch costs nothing', async ({ page, context, browserName }) => {
+  test.skip(browserName === 'webkit', 'CDP touch injection is Chromium-only.');
   for (const look of ['monet', 'vangogh', 'hokusai', 'seurat', 'cezanne', 'vermeer', 'mine']) {
     const errors = await open(page, `?seed=7&auto&look=${look}&curios=glue,block,hot,table,net&boosters=wand,ice,knife`);
     await started(page);
@@ -49,7 +50,8 @@ test('upright: everything fits, a finger slams, and letting the system take the 
   expect(after.score).toBeGreaterThan(0);
 });
 
-test('holding a card shows what it does, a tap uses it, and a tap enlarges the painting', async ({ page, context }) => {
+test('holding a card shows what it does, a tap uses it, and a tap enlarges the painting', async ({ page, context, browserName }) => {
+  test.skip(browserName === 'webkit', 'CDP touch injection is Chromium-only.');
   await open(page, '?seed=7&auto&curios=glue&boosters=wand,ice');
   await started(page);
   const cdp = await context.newCDPSession(page), b = (await page.locator('#boosters .chip').first().boundingBox())!;
@@ -71,7 +73,8 @@ test('holding a card shows what it does, a tap uses it, and a tap enlarges the p
   await expect(page.locator('#reference')).not.toHaveClass(/big/);
 });
 
-test('turning the phone in mid-game keeps the game and every piece', async ({ page, context }) => {
+test('turning the phone in mid-game keeps the game and every piece', async ({ page, context, browserName }) => {
+  test.skip(browserName === 'webkit', 'CDP touch injection is Chromium-only.');
   const errors = await open(page, '?seed=7&auto');
   await started(page);
   const cdp = await context.newCDPSession(page);
