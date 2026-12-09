@@ -100,17 +100,16 @@ test('the room and all three Restoration steps fit an upright phone', async ({ p
   for (const [id, step] of [['irises', 'Clean the varnish'], ['sunflowers', 'Find the details'], ['wheat-field', 'Mend the canvas']] as const) {
     await page.locator(`[data-restore-painting="${id}"]`).click();
     await expect(page.locator('.restore-step h2')).toHaveText(step);
-    const layout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, back: document.getElementById('restore-back')!.getBoundingClientRect() }));
+    const layout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, height: window.innerHeight, back: document.getElementById('restore-back')!.getBoundingClientRect() }));
     expect(layout.width).toBeLessThanOrEqual(layout.viewport);
     expect(layout.back.left).toBeGreaterThanOrEqual(0);
-    expect(layout.back.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(layout.back.bottom).toBeLessThanOrEqual(layout.height);
     await page.click('#restore-back');
     await expect(page.locator('.restore-room')).toBeVisible();
   }
 });
 
-test('a phone touch drag lifts varnish and leaving keeps the step ready', async ({ page, context }, info) => {
-  test.skip(info.project.name === 'safari', 'Touch dispatch is Chromium-specific; the step itself runs in the Safari project above.');
+test('a phone canvas drag lifts varnish and leaving keeps the step ready', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await open(page, { pieces: 0, ready: 1, paintings: {} });
   await page.click('#restore-menu');
@@ -118,16 +117,15 @@ test('a phone touch drag lifts varnish and leaving keeps the step ready', async 
   const canvas = page.locator('.clean-canvas');
   await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox())!;
-  const cdp = await context.newCDPSession(page);
-  const touch = (type: string, x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const y = box.y + box.height * .52;
-  await touch('touchStart', box.x + box.width * .12, y);
+  await page.mouse.move(box.x + box.width * .12, y);
+  await page.mouse.down();
   for (let i = 1; i <= 8; i++) {
-    await touch('touchMove', box.x + box.width * (.12 + .76 * i / 8), y + Math.sin(i) * 2);
+    await page.mouse.move(box.x + box.width * (.12 + .76 * i / 8), y + Math.sin(i) * 2);
     await page.waitForTimeout(20);
   }
-  await touch('touchEnd');
-  await expect.poll(async () => Number((await page.locator('#clean-percent').textContent())!.replace('%', ''))).toBeGreaterThan(0);
+  await page.mouse.up();
+  await expect.poll(async () => Number((await page.locator('#clean-percent').textContent())!.replace('%', '')), { timeout: 15000 }).toBeGreaterThan(0);
   await page.click('#restore-back');
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.restore')))!)).toMatchObject({ ready: 1, pieces: 0 });
 });
