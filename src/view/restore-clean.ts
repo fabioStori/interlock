@@ -69,7 +69,7 @@ export function cleanVarnish(host: HTMLElement, img: HTMLImageElement, seed: num
 
   let cw = 0, ch = 0, ratio = 1, cell = 1;
   function size(): void {
-    const room = host.clientWidth || 600, high = Math.min(innerHeight * 0.56, 560);
+    const room = host.clientWidth || 600, high = Math.min(innerHeight * (document.body.classList.contains('phone') ? 0.34 : 0.56), 560);
     cw = Math.max(160, Math.min(room, high * aspect));
     ch = cw / aspect;
     ratio = quality.light ? 1 : Math.min(2, devicePixelRatio || 1);
@@ -256,10 +256,10 @@ export function cleanVarnish(host: HTMLElement, img: HTMLImageElement, seed: num
   // ---- the loop
   let last = performance.now(), raf = 0, melting = false, melt = 0, shine = -1, told = -1, wetLeft = true, level = 0;
   function loop(now: number): void {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const elapsed = Math.min(0.25, Math.max(0, (now - last) / 1000)), dt = Math.min(0.05, elapsed);
     last = now;
     if (!melting) {
-      autoStep(dt);
+      autoStep(elapsed);
       if (held.size && swab) {
         const step = gw * 0.8 * dt, dx = (held.has('ArrowRight') ? 1 : 0) - (held.has('ArrowLeft') ? 1 : 0), dy = (held.has('ArrowDown') ? 1 : 0) - (held.has('ArrowUp') ? 1 : 0);
         // Held keys scrub with a little jitter, as a hand would.
@@ -273,7 +273,7 @@ export function cleanVarnish(host: HTMLElement, img: HTMLImageElement, seed: num
       dirty = true;
     }
     // The hiss follows how fast the swab goes, and how much it lifts.
-    const target = Math.min(1, speed / dt / (gw * 1.4)) * (stride > 0 ? 1 : 0.3);
+    const target = Math.min(1, speed / Math.max(elapsed, 0.001) / (gw * 1.4)) * (stride > 0 ? 1 : 0.3);
     level += (target - level) * Math.min(1, dt * 12);
     hiss.set(melting ? 0 : level);
     speed = 0;
