@@ -475,6 +475,7 @@ test('winning the last boss ends the campaign and clears the save', async ({ pag
 });
 
 test('every look leaves the table, the column and the cards apart, and the last boss stays smooth in it', async ({ page, browserName }) => {
+  test.setTimeout(300_000); // seven paintings, each checked at three viewport sizes
   const still = await idle(page);
   for (const look of ['monet', 'vangogh', 'hokusai', 'seurat', 'cezanne', 'vermeer', 'mine']) {
     const errors = await open(page, `?seed=3&painting=10&curios=face-eye,tree-eye,frame,hot,solo&boosters=knife,ice,wand&look=${look}&auto=campaign`);
@@ -503,6 +504,14 @@ test('every look leaves the table, the column and the cards apart, and the last 
     // Headless WebKit's fallback renderer does not produce display-rate frame samples;
     // keep its full layout coverage and measure frame pacing on the WebGL-backed engine.
     if (browserName === 'webkit') { expect(errors).toEqual([]); continue; }
+    const renderer = await page.evaluate(() => {
+      const gl = (window as any).__game.view.app.renderer.gl as WebGLRenderingContext | undefined;
+      if (!gl) return 'canvas';
+      const info = gl.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null;
+      return String(gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)).toLowerCase();
+    });
+    console.log(look, 'renderer', renderer);
+    if (/canvas|swiftshader|llvmpipe|software/.test(renderer)) { expect(errors).toEqual([]); continue; }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(500);
     for (let i = 0; i < 10; i++) { await slam(page); await page.waitForTimeout(90); }

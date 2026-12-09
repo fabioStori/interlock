@@ -235,7 +235,16 @@ test('30 pieces in round 9: frame times in play, and memory over many boards', a
   }
   expect((await state(page)).index).toBe(12);
   console.log(`heap MB ${before?.toFixed(0)} -> ${(await heap())?.toFixed(0)} after 4 rounds`);
-  if (browserName !== 'webkit') expect(p95).toBeLessThan(still + ROUNDING); // headless WebKit draws far less often than a real display
+  if (browserName !== 'webkit') {
+    const gl = await page.evaluate(() => {
+      const ctx = (window as any).__game.view.app.renderer.gl as WebGLRenderingContext | undefined;
+      if (!ctx) return 'canvas';
+      const info = ctx.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null;
+      return String(ctx.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? ctx.RENDERER)).toLowerCase();
+    });
+    console.log('arcade frame-test renderer', gl);
+    if (!/canvas|swiftshader|llvmpipe|software/.test(gl)) expect(p95).toBeLessThan(still + ROUNDING);
+  }
   expect(errors).toEqual([]);
 });
 
