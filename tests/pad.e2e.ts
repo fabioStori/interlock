@@ -79,6 +79,8 @@ for (const [w, h, label, mobile] of [[1280, 720, 'desktop', false], [390, 844, '
     await page.waitForSelector('[data-door]');
     await choose(page, '[data-door="0"]');
     await started(page);
+    // This scenario checks pad navigation and placement, not campaign timer balance.
+    await page.evaluate(() => { (window as any).__game.round.clock = 1_000_000; });
     expect(await page.locator('#pad-hand').isVisible()).toBe(true);
     await page.screenshot({ path: `test-results/pad-${label}-table.png` });
     // Start pauses, and Start goes back to the painting

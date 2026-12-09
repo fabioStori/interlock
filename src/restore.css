@@ -91,6 +91,7 @@ body.calm button.plainbtn.restored:hover .hung::after, body.calm button.plainbtn
   .restore-thumb { border-width: 3px; }
   .find-layout { grid-template-columns: minmax(0, 1.3fr) minmax(100px, .8fr); gap: 8px; }
   .magnifier { width: 100%; max-width: 160px; margin: 0 auto; padding: 6px; border-width: 5px; }
+  body.phone #card .mend-stage { width: min(100%, 31vh); }
   .restore-progress { flex-wrap: wrap; }
   .restore-progress .restore-meter { min-width: 44%; }
   body.phone #card .restore-step > .row { position: sticky; bottom: 0; z-index: 3; padding: 8px 0; background: var(--panel); box-shadow: 0 -8px 10px var(--panel); }
