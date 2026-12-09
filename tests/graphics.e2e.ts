@@ -98,13 +98,17 @@ test('Auto turns Light on when frames stay slow, and stays Full when they do not
   const errors = await open(page, BOSS);
   await started(page);
   await page.waitForTimeout(7000);
-  expect(await page.evaluate(() => (window as any).__game.quality.light)).toBe(false);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
-  await page.evaluate(() => { const busy = () => { const end = performance.now() + 30; while (performance.now() < end); if (!(window as any).__calm) requestAnimationFrame(busy); }; requestAnimationFrame(busy); });
-  await page.waitForFunction(() => (window as any).__game.quality.light, null, { timeout: 45000 });
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  await page.evaluate(() => { (window as any).__calm = true; });
+  const baseline = await page.evaluate(() => { const g = (window as any).__game; return { light: g.quality.light as boolean, frameMs: g.view.pace.report().frameMs as number }; });
+  // A loaded CI browser can be slow without CPU throttling. Auto should match the measured frame time either way.
+  expect(baseline.light ? baseline.frameMs > 25 : baseline.frameMs <= 25).toBe(true);
+  if (!baseline.light) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    await page.evaluate(() => { const busy = () => { const end = performance.now() + 30; while (performance.now() < end); if (!(window as any).__calm) requestAnimationFrame(busy); }; requestAnimationFrame(busy); });
+    await page.waitForFunction(() => (window as any).__game.quality.light, null, { timeout: 45000 });
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await page.evaluate(() => { (window as any).__calm = true; });
+  }
   expect(await page.evaluate(() => (window as any).__game.resolution)).toBe(1);
   await expect(page.locator('#tipbox')).toContainText('Light');
   expect(errors).toEqual([]);

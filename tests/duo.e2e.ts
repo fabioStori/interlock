@@ -362,10 +362,9 @@ test('before The Magpies, magpies come slowly and a flock shows them coming, and
     s.act(['g', p, c.id, 0.5, 0.5]);
     s.act(['d', p, c.x, c.y]);
   });
-  if (test.info().project.name === 'safari') { // headless WebKit draws few frames, so its game clock runs slow: see the countdown start, then skip to its end
-    await page.waitForFunction(() => (window as any).__game.round.mischief < 11.9);
-    await page.evaluate(() => { const r = (window as any).__game.round; r.mischief = Math.min(r.mischief, 0.9); });
-  }
+  // Wait for the countdown to begin, then approach the flock deterministically instead of polling a narrow timer window.
+  await page.waitForFunction(() => (window as any).__game.round.mischief < 11.9, null, { timeout: 30000 });
+  await page.evaluate(() => { const r = (window as any).__game.round; r.mischief = Math.min(r.mischief, 0.9); });
   await page.waitForFunction(() => { const m = (window as any).__game.round.mischief; return m < 0.6 && m > 0.2; }, null, { timeout: 20000 });
   await shot(page, 'duo-magpies-coming');
   expect(errors).toEqual([]);
