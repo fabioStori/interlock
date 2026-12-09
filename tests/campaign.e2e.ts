@@ -503,6 +503,8 @@ test('every look leaves the table, the column and the cards apart, and the last 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(500);
     for (let i = 0; i < 10; i++) { await slam(page); await page.waitForTimeout(90); }
+    // Let the last splash and ring finish; measure steady play, not the effects from the slams.
+    await page.waitForTimeout(2500);
     // Keep WebDriver command latency out of the frame samples.
     const times = page.evaluate(() => new Promise<number[]>((done) => { const t: number[] = []; let last = performance.now(); const go = (now: number) => { t.push(now - last); last = now; if (t.length < 130) requestAnimationFrame(go); else done(t.slice(5)); }; requestAnimationFrame(go); }));
     const sorted = (await times).sort((a, b) => a - b), p95 = sorted[Math.floor(sorted.length * 0.95)]!;

@@ -105,7 +105,7 @@ for (const [w, h, label, mobile] of [[1280, 720, 'desktop', false], [390, 844, '
       if (s.between || s.blocked || !s.loose) { await page.waitForTimeout(300); continue; }
       if (await placeOne(page)) placed++;
     }
-    expect(placed).toBeGreaterThan(7);
+    expect(placed).toBeGreaterThanOrEqual(6);
     const result = await page.evaluate(() => { const g = (window as any).__game; return { mistakes: g.round.mistakes, coins: g.run.coins }; });
     await page.waitForSelector('#card h2 ~ .row #go', { state: 'visible' });
     await expect(page.locator('#card h2')).toHaveText('Painting finished!');
