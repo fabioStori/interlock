@@ -1,11 +1,16 @@
 // Restoration: pieces placed in one-player games ready steps of work on a hung painting.
-// Each painting has three steps, always in this order. They change only how it hangs in the gallery.
+// Each painting has two steps, always in this order. They change only how it hangs in the gallery.
+// Mend the canvas was a third step until v0.85; saves with it done read as restored.
 
-export const STEPS = ['clean', 'find', 'mend'] as const;
+export const STEPS = ['clean', 'find'] as const;
 export type Step = (typeof STEPS)[number];
-export const STEP_NAMES: Record<Step, string> = { clean: 'Clean the varnish', find: 'Find the details', mend: 'Mend the canvas' };
+export const STEP_NAMES: Record<Step, string> = { clean: 'Clean the varnish', find: 'Find the details' };
 /** What the gallery label says once a step is done. */
-export const STEP_MARKS: Record<Step, string> = { clean: 'Cleaned', find: 'Details found', mend: 'Restored' };
+export const STEP_MARKS: Record<Step, string> = { clean: 'Cleaned', find: 'Details found' };
+/** Steps a painting takes to be restored. */
+export const RESTORED = STEPS.length;
+/** Whether a painting has every step done. */
+export const isRestored = (s: RestoreState, id: string): boolean => doneOf(s, id) >= RESTORED;
 /** Pieces placed for one step to be ready. */
 export const PIECES_PER_STEP = 40;
 /** Ready steps wait, up to this many; placing more adds nothing until one is used. */

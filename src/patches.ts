@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.85', date: '10 December 2026', title: 'Restoration in two steps',
+    notes: [
+      'Mend the canvas is gone: setting torn pieces back was too much like a painting, only smaller. A painting is now restored after Clean the varnish and Find the details.',
+      'A painting that had two or three steps done is now restored, with its second fact and museum on the label.',
+      'This is the first step toward a museum to walk through between campaigns, with a restoration table, letters from a patron and visitors. It comes in small updates.',
+    ],
+  },
+  {
     version: 'v0.84', date: '9 December 2026', title: 'A steadier varnish line',
     notes: [
       'The varnish line is drawn once and then slides across the canvas, instead of being drawn again every frame. It looks the same; a phone does a little less work while it crosses.',

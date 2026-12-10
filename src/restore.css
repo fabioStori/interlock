@@ -63,10 +63,6 @@ button.plainbtn.restored:hover .hung::after, button.plainbtn.restored:focus-visi
 .magnifier { width: min(100%, 220px); margin: auto; padding: 8px; border: 7px solid #72502c; border-radius: 50% 50% 45% 45%; background: #d3be8a; box-shadow: 0 5px 12px #0005; }
 .magnifier canvas { display: block; width: 100%; height: auto; border-radius: 50%; }
 .magnifier b { display: block; margin-top: 4px; font-size: 12px; }
-.mend-stage { width: 100%; margin: 8px auto; overflow: hidden; border: 5px solid #694a2c; background: #bdb9b0; touch-action: none; }
-.mend-stage.mended { animation: mend-seams .58s ease-out; }
-@keyframes mend-seams { 35% { box-shadow: inset 0 0 0 4px #f5d77a, 0 0 24px #f0d27299; } }
-.mend-canvas { display: block; max-width: 100%; touch-action: none; }
 .restore-compare { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; width: min(540px, 95%); margin: 14px auto; }
 .restore-compare input { grid-column: 1 / -1; grid-row: 2; width: 100%; accent-color: #b4893e; }
 .restore-compare figure { position: relative; grid-column: 1 / -1; grid-row: 1; margin: 0; overflow: hidden; border: 6px solid #694a2c; }
@@ -76,7 +72,6 @@ button.plainbtn.restored:hover .hung::after, button.plainbtn.restored:focus-visi
 .restore-detail-tiles figure { width: 110px; aspect-ratio: 1.2; margin: 0; overflow: hidden; border: 4px solid #c7a653; }
 .restore-detail-tiles figure > div { width: 100%; height: 100%; }
 body.calm .restore-stamp, body.calm .find-hint-target { animation: none; }
-body.calm .mend-stage.mended { animation: none; box-shadow: inset 0 0 0 3px #e9ce79; }
 body.calm .restore-thumb.restored:hover::after, body.calm button.plainbtn.restored:hover .hung::after,
 body.restore-light .restore-thumb.restored:hover::after, body.restore-light button.plainbtn.restored:hover .hung::after { content: none; }
 body.restore-light .restore-stamp, body.restore-light .find-hint-target { animation: none; }
@@ -91,7 +86,6 @@ body.calm button.plainbtn.restored:hover .hung::after, body.calm button.plainbtn
   .restore-thumb { border-width: 3px; }
   .find-layout { grid-template-columns: minmax(0, 1.3fr) minmax(100px, .8fr); gap: 8px; }
   .magnifier { width: 100%; max-width: 160px; margin: 0 auto; padding: 6px; border-width: 5px; }
-  body.phone #card .mend-stage { width: min(100%, 31vh); }
   .restore-progress { flex-wrap: wrap; }
   .restore-progress .restore-meter { min-width: 44%; }
   body.phone #card .restore-step > .row { position: sticky; bottom: 0; z-index: 3; padding: 8px 0; background: var(--panel); box-shadow: 0 -8px 10px var(--panel); }

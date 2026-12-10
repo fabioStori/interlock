@@ -44,7 +44,7 @@ async function detailCells(page: Page): Promise<number[]> {
   });
 }
 
-test('restores a painting through cleaning, details and the jigsaw', async ({ page }) => {
+test('restores a painting through cleaning and details', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize(DESK);
   await open(page);
@@ -60,11 +60,8 @@ test('restores a painting through cleaning, details and the jigsaw', async ({ pa
   await page.locator(`[data-find-cell="${wrong}"]`).click();
   await expect(page.locator('.restore-step')).toContainText('1 of 3');
   for (const cell of cells) await page.locator(`[data-find-cell="${cell}"]`).click();
-  await expect(page.locator('.restore-stamp')).toHaveText('Details found');
-
-  await page.click('#restore-next');
-  for (let i = 0; i < 12; i++) await page.click('#mend-set');
   await expect(page.locator('.restore-stamp')).toHaveText('Restored');
+  await expect(page.locator('#restore-next')).toHaveCount(0);
   await expect(page.locator('.restore-reward')).toContainText('Museum:');
   await page.click('#restore-reward-gallery');
   await expect(page.locator('#back')).toBeVisible();
@@ -72,8 +69,8 @@ test('restores a painting through cleaning, details and the jigsaw', async ({ pa
   await page.click('#back');
   await expect(page.locator('#restore-menu')).toBeVisible();
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!));
-  expect(state.ready).toBe(0);
-  expect(state.paintings.irises.done).toBe(3);
+  expect(state.ready).toBe(1);
+  expect(state.paintings.irises.done).toBe(2);
   expect(state.paintings.irises.details.cells).toHaveLength(3);
 });
 
@@ -92,12 +89,13 @@ test('pause opens Restoration and returns to the stopped game', async ({ page })
   await expect(page.locator('#overlay')).toBeHidden();
 });
 
-test('the room and all three Restoration steps fit an upright phone', async ({ page }) => {
+test('the room and both Restoration steps fit an upright phone', async ({ page }) => {
   await page.setViewportSize(PHONE);
-  await open(page, { pieces: 0, ready: 1, paintings: { sunflowers: { done: 1 }, 'wheat-field': { done: 2 } } }, { irises: 'gold', sunflowers: 'gold', 'wheat-field': 'patched' });
+  await open(page, { pieces: 0, ready: 1, paintings: { sunflowers: { done: 1 }, 'wheat-field': { done: 3 } } }, { irises: 'gold', sunflowers: 'gold', 'wheat-field': 'patched' });
+  await expect(page.locator('[data-restore-painting="wheat-field"]')).toHaveCount(0); // Mend the canvas, done in an old save, reads as restored
   await page.click('#restore-menu');
   await expect(page.locator('.restore-room')).toBeVisible();
-  for (const [id, step] of [['irises', 'Clean the varnish'], ['sunflowers', 'Find the details'], ['wheat-field', 'Mend the canvas']] as const) {
+  for (const [id, step] of [['irises', 'Clean the varnish'], ['sunflowers', 'Find the details']] as const) {
     await page.locator(`[data-restore-painting="${id}"]`).click();
     await expect(page.locator('.restore-step h2')).toHaveText(step);
     const layout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, height: window.innerHeight, back: document.getElementById('restore-back')!.getBoundingClientRect() }));
