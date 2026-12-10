@@ -3,6 +3,12 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.84', date: '9 December 2026', title: 'A steadier varnish line',
+    notes: [
+      'The varnish line is drawn once and then slides across the canvas, instead of being drawn again every frame. It looks the same; a phone does a little less work while it crosses.',
+    ],
+  },
+  {
     version: 'v0.83', date: '9 December 2026', title: 'Lighter labels',
     notes: [
       'The labels on the table, the score by the piece you hold, the paint a join adds and the numbers in Paint by Numbers, are written from one shared set of letters. The score by a held piece changes a few times a second, and now costs a phone far less each time.',

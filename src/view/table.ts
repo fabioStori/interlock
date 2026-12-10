@@ -214,7 +214,14 @@ export class TableView {
   /** The level the duo marks were drawn for. */
   private duoLevel = -1;
   /** The varnish line, pins and the other hands, drawn each frame. */
-  private readonly overlay = new Graphics();
+  /** Over the pieces: the varnish lines, and the marks drawn each frame. */
+  private readonly overlay = new Container();
+  /** The varnish line and the one coming back: drawn once for the height of the board, then only moved. */
+  private readonly sweeps = [new Graphics(), new Graphics()];
+  private sweepRows = -1;
+  /** The warden's pins and the other hands: drawn again only while there are some. */
+  private readonly marks = new Graphics();
+  private marked = false;
   private readonly hands = new Container();
   private readonly tags = new Map<number, Container>();
   /** Where light comes from this frame. */
@@ -239,6 +246,7 @@ export class TableView {
   constructor(app: Application, fx: Fx) {
     this.app = app;
     this.fx = fx;
+    this.overlay.addChild(...this.sweeps, this.marks);
     this.world.addChild(this.boardLayer, this.lockedLayer, this.looseLayer, this.overlay, this.hands, fx.layer);
     app.stage.addChild(this.world);
     app.stage.eventMode = 'none';
@@ -1430,7 +1438,9 @@ export class TableView {
 
   private clear(): void {
     this.letGo();
-    this.overlay.clear();
+    for (const s of this.sweeps) s.visible = false;
+    this.marks.clear();
+    this.marked = false;
     for (const t of this.tags.values()) t.visible = false;
     this.duoMarks?.destroy();
     this.duoMarks = null;
@@ -1528,19 +1538,21 @@ export class TableView {
 
   /** Drawn each frame: the varnish line, the warden's pins, and the other hands with their names. */
   private drawOverlay(): void {
-    const g = this.overlay, r = this.round, { rows, cols } = this.cut;
-    g.clear();
-    if (r.sweep !== null && r.sweep >= 0 && !r.over && !r.settled && !this.ending) {
-      const x = r.sweep * CELL;
-      g.rect(x - 14, -10, 28, rows * CELL + 20).fill({ color: 0xffd36b, alpha: 0.16 });
-      g.moveTo(x, -10).lineTo(x, rows * CELL + 10).stroke({ width: 6, color: 0xffd36b, alpha: 0.9 });
-      if (r.sweepBack !== null) {
-        const x2 = r.sweepBack * CELL;
-        g.rect(x2 - 14, -10, 28, rows * CELL + 20).fill({ color: 0xffd36b, alpha: 0.16 });
-        g.moveTo(x2, -10).lineTo(x2, rows * CELL + 10).stroke({ width: 6, color: 0xffd36b, alpha: 0.9 });
-      }
+    const g = this.marks, r = this.round, { rows, cols } = this.cut;
+    const sweeping = r.sweep !== null && r.sweep >= 0 && !r.over && !r.settled && !this.ending;
+    if (sweeping && rows !== this.sweepRows) {
+      this.sweepRows = rows;
+      for (const s of this.sweeps) s.clear().rect(-14, -10, 28, rows * CELL + 20).fill({ color: 0xffd36b, alpha: 0.16 }).moveTo(0, -10).lineTo(0, rows * CELL + 10).stroke({ width: 6, color: 0xffd36b, alpha: 0.9 });
     }
-    const warden = r.spec.duo?.warden;
+    const [there, back] = this.sweeps as [Graphics, Graphics];
+    there.visible = sweeping;
+    back.visible = sweeping && r.sweepBack !== null;
+    if (sweeping) there.x = r.sweep! * CELL;
+    if (back.visible) back.x = r.sweepBack! * CELL;
+    const warden = r.spec.duo?.warden, marking = (warden !== undefined && r.pins.length > 0) || this.cursors.size > 0;
+    if (!marking && !this.marked) { for (const tag of this.tags.values()) tag.visible = false; return; }
+    this.marked = marking;
+    g.clear();
     if (warden !== undefined) for (const p of r.pins) {
       const c = r.table.clusterOf(p);
       if (c.locked || r.hidden(p)) continue;
