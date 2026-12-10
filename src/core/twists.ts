@@ -1,10 +1,9 @@
 // Ideas on trial: each one bends the rules a little, and each can be switched on or off.
 
-export type TwistId = 'commission' | 'museum' | 'abyme' | 'briefs';
+export type TwistId = 'commission' | 'abyme' | 'briefs';
 export interface Twist { id: TwistId; name: string; text: string }
 
 export const TWISTS: Twist[] = [
-  { id: 'museum', name: 'Your museum', text: 'Hang the paintings you won in rooms. Paintings that go well together bring visitors, even while you are away. Their tickets buy help for every campaign.' },
   { id: 'briefs', name: 'Briefs', text: 'Small side goals against the clock come up while you paint: place so many pieces, edge pieces or pieces of the sky, place a group of three at once, or make no mistakes for a while. Each one met pays points and 5 seconds. Each shows in a card under the score, with a bar for the time it has left.' },
 ];
 

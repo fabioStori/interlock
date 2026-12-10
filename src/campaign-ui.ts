@@ -18,8 +18,7 @@ import { BOOSTER_SLOTS, CURIO_SLOTS, SITTING, SITTING_PRICE, type Run } from './
 import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
-import { perksOf } from './core/museum';
-import { bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readMuseumStore, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
+import { bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -104,13 +103,6 @@ export class CampaignUi {
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
       c.run.curios = asked ?? c.run.curios;
       c.run.boosters = ask.boostersAsked(BOOSTER_SLOTS) ?? c.run.boosters;
-      const on = twists(), add = (id: string) => { if (c.run.boosters.length < BOOSTER_SLOTS && !c.run.boosters.includes(id)) c.run.boosters = [...c.run.boosters, id]; };
-      if (on.has('museum')) {
-        const g = perksOf(readMuseumStore());
-        c.run.coins += g.coins;
-        c.guard = g.seconds;
-        g.boosters.forEach(add);
-      }
       this.c = c;
       this.go();
     };

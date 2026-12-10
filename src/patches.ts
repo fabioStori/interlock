@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.89', date: '10 December 2026', title: 'Every collection, a room',
+    notes: [
+      'Each collection now has its own room in the museum, opened once one of its paintings hangs. Its paintings hang in two rows, with an empty place for each one you have not won yet.',
+      'Painters are on the ground floor. Styles, subjects and colours are upstairs: take the stairs in the entrance hall (E, Enter, the up and down arrows, or a tap).',
+      'Tap the room\'s name at the top to walk to any room, even on the other floor. A long walk turns into a run, and holding a key runs too.',
+      'Each room has a plaque by its door that tells its collection. It turns brass once you win that collection, and then holds its three notes.',
+      'The catalogue desk in the entrance hall opens the gallery card.',
+      'The old museum on trial, with its tickets and help for campaigns, is gone.',
+    ],
+  },
+  {
     version: 'v0.88', date: '10 December 2026', title: 'The museum opens',
     notes: [
       'A Museum button on the menu opens your museum: walk through the entrance hall, the restoration studio and your collection, every hung painting on its wall.',

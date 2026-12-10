@@ -456,6 +456,15 @@ export function dailyResultHtml(r: Round, a: Art, img: string, met: boolean, log
 }
 
 /** A hung painting, seen close, with what its label tells. */
+/** A collection room's plaque in the museum: what the collection is, how much of it hangs, and once won, its three notes. */
+export function plaqueHtml(c: Collection, art: readonly Art[], hung: Record<string, unknown>, won: boolean): string {
+  const ids = paintingsIn(c.id, art).map((i) => art[i]!.id), up = ids.filter((id) => hung[id]).length;
+  const notes = won && c.notes ? `<ol class="plaque-notes">${c.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ol>` : '';
+  return `<p class="kicker">Collection room</p><h2>${esc(c.name)}</h2><p>${esc(c.text)}.</p>
+    <p><b>${up} of ${ids.length}</b> ${ids.length === 1 ? 'painting hangs' : 'paintings hang'} here.${up < ids.length ? ' The empty places wait for the rest.' : ''}</p>
+    ${won ? `<p class="which">Collection won: its brass plaque is up.</p>${notes}` : '<p class="which">Win a campaign in this collection to put up its brass plaque.</p>'}
+    <div class="row"><button class="big-btn" id="back">Back</button></div>`;
+}
 export function labelHtml(a: Art, frame: Frame, base: string, step = 0, done = 0, ready = 0, pieces = 0, restoration?: Restoration): string {
   const f = stepFrame(step, 1);
   const restored = done >= RESTORED, next = STEP_NAMES[RESTORE_STEPS[Math.min(RESTORED - 1, done)]!];

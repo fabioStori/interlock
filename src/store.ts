@@ -5,7 +5,6 @@ import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/
 import { readDaily, type DailyLog } from './core/daily';
 import { isDifficulty, MASTER_STEP, rulesOf, stepRules, TOP_STEP, type DifficultyId, type Rules } from './core/difficulty';
 import { curio } from './core/items';
-import { readMuseum, type Museum } from './core/museum';
 import type { Progress } from './core/paintbox';
 import { addPast, before, readBefore, readPast, type Before, type Past } from './core/progress';
 import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
@@ -205,14 +204,9 @@ export function playRecord(version: string): object {
   };
 }
 
-const MUSEUM = 'interlock.museum';
-/** The ideas every campaign has. The ideas on trial (museum, briefs) are hidden now: switches kept in an old save
+/** The ideas every campaign has. The idea on trial (briefs) is hidden now: switches kept in an old save
  *  (interlock.twists) are left alone and ignored, and only the address can still try one, with ?try=. */
 export const twists = (): Set<TwistId> => new Set([...readTwists([], typeof location === 'undefined' ? '' : location.search), ...BUILT_IN]);
-/** Hours that have passed, as far as the museum knows: ?visitors=H pretends more have. */
-export const museumNow = (): number => Date.now() + (typeof location === 'undefined' ? 0 : Math.max(0, Number(new URLSearchParams(location.search).get('visitors')) || 0) * 3.6e6);
-export const readMuseumStore = (): Museum => readMuseum(stored<unknown>(MUSEUM, null), museumNow());
-export const keepMuseum = (m: Museum): void => store(MUSEUM, m);
 
 /** Restoration steps, kept separately from campaigns and keyed by stable painting ID. */
 const RESTORE = 'interlock.restore';

@@ -70,3 +70,32 @@ test('Restoration opens only at the table now', async ({ page }) => {
   await expect(page.locator('#restore-label')).toHaveCount(0);
   await expect(page.locator('#card')).toContainText('at the studio table in the Museum');
 });
+
+test('the stairs lead to the rooms upstairs, a plaque tells its collection, and the catalogue desk opens the gallery', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await open(page);
+  await page.click('.museum-room');
+  const upstairs = page.locator('.museum-rooms [data-room^="room:"]').filter({ hasText: 'Blue' });
+  await expect(page.locator('.museum-rooms')).toContainText('Upstairs');
+  await upstairs.click();
+  await expect(page.locator('.museum-room')).toHaveText('The upper landing', { timeout: 15_000 });
+  await expect(page.locator('.museum-room')).toHaveText('Blue', { timeout: 30_000 });
+  await expect(page.locator('#museum-use')).toContainText('Read the plaque', { timeout: 15_000 });
+  await expect(page.locator('#museum-use')).toContainText('Blue');
+  await page.keyboard.press('e');
+  await expect(page.locator('#card h2')).toHaveText('Blue');
+  await expect(page.locator('#card')).toContainText('of');
+  await page.click('#back');
+  await expect(page.locator('#overlay')).toBeHidden();
+  // back down to the door by the stairs, then along to the desk
+  await page.click('[data-go="door"]');
+  await expect(page.locator('#museum-use')).toContainText('Leave for the menu', { timeout: 20_000 });
+  await page.keyboard.down('ArrowRight');
+  await expect(page.locator('#museum-use')).toContainText('Open the catalogue', { timeout: 10_000 });
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#card')).toContainText('Irises');
+  await page.click('#home');
+  await expect(page.locator('#overlay')).toBeHidden();
+  await expect(page.locator('#museum-world')).toBeVisible();
+});

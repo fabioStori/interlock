@@ -32,7 +32,7 @@ export const STANDARD: PaintingPlan[] = [
 /** The last painting of each act, its boss: paintings 1 to 4, 5 to 7 and 8 to 10. */
 export const ACT_ENDS = STANDARD.flatMap((p, i) => (p.boss ? [i] : []));
 /** Ideas on trial that make a painting easier ask for this much more, each. */
-export const HELPFUL: Partial<Record<TwistId, number>> = { museum: 0.05, briefs: 0.05 };
+export const HELPFUL: Partial<Record<TwistId, number>> = { briefs: 0.05 };
 /** What lifting the cloths off the next canvases costs. */
 export const LIFT_PRICE = 4;
 export const START_BOOSTERS = ['knife', 'hourglass'];
@@ -49,7 +49,7 @@ export const SHELF_FROM: Record<ShelfId, number> = { mosaic: 0, singles: 0, flow
 /** The painting after which pairings can be on a shelf. */
 export const PAIRS_FROM = 4;
 /** The first painting of each idea: those on trial if switched on, commissions and the wall of the last painting always. */
-export const IDEA_FROM: Record<TwistId, number> = { museum: 0, commission: 2, briefs: 2, abyme: 9 };
+export const IDEA_FROM: Record<TwistId, number> = { commission: 2, briefs: 2, abyme: 9 };
 /** Supplies a covered canvas can hold before Swatches come in. */
 const SIMPLE_SUPPLIES = ['hourglass', 'ice', 'knife', 'turps'];
 /** The paintings that can be a canvas of another shape: after the second boss's teaching, none on a boss. */
@@ -335,7 +335,7 @@ export class Campaign {
       ...(i === TAUGHT.splash ? ['New: placing a 2×2 block makes a Splash'] : []),
       ...(i === TAUGHT.swatch ? ['New: placing 5 or more at once makes a Swatch'] : []),
       ...(on.has('commission') && i === IDEA_FROM.commission ? ['New: a patron may ask for a commission on one of the canvases'] : []),
-      ...TWISTS.filter((t) => t.id !== 'museum' && on.has(t.id) && IDEA_FROM[t.id] === i).map((t) => `New idea: ${t.name}`),
+      ...TWISTS.filter((t) => on.has(t.id) && IDEA_FROM[t.id] === i).map((t) => `New idea: ${t.name}`),
     ];
   }
   /** The first boss leaves the flow alone. */

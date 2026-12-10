@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, plaqueHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
@@ -32,8 +32,8 @@ import { startPad } from './pad';
 import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { gain as gainRestore, doneOf, share as restoreShare } from './core/restore';
 import { RestorationUi } from './restore-ui';
-import { museumCard } from './trials';
 import { Museum } from './museum/ui';
+import { collection } from './core/collections';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
 import { loadImage, overpainted, preparePicture, type Picture } from './view/picture';
@@ -569,6 +569,13 @@ async function main(): Promise<void> {
       $('back').onclick = () => { closeCard(); back(); };
       $('back').focus({ preventScroll: true });
     },
+    won: () => wonIn(),
+    plaque: (id, back) => {
+      card(plaqueHtml(collection(id), art, gallery(), wonIn().includes(id)), true);
+      $('back').onclick = () => { closeCard(); back(); };
+      $('back').focus({ preventScroll: true });
+    },
+    catalogue: (back) => hall('all', () => { closeCard(); back(); }),
     leave: () => title(),
   });
 
@@ -745,7 +752,7 @@ async function main(): Promise<void> {
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="go"><b>Arcade</b><span>${best ? `Quick rounds, more pieces each time. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : 'Quick rounds, more pieces each time. One miss ends it'}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
-      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="museum-menu"><b>Museum</b><span>${restoration.ready ? `${restoration.ready} ready at the table` : 'Walk through your paintings'}</span></button><button id="looks">Looks</button><button id="prefs">Settings</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
+      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="museum-menu"><b>Museum</b><span>${restoration.ready ? `${restoration.ready} ready at the table` : 'Walk through your paintings'}</span></button><button id="looks">Looks</button><button id="prefs">Settings</button></div>
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
     $('log').onclick = async () => {
       const log = JSON.stringify(playRecord(VERSION));
@@ -775,15 +782,15 @@ async function main(): Promise<void> {
       $('home').onclick = title;
       $('card').querySelector('input')?.focus();
     };
-    document.getElementById('museum')?.addEventListener('click', () => museumCard(card, title, art, base));
     $('campaign').focus();
     music.play('title');
     music.hush(false);
   }
-  function hall(shown = 'all'): void {
+  /** The gallery card; from the museum's catalogue desk, Back goes back there. */
+  function hall(shown = 'all', back?: () => void): void {
     const hung = gallery();
-    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn(), framed(), restoreDone()));
-    $('home').onclick = title;
+    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn(), framed(), restoreDone()), !!back);
+    $('home').onclick = back ?? title;
     $('record').onclick = () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(playRecord(VERSION), null, 2)], { type: 'application/json' }));
       const a = document.createElement('a');
@@ -796,18 +803,18 @@ async function main(): Promise<void> {
     };
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-room]')) b.onclick = () => {
       const at = $('card').scrollTop, id = b.dataset.room!;
-      hall(id);
+      hall(id, back);
       $('card').scrollTop = at;
       $('card').querySelector<HTMLElement>(`[data-room="${id}"]`)?.focus({ preventScroll: true });
     };
-    for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => showLabel(b.dataset.label!, shown, $('card').scrollTop);
+    for (const b of $('card').querySelectorAll<HTMLElement>('[data-label]')) b.onclick = () => showLabel(b.dataset.label!, shown, $('card').scrollTop, back);
   }
-  function showLabel(id: string, shown: string, at: number): void {
+  function showLabel(id: string, shown: string, at: number, home?: () => void): void {
     const hung = gallery(), a = art.find((x) => x.id === id);
-    if (!a || !hung[id]) { hall(shown); return; }
-    const back = () => { hall(shown); $('card').scrollTop = at; $('card').querySelector<HTMLElement>('[data-label="' + id + '"]')?.focus({ preventScroll: true }); };
+    if (!a || !hung[id]) { hall(shown, home); return; }
+    const back = () => { hall(shown, home); $('card').scrollTop = at; $('card').querySelector<HTMLElement>('[data-label="' + id + '"]')?.focus({ preventScroll: true }); };
     const draw = () => {
-      card(labelHtml(a, hung[id]!, base, framed()[id], doneOf(restoration, id), restoration.ready, restoration.pieces, restoration.paintings[id]));
+      card(labelHtml(a, hung[id]!, base, framed()[id], doneOf(restoration, id), restoration.ready, restoration.pieces, restoration.paintings[id]), !!home);
       $('card').scrollTop = 0;
       $('back').onclick = back;
       $('back').focus({ preventScroll: true });

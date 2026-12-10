@@ -1,6 +1,6 @@
 // Drawing the museum with the 2D canvas: the rooms in warm evening light, the paintings in their frames, and the curator.
 // Everything is painted by code; there are no picture files but the paintings themselves.
-import { CEILING, type Room, type Thing, type World } from './world';
+import { CEILING, type Plan, type Room, type Thing } from './world';
 
 export interface View {
   /** Canvas size in pixels. */
@@ -32,6 +32,8 @@ export interface Look {
   t: number;
   light: boolean;
   calm: boolean;
+  /** The floor: 0 the ground floor, 1 upstairs. */
+  level: number;
 }
 
 /** The scale and floor for a screen: the whole room height on a wide screen, a band across the middle of an upright one. */
@@ -40,14 +42,16 @@ export function frame(w: number, h: number): { s: number; floor: number } {
   return { s, floor: Math.min(h - 10 * s, h / 2 + 50 * s) };
 }
 
-const WALLS: Record<string, [string, string]> = { hall: ['#3f5a4d', '#2c4237'], studio: ['#8a6c48', '#6a5034'], collection: ['#6e3036', '#4f1f26'] };
+const WALLS: Record<string, [string, string]> = { hall: ['#3f5a4d', '#2c4237'], studio: ['#8a6c48', '#6a5034'], landing: ['#4d4a62', '#35334a'] };
+/** Collection rooms take these in turn: claret, deep blue, olive, plum, slate, ochre. */
+const TONES: [string, string][] = [['#6e3036', '#4f1f26'], ['#2f4a6b', '#1f334d'], ['#5b6136', '#3f4424'], ['#5a3558', '#3e223d'], ['#3f5560', '#2a3b44'], ['#86622e', '#62451d']];
 const TAU = Math.PI * 2;
 
 type G = CanvasRenderingContext2D;
 const sx = (v: View, x: number) => (x - v.cam) * v.s;
 const sy = (v: View, y: number) => v.floor - y * v.s;
 
-export function drawScene(g: G, world: World, v: View, look: Look): void {
+export function drawScene(g: G, world: Plan, v: View, look: Look): void {
   g.clearRect(0, 0, v.w, v.h);
   for (const r of world.rooms) if (sx(v, r.x + r.w) > -2 && sx(v, r.x) < v.w + 2) room(g, v, r, look);
   // the floor runs under every room
@@ -63,7 +67,7 @@ export function drawScene(g: G, world: World, v: View, look: Look): void {
 }
 
 /** What passes in front of the curator: the pillars between rooms, a little faster than the floor. */
-export function drawFront(g: G, world: World, v: View): void {
+export function drawFront(g: G, world: Plan, v: View): void {
   const par = 1.18, mid = v.cam + v.w / v.s / 2;
   for (const r of world.rooms.slice(1)) {
     const x = (r.x - mid) * par + mid, px = sx(v, x), w = 9 * v.s;
@@ -78,15 +82,21 @@ export function drawFront(g: G, world: World, v: View): void {
 
 function room(g: G, v: View, r: Room, look: Look): void {
   const x0 = sx(v, r.x), x1 = sx(v, r.x + r.w), top = 0, ceil = sy(v, CEILING);
-  const [hi, lo] = WALLS[r.id] ?? WALLS.collection!;
+  const [hi, lo] = WALLS[r.id] ?? TONES[(r.tone ?? 0) % TONES.length]!;
   const wall = g.createLinearGradient(0, top, 0, v.floor);
   wall.addColorStop(0, lo!); wall.addColorStop(0.55, hi!); wall.addColorStop(1, lo!);
   g.fillStyle = wall; g.fillRect(x0, top, x1 - x0, v.floor - top);
   // faint wallpaper stripes
   g.fillStyle = 'rgba(255,255,255,.035)';
   for (let x = r.x + 4; x < r.x + r.w; x += 8) g.fillRect(sx(v, x), Math.max(top, ceil), v.s * 3, sy(v, 24) - Math.max(top, ceil));
-  // on a tall screen, the dark upper floor shows above, behind its balustrade
-  if (ceil > top) {
+  // on a tall screen, the roof beams show above the upper floor, and the dark upper floor above the ground floor, behind its balustrade
+  if (ceil > top && look.level > 0) {
+    g.fillStyle = '#17110c'; g.fillRect(x0, top, x1 - x0, ceil - top);
+    g.fillStyle = '#3a2a1d';
+    for (let x = r.x + 6; x < r.x + r.w; x += 30) { g.beginPath(); g.moveTo(sx(v, x), ceil); g.lineTo(sx(v, x + 15), ceil - 40 * v.s); g.lineTo(sx(v, x + 17), ceil - 40 * v.s); g.lineTo(sx(v, x + 3), ceil); g.fill(); }
+    g.fillStyle = 'rgba(160,190,230,.10)';
+    for (let x = r.x + 30; x + 24 < r.x + r.w; x += 70) g.fillRect(sx(v, x), ceil - 22 * v.s, 24 * v.s, 12 * v.s);
+  } else if (ceil > top) {
     g.fillStyle = '#1e1610'; g.fillRect(x0, top, x1 - x0, ceil - top);
     g.fillStyle = 'rgba(255,220,160,.06)';
     for (let x = r.x + 10; x < r.x + r.w; x += 40) g.fillRect(sx(v, x), ceil - 40 * v.s, 22 * v.s, 30 * v.s);
@@ -109,8 +119,8 @@ function room(g: G, v: View, r: Room, look: Look): void {
     g.fillStyle = 'rgba(255,240,210,.25)'; g.fillRect(px - 3 * v.s, ceil, v.s, v.floor - ceil);
   }
   if (r.id === 'hall') windows(g, v, r, look);
-  // lamps on the wall, with their pools of light
-  for (let x = r.x + 40; x < r.x + r.w - 20; x += 64) lamp(g, v, x, look);
+  // lamps on the wall, with their pools of light; collection rooms have picture lights instead
+  if (r.tone === undefined) for (let x = r.x + 40; x < r.x + r.w - 20; x += 64) lamp(g, v, x, look);
 }
 
 function windows(g: G, v: View, r: Room, look: Look): void {
@@ -164,6 +174,10 @@ function thing(g: G, v: View, t: Thing, look: Look): void {
   else if (t.kind === 'easel') easel(g, v, t);
   else if (t.kind === 'crates') crates(g, v, t);
   else if (t.kind === 'bench') bench(g, v, t);
+  else if (t.kind === 'blank') blank(g, v, t);
+  else if (t.kind === 'desk') desk(g, v, t);
+  else if (t.kind === 'plaque') plaque(g, v, t);
+  else if (t.kind === 'stairs') stairs(g, v, t, look);
   if (near && !look.calm) g.restore();
   if (near) {
     // a small gold mark under what can be used
@@ -195,8 +209,87 @@ function painting(g: G, v: View, t: Thing, look: Look): void {
   g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = Math.max(1, v.s * 0.3); g.strokeRect(x, y, w, h);
   g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x, y, w, v.s * 0.8);
   g.shadowBlur = 0;
-  // the little label beside it
-  g.fillStyle = '#efe3c8'; g.fillRect(x + w + b + v.s * 2, sy(v, 46), v.s * 5, v.s * 3.4);
+  // the little label beside it, at eye height for the low row and under the high one
+  g.fillStyle = '#efe3c8'; g.fillRect(x + w + b + v.s * 1.5, t.y0 > 50 ? y + h - v.s * 3.4 : sy(v, 46), v.s * 4, v.s * 2.8);
+}
+
+/** A painting not won yet: its place on the wall, kept for it. */
+function blank(g: G, v: View, t: Thing): void {
+  const x = sx(v, t.x - t.w / 2), y = sy(v, t.y1), w = t.w * v.s, h = (t.y1 - t.y0) * v.s;
+  g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x, y, w, h);
+  g.strokeStyle = 'rgba(255,236,200,.22)'; g.lineWidth = Math.max(1, v.s * 0.5);
+  g.setLineDash([v.s * 1.6, v.s * 1.4]); g.strokeRect(x, y, w, h); g.setLineDash([]);
+  // the hook it will hang from
+  g.fillStyle = 'rgba(255,236,200,.35)'; g.beginPath(); g.arc(x + w / 2, y - v.s * 2.4, v.s * 0.7, 0, TAU); g.fill();
+}
+
+/** The catalogue desk: a ledger open on a writing desk, with a lamp. */
+function desk(g: G, v: View, t: Thing): void {
+  const x = sx(v, t.x - t.w / 2), w = t.w * v.s, top = sy(v, 24);
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x + w / 2, v.floor + v.s, w * 0.55, v.s * 1.5, 0, 0, TAU); g.fill();
+  g.fillStyle = '#5a3a22'; g.fillRect(x, top, w, v.floor - top);
+  g.fillStyle = '#734b2c'; g.fillRect(x - v.s, top - v.s * 1.6, w + v.s * 2, v.s * 2);
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = Math.max(1, v.s * 0.4);
+  for (const k of [0, 1]) g.strokeRect(x + v.s * 2 + k * w / 2, top + v.s * 3, w / 2 - v.s * 4, (v.floor - top) - v.s * 6);
+  g.fillStyle = '#e8c35a';
+  for (const k of [0, 1]) { g.beginPath(); g.arc(x + w / 4 + k * w / 2, top + (v.floor - top) / 2, v.s * 0.7, 0, TAU); g.fill(); }
+  // the open ledger
+  const by = top - v.s * 1.6;
+  g.fillStyle = '#7a2e2a'; g.fillRect(x + w * 0.18, by - v.s * 1.4, w * 0.5, v.s * 1.4);
+  g.fillStyle = '#f2e6c8';
+  g.beginPath(); g.moveTo(x + w * 0.2, by - v.s * 1.2); g.quadraticCurveTo(x + w * 0.31, by - v.s * 3.2, x + w * 0.43, by - v.s * 1.6); g.quadraticCurveTo(x + w * 0.55, by - v.s * 3.2, x + w * 0.66, by - v.s * 1.2); g.closePath(); g.fill();
+  // a green banker's lamp
+  const lx = x + w * 0.82;
+  g.fillStyle = '#b58a3a'; g.fillRect(lx - v.s * 0.4, by - v.s * 6, v.s * 0.8, v.s * 6);
+  g.fillStyle = '#2f6b52'; g.beginPath(); g.ellipse(lx, by - v.s * 6.4, v.s * 3.2, v.s * 1.4, 0, Math.PI, 0); g.fill();
+}
+
+/** A collection room's plaque by its door: brass with a star once the collection is won, plain wood before. */
+function plaque(g: G, v: View, t: Thing): void {
+  const x = sx(v, t.x - t.w / 2), y = sy(v, t.y1), w = t.w * v.s, h = (t.y1 - t.y0) * v.s;
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x + v.s * 0.6, y + v.s * 0.8, w, h);
+  if (t.won) {
+    const f = g.createLinearGradient(x, y, x + w, y + h);
+    f.addColorStop(0, '#f3d88a'); f.addColorStop(0.5, '#b8892e'); f.addColorStop(1, '#ecc867');
+    g.fillStyle = f;
+  } else g.fillStyle = '#6b4a2e';
+  g.beginPath(); g.roundRect(x, y, w, h, v.s * 1.2); g.fill();
+  g.strokeStyle = t.won ? 'rgba(90,60,10,.6)' : 'rgba(255,230,190,.25)'; g.lineWidth = Math.max(1, v.s * 0.4);
+  g.strokeRect(x + v.s * 1.2, y + v.s * 1.2, w - v.s * 2.4, h - v.s * 2.4);
+  g.fillStyle = t.won ? 'rgba(70,45,10,.55)' : 'rgba(255,236,200,.35)';
+  for (let i = 0; i < 3; i++) g.fillRect(x + v.s * 2.6, y + h * (0.42 + i * 0.14), w - v.s * 5.2, v.s * 0.6);
+  if (t.won) { g.fillStyle = '#fff2c4'; star(g, x + w / 2, y + h * 0.24, v.s * 2); }
+}
+
+/** The stairs: up from the hall through the ceiling, or down through the floor from the landing. */
+function stairs(g: G, v: View, t: Thing, look: Look): void {
+  const x0 = sx(v, t.x - t.w / 2), w = t.w * v.s, n = 8;
+  if (t.to! > look.level) {
+    // a flight rising to the right, into the dark of the floor above
+    const rise = 100 / n, run = t.w / n;
+    for (let i = 0; i < n; i++) {
+      const sx0 = x0 + i * run * v.s, top = sy(v, (i + 1) * rise);
+      g.fillStyle = i % 2 ? '#5d3f27' : '#6b4a2e'; g.fillRect(sx0, top, run * v.s + 1, v.floor - top);
+      g.fillStyle = '#8a6440'; g.fillRect(sx0, top, run * v.s + 1, v.s * 1.1);
+    }
+    const dark = g.createLinearGradient(0, sy(v, CEILING), 0, sy(v, 55));
+    dark.addColorStop(0, 'rgba(14,10,8,.9)'); dark.addColorStop(1, 'rgba(14,10,8,0)');
+    g.fillStyle = dark; g.fillRect(x0, sy(v, CEILING), w + v.s, sy(v, 55) - sy(v, CEILING));
+    // the banister
+    g.strokeStyle = '#3b2717'; g.lineWidth = v.s * 1.2; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x0 - v.s * 2, sy(v, 30)); g.lineTo(x0 + w, sy(v, CEILING + 26)); g.stroke();
+    g.lineWidth = v.s * 0.6;
+    for (let i = 0; i <= n; i += 2) { const bx = x0 + i * run * v.s, by = sy(v, i * rise + 2); g.beginPath(); g.moveTo(bx, by); g.lineTo(bx - v.s * 2 * (1 - i / n), by - 26 * v.s - v.s * 2 * (1 - i / n)); g.stroke(); }
+    g.fillStyle = '#c99a3c'; g.beginPath(); g.arc(x0 - v.s * 2, sy(v, 30), v.s * 1.4, 0, TAU); g.fill();
+  } else {
+    // the stairwell: an opening in the floor with a rail around it, the top steps going down
+    g.fillStyle = '#120d09'; g.fillRect(x0, v.floor, w, v.h - v.floor);
+    for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(107,74,46,${0.9 - i * 0.2})`; g.fillRect(x0 + w - (i + 1) * w / 5, v.floor + i * 5 * v.s, w / 5, v.s * 1.2); }
+    g.fillStyle = '#3b2717';
+    g.fillRect(x0 - v.s, sy(v, 22), w + v.s * 2, v.s * 1.6);
+    for (let i = 0; i <= 6; i++) g.fillRect(x0 + i * (w - v.s) / 6, sy(v, 21), v.s, 21 * v.s);
+    g.fillStyle = '#c99a3c'; g.beginPath(); g.arc(x0 - v.s, sy(v, 22.6), v.s * 1.3, 0, TAU); g.arc(x0 + w + v.s, sy(v, 22.6), v.s * 1.3, 0, TAU); g.fill();
+  }
 }
 
 function table(g: G, v: View, t: Thing, look: Look): void {

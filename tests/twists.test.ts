@@ -7,7 +7,6 @@ import { regionsOf, SKY_SECONDS, type Kind } from '../src/core/living';
 import { areaOf, graftedCells, graftsFor } from '../src/core/mix';
 import { markedPieces, partsOn, type Marks } from '../src/core/marks';
 import { makeLayout } from '../src/core/layout';
-import { buy, collect, emptyMuseum, hangIn, nextPrice, OPENING_GIFT, pair, perksOf, rate, readMuseum, waiting, type Piece } from '../src/core/museum';
 
 const make = (over: Partial<RoundSpec> = {}, rows = 3, cols = 4): Round => {
   const r = new Round({ board: { rows, cols, seed: 5 }, time: 60, target: 1e9, curios: [], boss: null, memo: {}, ...over });
@@ -24,8 +23,8 @@ const toBin = (r: Round, p: number) => { const c = r.table.clusterOf(p); r.table
 
 describe('twists', () => {
   it('reads what is stored and what the address asks for', () => {
-    expect([...readTwists(['museum', 'living', 'nope'])]).toEqual(['museum']);
-    expect([...readTwists([], '?try=all')].sort()).toEqual(['briefs', 'museum']);
+    expect([...readTwists(['museum', 'briefs', 'nope'])]).toEqual(['briefs']);
+    expect([...readTwists([], '?try=all')].sort()).toEqual(['briefs']);
     expect([...readTwists(null, '?try=briefs,commission,zzz')]).toEqual(['briefs']);
   });
   it('commissions and the wall of paintings are part of every campaign, not ideas to turn on', () => {
@@ -237,58 +236,5 @@ describe('a wall of paintings', () => {
     const r = make({ gilded: [0] }), s = make();
     unpack(r); unpack(s);
     expect(kind(home(r, 0), 'slam')!.chips - kind(home(s, 0), 'slam')!.chips).toBe(25);
-  });
-});
-
-describe('your museum', () => {
-  const art: Record<string, Piece> = {
-    a: { id: 'a', artist: 'Monet', date: '1872' }, b: { id: 'b', artist: 'Monet', date: '1880' },
-    c: { id: 'c', artist: 'Hokusai', date: 'c. 1831', tags: ['sea'] }, d: { id: 'd', artist: 'Turner', date: '1840', tags: ['sea'] },
-    e: { id: 'e', artist: 'Bosch', date: '1500' },
-  };
-  const find = (id: string) => art[id], gold = (id: string) => id === 'a';
-  it('pairs paintings by painter, by subject and by century', () => {
-    expect(pair(art.a!, art.b!)?.tickets).toBe(3);
-    expect(pair(art.c!, art.d!)?.why).toBe('Go together');
-    expect(pair(art.a!, art.d!)?.why).toBe('Same century');
-    expect(pair(art.a!, art.e!)).toBeNull();
-  });
-  it('counts visitors, waits at most a day, and collects', () => {
-    const m = emptyMuseum(0);
-    hangIn(m, 0, 0, 'a'); hangIn(m, 0, 1, 'b'); hangIn(m, 0, 3, 'e');
-    expect(rate(m, find, gold)).toBe(2 + 1 + 3 + 1);
-    hangIn(m, 0, 2, 'a'); // moves, not copies
-    expect(m.rooms[0]).toEqual([null, 'b', 'a', 'e', null, null]);
-    expect(waiting(m, 10, 3.6e6 * 2.5)).toBe(25);
-    expect(waiting(m, 10, 3.6e6 * 100)).toBe(240);
-    expect(collect(m, 10, 3.6e6)).toBe(10);
-    expect(m.tickets).toBe(OPENING_GIFT + 10);
-    expect(waiting(m, 10, 3.6e6)).toBe(0);
-  });
-  it('buys help for every campaign, and rooms', () => {
-    const m = emptyMuseum(0);
-    m.tickets = 500;
-    expect(buy(m, 'framer')).toBe(true);
-    expect(buy(m, 'framer')).toBe(true);
-    expect(nextPrice(m, 'framer')).toBe(60);
-    expect(buy(m, 'room')).toBe(true);
-    expect(m.rooms.length).toBe(2);
-    expect(perksOf(m)).toEqual({ coins: 6, seconds: 0, boosters: [] });
-    m.tickets = 0;
-    expect(buy(m, 'guard')).toBe(false);
-  });
-  it('gives back the tickets of the Restorer, whose spare canvases are gone', () => {
-    const m = readMuseum({ rooms: [[]], tickets: 5, since: 0, perks: { restorer: 1, framer: 1 } }, 0);
-    expect([m.tickets, m.perks]).toEqual([45, { framer: 1 }]);
-    expect(readMuseum(JSON.parse(JSON.stringify(m)), 0).tickets).toBe(45); // once
-  });
-  it('repairs whatever was stored', () => {
-    expect(readMuseum(null, 5).tickets).toBe(OPENING_GIFT);
-    const m = readMuseum({ rooms: [['a', 3]], tickets: -4, since: 1e15, perks: { room: 9, framer: 'x' } }, 100);
-    expect(m.rooms.length).toBe(3);
-    expect(m.rooms[0]).toEqual(['a', null, null, null, null, null]);
-    expect(m.tickets).toBe(0);
-    expect(m.since).toBe(100);
-    expect(m.perks).toEqual({ room: 2 });
   });
 });
