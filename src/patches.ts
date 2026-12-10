@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.86', date: '10 December 2026', title: 'A loupe for the details',
+    notes: [
+      'Find the details now has a brass loupe that magnifies the painting under it. Its rim warms as it nears the place a close-up came from and turns gold over it, with a soft note that rises as you get closer.',
+      'On a phone, hold your finger down: the loupe sits just above it so your finger does not hide the paint. Lift it where the rim is gold.',
+      'A found detail gets a brass pin and a gold thread around it. Finding the next one quickly builds a streak, and the last close-up is a closer look.',
+      'The finished step shows a catalogue card with the three details, numbered.',
+    ],
+  },
+  {
     version: 'v0.85', date: '10 December 2026', title: 'Restoration in two steps',
     notes: [
       'Mend the canvas is gone: setting torn pieces back was too much like a painting, only smaller. A painting is now restored after Clean the varnish and Find the details.',

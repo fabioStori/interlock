@@ -109,6 +109,10 @@ export const sounds = {
   flake: () => knock(vary(3600, 0.2), 0.03, 0.22),
   /** A wrong place in Find the details: soft, it costs nothing. */
   miss: () => knock(500, 0.05, 0.25),
+  /** The loupe nears a detail: a soft note, higher the closer it is (level 0 to 4). */
+  warm: (level: number) => tone(note(level * 2 + 3, 392), 0, 0.16, 0.03, 'sine'),
+  /** A brass pin goes in: a light tap, then a wooden tock. */
+  pin: () => { knock(2400, 0.02, 0.35); knock(320, 0.09, 0.7); tone(note(7, 392), 0.02, 0.3, 0.04, 'triangle'); },
   /** A stamp on a gallery label. */
   stamp: () => { knock(140, 0.16, 1.1); knock(1200, 0.04, 0.35); },
 };

@@ -5,6 +5,7 @@ import type { Art } from './core/campaign';
 import { loadImage } from './view/picture';
 import { cleanVarnish, type Cleaning } from './view/restore-clean';
 import { firstTip } from './store';
+import { findDetails } from './restore-find';
 import { quality } from './view/quality';
 
 export interface RestorationHost {
@@ -31,7 +32,6 @@ export class RestorationUi {
   private tab: 'waiting' | 'restored' = 'waiting';
   private cleaning: Cleaning | null = null;
   private stopAttempt: () => void = () => {};
-  private flight: Animation | null = null;
 
   constructor(host: RestorationHost) {
     this.host = host;
@@ -59,7 +59,7 @@ export class RestorationUi {
   private get art(): readonly Art[] { return this.host.art; }
   private a(id = this.selected): Art | undefined { return this.art.find((x) => x.id === id); }
   private state(): RestoreState { return this.host.get(); }
-  private finish(): void { this.generation++; this.cleaning?.stop(); this.cleaning = null; this.flight?.cancel(); this.flight = null; this.stopAttempt(); this.stopAttempt = () => {}; }
+  private finish(): void { this.generation++; this.cleaning?.stop(); this.cleaning = null; this.stopAttempt(); this.stopAttempt = () => {}; }
   private backButton(): string { return '<button class="quiet" id="restore-back" title="Leave; the step stays ready">Back</button>'; }
   private bindBack(): void { const b = document.getElementById('restore-back'); if (b) b.onclick = () => { if (this.direct) this.backToOrigin(); else { this.finish(); this.room(); } }; }
 
@@ -145,33 +145,15 @@ export class RestorationUi {
 
   private find(a: Art, img: HTMLImageElement): void {
     const grid = gridFor(img.naturalWidth, img.naturalHeight, 5), scores = this.detailScores(img, grid.cols, grid.rows), cells = pickDetails(scores, grid.cols, 3);
-    const found = new Set<number>(); let misses = 0, index = 0;
-    const draw = () => {
-      const cell = cells[index]!, x = cell % grid.cols, y = Math.floor(cell / grid.cols), src = document.createElement('canvas');
-      const closeAspect = (img.naturalWidth / img.naturalHeight) / (grid.cols / grid.rows);
-      src.width = 180; src.height = Math.max(90, Math.min(260, Math.round(180 / closeAspect))); const sx = img.naturalWidth * x / grid.cols, sy = img.naturalHeight * y / grid.rows;
-      src.getContext('2d')!.drawImage(img, sx, sy, img.naturalWidth / grid.cols, img.naturalHeight / grid.rows, 0, 0, src.width, src.height);
-      this.host.card(`<section class="restore-step find-step"><h2>Find the details</h2><p>Where is this on the painting? <b>${index + 1} of 3</b></p><div class="find-layout"><div class="find-board" style="--cols:${grid.cols};--rows:${grid.rows};aspect-ratio:${img.naturalWidth}/${img.naturalHeight}"><img src="${this.host.base}${a.file}" alt="${safe(a.title)}">${cells.map((target, i) => found.has(i) ? `<i class="find-found" data-detail="${i}" style="--x:${target % grid.cols};--y:${Math.floor(target / grid.cols)}">${i + 1}</i>` : misses >= 4 && i === index ? `<i class="find-hint-target" style="--x:${target % grid.cols};--y:${Math.floor(target / grid.cols)}" aria-label="Hint"></i>` : '').join('')}${Array.from({ length: grid.cols * grid.rows }, (_, i) => `<button style="--x:${i % grid.cols};--y:${Math.floor(i / grid.cols)}" aria-label="Place ${i % grid.cols + 1}, row ${Math.floor(i / grid.cols) + 1}" data-find-cell="${i}" ${found.has(cells.indexOf(i)) ? 'disabled' : ''}></button>`).join('')}</div><div class="magnifier"><canvas width="${src.width}" height="${src.height}" aria-label="Close-up of the painting"></canvas><b>Close-up</b></div></div><p id="find-hint" class="small" role="status">Tap the place you think it came from.</p><div class="row">${this.backButton()}</div></section>`, this.solid);
-      const close = document.querySelector<HTMLCanvasElement>('.magnifier canvas')!; close.getContext('2d')!.drawImage(src, 0, 0);
-      const status = document.getElementById('find-hint')!;
-      status.textContent = found.size ? `Found ${found.size} of 3 details. ${misses >= 4 ? 'Look for the softly glowing square.' : misses >= 2 ? 'Compare the colours and shapes around the edges.' : ''}` : misses >= 4 ? 'Look for the softly glowing square.' : misses >= 2 ? 'A hint: compare the colours and shapes around the edges.' : 'Tap the place you think it came from.';
-      for (const b of document.querySelectorAll<HTMLButtonElement>('[data-find-cell]')) b.onclick = () => {
-        const tapped = Number(b.dataset.findCell), correct = tapped === cell;
-        if (correct) {
-          found.add(index); sounds.settle(index); draw();
-          const lens = document.querySelector<HTMLElement>('.magnifier'), marker = document.querySelector<HTMLElement>(`.find-found[data-detail="${index}"]`);
-          if (lens && marker && !document.body.classList.contains('calm') && typeof lens.animate === 'function') {
-            document.querySelector<HTMLElement>('.find-layout')?.classList.add('finding');
-            const from = lens.getBoundingClientRect(), to = marker.getBoundingClientRect(), dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
-            const flight = this.flight = lens.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.28)`, opacity: .15 }], { duration: 380, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
-            flight.onfinish = () => { if (this.flight !== flight) return; this.flight = null; index++; if (index >= cells.length) { sounds.complete(); this.finishStep(a, 'find', { cells: { cols: grid.cols, rows: grid.rows, cells } }); } else draw(); };
-          } else { index++; if (index >= cells.length) { sounds.complete(); this.finishStep(a, 'find', { cells: { cols: grid.cols, rows: grid.rows, cells } }); } else draw(); }
-        } else { misses++; sounds.miss(); draw(); }
-      };
-      this.bindBack();
-      document.querySelector<HTMLButtonElement>('[data-find-cell]:not(:disabled)')?.focus({ preventScroll: true });
-    };
-    draw();
+    const buttons = Array.from({ length: grid.cols * grid.rows }, (_, i) => `<button style="--x:${i % grid.cols};--y:${Math.floor(i / grid.cols)}" aria-label="Place ${i % grid.cols + 1}, row ${Math.floor(i / grid.cols) + 1}" data-find-cell="${i}"></button>`).join('');
+    const first = firstTip('restore-find');
+    this.host.card(`<section class="restore-step find-step"><h2>Find the details</h2><p>Move the loupe over the painting. Its rim warms near the place a close-up came from and turns gold over it. <b id="find-count">1 of 3</b></p><div class="find-layout"><div class="find-wrap"><div class="find-board" style="--cols:${grid.cols};--rows:${grid.rows};aspect-ratio:${img.naturalWidth}/${img.naturalHeight}"><img src="${this.host.base}${a.file}" alt="${safe(a.title)}"><svg class="find-threads" viewBox="0 0 ${grid.cols} ${grid.rows}" preserveAspectRatio="none" aria-hidden="true"></svg>${buttons}</div><div class="loupe" hidden aria-hidden="true"><canvas></canvas></div></div><div class="find-card"><canvas aria-label="Close-up of the painting"></canvas><b>Close-up</b><span class="find-slots" aria-hidden="true"><i></i><i></i><i></i></span><em id="find-streak" hidden></em></div></div><p id="find-hint" class="small" role="status">${first ? 'On a phone, hold your finger down: the loupe sits just above it. Lift it where the rim is gold.' : 'Press where the rim of the loupe turns gold.'}</p><div class="row">${this.backButton()}</div></section>`, this.solid);
+    const finding = findDetails(document.querySelector<HTMLElement>('.find-step')!, img, cells, grid.cols, grid.rows, {
+      done: (order) => this.finishStep(a, 'find', { cells: { cols: grid.cols, rows: grid.rows, cells: order } }),
+    });
+    this.stopAttempt = () => finding.stop();
+    this.bindBack();
+    document.querySelector<HTMLButtonElement>('[data-find-cell]')?.focus({ preventScroll: true });
   }
 
   private detailScores(img: HTMLImageElement, cols: number, rows: number): number[] {
@@ -188,7 +170,7 @@ export class RestorationUi {
     const second = restored && a.facts?.[1] ? `<p>${safe(a.facts[1])}</p>${this.host.hung()[a.id] === 'gold' ? '<p>This fact was already on the gold-frame label; restoration adds the museum.</p>' : ''}` : '';
     const compare = extra?.before && extra.after ? `<label class="restore-compare"><span>Before</span><input type="range" min="0" max="100" value="50" aria-label="Compare before and after"><span>After</span><figure><img class="before" src="${extra.before}" alt="Before cleaning"><img class="after" src="${extra.after}" alt="After cleaning"></figure></label>` : '';
     const detailGrid = extra?.cells;
-    const details = detailGrid ? `<div class="restore-detail-tiles">${detailGrid.cells.map((cell, i) => `<figure><div style="background-image:url('${this.host.base}${a.file}');background-size:${detailGrid.cols * 100}% ${detailGrid.rows * 100}%;background-position:${(cell % detailGrid.cols) / (detailGrid.cols - 1) * 100}% ${Math.floor(cell / detailGrid.cols) / (detailGrid.rows - 1) * 100}%" role="img" aria-label="Detail ${i + 1}"></div></figure>`).join('')}</div>` : '';
+    const details = detailGrid ? `<div class="catalogue-card"><b>Catalogue card</b><div class="restore-detail-tiles">${detailGrid.cells.map((cell, i) => `<figure><div style="background-image:url('${this.host.base}${a.file}');background-size:${detailGrid.cols * 100}% ${detailGrid.rows * 100}%;background-position:${(cell % detailGrid.cols) / (detailGrid.cols - 1) * 100}% ${Math.floor(cell / detailGrid.cols) / (detailGrid.rows - 1) * 100}%" role="img" aria-label="Detail ${i + 1}"></div><figcaption>${i + 1}</figcaption></figure>`).join('')}</div></div>` : '';
     const reward = `<section class="restore-reward"><h2>${restored ? 'Painting restored' : `${STEP_NAMES[step]} complete`}</h2><div class="restore-stamp">${stamp}</div><figure class="restore-preview"><img src="${this.host.base}${a.file}" alt="${safe(a.title)}"></figure>${compare}${details}${a.facts?.[0] ? `<p>${safe(a.facts[0])}</p>` : ''}${restored ? `${second}<p>Museum: ${safe(a.museum ?? 'Not listed')}.</p>` : ''}<div class="row">${state.ready > 0 && done < RESTORED ? '<button class="quiet" id="restore-next">Next step</button>' : ''}<button class="quiet" id="restore-reward-gallery">Gallery label</button><button class="big-btn" id="restore-done">Done</button></div></section>`;
     this.host.card(reward, this.solid);
     const range = document.querySelector<HTMLInputElement>('.restore-compare input');
