@@ -1,4 +1,4 @@
-import { Application, ColorMatrixFilter, Container, Graphics, RendererType, Sprite, Text, Texture } from 'pixi.js';
+import { Application, BitmapText, ColorMatrixFilter, Container, Graphics, RendererType, Sprite, Text, Texture } from 'pixi.js';
 import { insidePolygon, makeCut, type Cut } from '../core/cut';
 import type { Cluster } from '../core/clusters';
 import { curio, touched, valueOf, veilKind, veilPeriod, type Eye } from '../core/items';
@@ -1741,9 +1741,12 @@ function glowTexture(): Texture {
   return (glow = Texture.from(c));
 }
 
+// Tags change often (what placing would score changes a few times a second), so their words are BitmapText:
+// letters drawn once into a shared sheet, by font and weight, instead of a new picture for every word.
+
 /** A numbered dot for Paint by Numbers. */
 function makeTag(n: number): Container {
-  const tag = new Container({ label: String(n) }), text = new Text({ text: String(n), style: { fontFamily: 'Arial, sans-serif', fontSize: 34, fontWeight: '900', fill: 0x15102b }, resolution: 2 });
+  const tag = new Container({ label: String(n) }), text = new BitmapText({ text: String(n), style: { fontFamily: 'Arial, sans-serif', fontSize: 34, fontWeight: '900', fill: 0x15102b } });
   text.anchor.set(0.5);
   tag.addChild(new Graphics().circle(0, 0, 27).fill(0xfff8e6).stroke({ width: 5, color: 0x15102b }), text);
   return tag;
@@ -1752,7 +1755,7 @@ function makeTag(n: number): Container {
 /** A dark label with a coloured edge: a name, and what it does below. */
 function regionTag(name: string, text: string, color: number, x = 0, y = 0): Container {
   const tag = new Container(), style = { fontFamily: 'Arial, sans-serif', fill: 0xffffff, align: 'center' as const, wordWrap: true, wordWrapWidth: 200 };
-  const a = new Text({ text: name, style: { ...style, fontSize: 20, fontWeight: '900' }, resolution: 2 }), b = text ? new Text({ text, style: { ...style, fontSize: 16, fontWeight: '600' }, resolution: 2 }) : null;
+  const a = new BitmapText({ text: name, style: { ...style, fontSize: 20, fontWeight: '900' } }), b = text ? new BitmapText({ text, style: { ...style, fontSize: 16, fontWeight: '600' } }) : null;
   a.anchor.set(0.5, 0);
   b?.anchor.set(0.5, 0);
   const w = Math.max(a.width, b?.width ?? 0) + 20, h = a.height + (b ? b.height + 2 : 0) + 10;
