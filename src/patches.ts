@@ -3,6 +3,12 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.82', date: '9 December 2026', title: 'Lighter splashes',
+    notes: [
+      'Paint splashes are drawn all together in one go, so a burst of colour costs a phone less time each frame. They look the same.',
+    ],
+  },
+  {
     version: 'v0.81', date: '9 December 2026', title: 'Checks for slow machines',
     notes: [
       'Behind the scenes: the browser checks now allow for the machines that run them, which have no graphics card. Nothing changes at the table.',

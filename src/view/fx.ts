@@ -1,7 +1,7 @@
 // Paint splashes, beams, screen shake and floating words.
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Container, Graphics, Particle, ParticleContainer, Texture } from 'pixi.js';
 
-interface Dot { s: Sprite; vx: number; vy: number; life: number; max: number; size: number; spin: number }
+interface Dot { s: Particle; vx: number; vy: number; life: number; max: number; size: number; spin: number }
 
 /** Half the width of a letter, by kind of word, on a phone. */
 const WIDE: Record<string, number> = { masterstroke: 9, special: 8, 'score big': 10, 'score huge': 13 };
@@ -28,22 +28,28 @@ export class Fx {
   shakeY = 0;
   private readonly words: HTMLElement;
   private readonly blob = blobTexture();
+  /** Sparks, drawn together in one batch. */
+  private readonly sparks = new ParticleContainer({ dynamicProperties: { position: true, rotation: true, vertex: true, color: true } });
   private dots: Dot[] = [];
-  private pool: Sprite[] = [];
+  private pool: Particle[] = [];
   private beams: { g: Graphics; life: number; max: number }[] = [];
   private shakePower = 0;
 
-  constructor(words: HTMLElement) { this.words = words; }
+  constructor(words: HTMLElement) {
+    this.words = words;
+    this.layer.addChild(this.sparks);
+  }
 
   splash(x: number, y: number, color: number, count: number, power = 1): void {
     if (this.lean) count = Math.ceil(count / 4);
     for (let i = 0; i < count && this.dots.length < 600; i++) {
-      const s = this.pool.pop() ?? new Sprite(this.blob), a = Math.random() * Math.PI * 2, v = (120 + Math.random() * 420) * power;
-      s.anchor.set(0.5);
+      const s = this.pool.pop() ?? new Particle({ texture: this.blob, anchorX: 0.5, anchorY: 0.5 }), a = Math.random() * Math.PI * 2, v = (120 + Math.random() * 420) * power;
       s.tint = Math.random() < 0.15 ? 0xffffff : color;
-      s.position.set(x, y);
+      s.x = x;
+      s.y = y;
       s.rotation = a;
-      this.layer.addChild(s);
+      s.scaleX = s.scaleY = 0;
+      this.sparks.addParticle(s);
       const max = 0.35 + Math.random() * 0.45;
       this.dots.push({ s, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: max, max, size: 0.25 + Math.random() * 0.75 * power, spin: (Math.random() - 0.5) * 12 });
     }
@@ -103,18 +109,25 @@ export class Fx {
     this.shakeX = (Math.random() - 0.5) * 2 * this.shakePower;
     this.shakeY = (Math.random() - 0.5) * 2 * this.shakePower;
     const drag = Math.exp(-dt * 2.5);
+    const before = this.dots.length;
     this.dots = this.dots.filter((d) => {
       d.life -= dt;
-      if (d.life <= 0) { d.s.removeFromParent(); this.pool.push(d.s); return false; }
+      if (d.life <= 0) { this.pool.push(d.s); return false; }
       d.vy += 700 * dt;
       d.vx *= drag;
       d.vy *= drag;
       d.s.x += d.vx * dt;
       d.s.y += d.vy * dt;
       d.s.rotation += d.spin * dt;
-      d.s.scale.set(d.size * Math.min(1, (d.life / d.max) * 1.6));
+      d.s.scaleX = d.s.scaleY = d.size * Math.min(1, (d.life / d.max) * 1.6);
       return true;
     });
+    if (this.dots.length < before) { // the spent ones leave in one pass, in the order they came
+      const kept = this.sparks.particleChildren;
+      kept.length = 0;
+      for (const d of this.dots) kept.push(d.s);
+      this.sparks.update();
+    }
     this.beams = this.beams.filter((b) => {
       b.life -= dt;
       if (b.life <= 0) { b.g.destroy(); return false; }
