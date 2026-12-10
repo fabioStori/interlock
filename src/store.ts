@@ -11,6 +11,7 @@ import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/st
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 import { doneOf, readRestore, RESTORED, type RestoreState } from './core/restore';
+import { deliver, readLetters, type Facts, type Letters } from './core/letters';
 
 /** A stored value that may be missing, blocked or malformed. */
 export function stored<T>(key: string, fallback: T): T {
@@ -107,10 +108,10 @@ export function bossDown(): LookId | null {
   return now.length > had ? now[now.length - 1]! : null;
 }
 
-/** What counts toward the paintbox points: bosses beaten, paintings hung, and those hung in gold. */
+/** What counts toward the paintbox points: bosses beaten, paintings hung, those hung in gold, and letters answered. */
 export function progress(): Progress {
   const g = Object.values(gallery());
-  return { bosses: wardrobe().bosses, hung: g.length, gold: g.filter((f) => f === 'gold').length };
+  return { bosses: wardrobe().bosses, hung: g.length, gold: g.filter((f) => f === 'gold').length, letters: letters().answered.length };
 }
 
 /** Custom is offered once there is something to pack it with: a tool kept, or points earned. */
@@ -212,3 +213,15 @@ export const twists = (): Set<TwistId> => new Set([...readTwists([], typeof loca
 const RESTORE = 'interlock.restore';
 export const restoreState = (): RestoreState => readRestore(stored<unknown>(RESTORE, null));
 export const keepRestore = (state: RestoreState): void => store(RESTORE, state);
+
+/** The museum's own save: for now, the patron's letters and what was done for them. */
+const MUSEUM = 'interlock.museum2';
+export const letters = (): Letters => readLetters(stored<{ letters?: unknown }>(MUSEUM, {}).letters);
+export const keepLetters = (l: Letters): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), letters: l });
+/** A campaign ended: the next letter may come. */
+export const letterAfterCampaign = (): void => { const was = letters(), now = deliver(was); if (now !== was) keepLetters(now); };
+/** What the letters can check, as things stand. */
+export function letterFacts(): Facts {
+  const g = gallery(), r = restoreState();
+  return { restored: Object.keys(g).filter((id) => doneOf(r, id) > 0).length, hung: Object.keys(g).length, gold: Object.values(g).filter((f) => f === 'gold').length, won: wonIn().length, seen: letters().seen };
+}

@@ -18,7 +18,7 @@ import { BOOSTER_SLOTS, CURIO_SLOTS, SITTING, SITTING_PRICE, type Run } from './
 import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import * as ask from './params';
-import { bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
+import { bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave, letterAfterCampaign } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
@@ -68,6 +68,8 @@ export interface Host {
   show: (run: Run, mode: Mode) => void;
   drawLevels: () => void;
   title: () => void;
+  /** Straight to the museum, after a campaign. */
+  museum: () => void;
   /** Runs one thing at a time, so a double click cannot start two. */
   once: (job: () => Promise<void>) => void;
 }
@@ -360,6 +362,7 @@ export class CampaignUi {
         for (const x of buttons) x.setAttribute('aria-pressed', String(chosen.includes(x.dataset.keep!)));
       };
       $('home').onclick = () => host.title();
+      $('to-museum').onclick = () => host.museum();
       $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31), true);
     } else {
       host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice, told));
@@ -374,6 +377,7 @@ export class CampaignUi {
     const c = this.c!, art = this.host.art, hung = gallery(), was = readBeforeStore(), theme = collection(c.collection);
     const met = c.gallery.filter((h) => h.met !== false), first = won && !c.duo && winIn(theme.id) && !!theme.tag;
     const begun = c.start ?? (c.packed ? 'custom' : 'bare');
+    letterAfterCampaign();
     keepPast({ day: dayKey(new Date()), collection: theme.id, begun, rules: c.step !== null ? stepName(c.step) : difficultyOf(c.rules).name, reached: met.length, won, score: c.score, tools: [...c.run.curios] });
     const at = c.duo ? null : stepOf(c.step, c.rules), top = topStep(), opened = won && at !== null ? climb(at) : null;
     if (won && at !== null) bestAt(begun, at);

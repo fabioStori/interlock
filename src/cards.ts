@@ -18,6 +18,7 @@ import { PATCHES, VERSION } from './patches';
 import { choiceRules, notesOf, type BeginWith, type Choice, type Frame } from './store';
 import { missing, STARTS, type Start, type StartId } from './core/starts';
 import { PAST_KEPT, type Past } from './core/progress';
+import { arrived, FROM, LETTERS, waiting, type Facts, type Letters } from './core/letters';
 import { FRAME_ORDER, FRAMES, STEP_FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -290,11 +291,11 @@ export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId |
   const wall = `<div class="wall">${met.map((h) => { const a = c.art.find((x) => x.id === h.id)!; return `<figure class="hung ${h.gold ? 'gold' : 'patched'}"><img src="${base}${a.file}" alt="${esc(a.title)}"></figure>`; }).join('')}</div>`;
   const closing = c.rooms.length ? `<p class="callout"><b>The Exhibition is hung.</b> ${esc(list(c.rooms.map((id) => collection(id).name)))}: three collections, and their three bosses beaten. This is the end of the road. Every campaign stays open, and the paintbox and the gallery still have more to keep.</p>` : '';
   if (o.won) return `<h2>${c.rooms.length ? 'The Exhibition is hung!' : 'The gallery is complete!'}</h2>${routeHtml(c)}${closing}<p>${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.</p>
-    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks) : ''}<div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">New campaign</button></div>`;
+    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks) : ''}<div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="to-museum">Back to the museum</button><button class="big-btn" id="go">New campaign</button></div>`;
   return `<h2>${num(Math.max(1, goal - o.score))} short</h2>${routeHtml(c)}
     <p>${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.</p>
     ${advice ? tipHtml(advice) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks, lost) : dl(lost)}
-    ${wall}<div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Try again</button></div>`;
+    ${wall}<div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="to-museum">Back to the museum</button><button class="big-btn" id="go">Try again</button></div>`;
 }
 
 /** Which tools go into the paintbox for good. */
@@ -463,6 +464,22 @@ export function plaqueHtml(c: Collection, art: readonly Art[], hung: Record<stri
   return `<p class="kicker">Collection room</p><h2>${esc(c.name)}</h2><p>${esc(c.text)}.</p>
     <p><b>${up} of ${ids.length}</b> ${ids.length === 1 ? 'painting hangs' : 'paintings hang'} here.${up < ids.length ? ' The empty places wait for the rest.' : ''}</p>
     ${won ? `<p class="which">Collection won: its brass plaque is up.</p>${notes}` : '<p class="which">Win a campaign in this collection to put up its brass plaque.</p>'}
+    <div class="row"><button class="big-btn" id="back">Back</button></div>`;
+}
+/** The mailbox: letters waiting, sealed until opened, each with what it asks and a way to answer once that is done. */
+export function lettersHtml(s: Letters, f: Facts, thanks = ''): string {
+  const open = waiting(s), done = arrived(s).filter((l) => s.answered.includes(l.id));
+  const letter = (l: (typeof LETTERS)[number]): string => {
+    if (!s.opened.includes(l.id)) return `<article class="letter sealed"><p class="letter-from">From ${FROM}</p><h3>${esc(l.title)}</h3><button class="seal" data-seal="${l.id}" aria-label="Break the seal and read ${esc(l.title)}"><span aria-hidden="true">AH</span></button><p class="small">Tap the seal to open it.</p></article>`;
+    const met = l.done(f);
+    return `<article class="letter"><h3>${esc(l.title)}</h3><p>Dear curator,</p>${l.lines.map((p) => `<p>${esc(p)}</p>`).join('')}<p class="letter-sign">${FROM}</p>
+      <p class="letter-ask${met ? ' met' : ''}"><span aria-hidden="true">${met ? '✓' : '○'}</span> ${esc(l.ask)}</p>
+      ${met ? `<button class="big-btn" data-answer="${l.id}">Answer the letter <small>+1 paintbox point</small></button>` : '<p class="small">Once it is done, come back to the mailbox and answer it.</p>'}</article>`;
+  };
+  const next = s.sent >= LETTERS.length ? 'That is every letter for now.' : open.length ? 'Another comes after a campaign, once fewer letters wait.' : 'Another letter comes after your next campaign.';
+  return `<p class="kicker">The mailbox</p><h2>Letters</h2>${thanks ? `<p class="callout">${thanks}</p>` : ''}
+    ${open.length ? open.map(letter).join('') : '<p>No letters waiting.</p>'}<p class="which">${next}</p>
+    ${done.length ? `<details class="how"><summary>Answered (${done.length})</summary><ul>${done.map((l) => `<li>${esc(l.title)}: ${esc(l.ask)}</li>`).join('')}</ul></details>` : ''}
     <div class="row"><button class="big-btn" id="back">Back</button></div>`;
 }
 export function labelHtml(a: Art, frame: Frame, base: string, step = 0, done = 0, ready = 0, pieces = 0, restoration?: Restoration): string {

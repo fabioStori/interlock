@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.90', date: '10 December 2026', title: 'Letters from the patron',
+    notes: [
+      'A mailbox stands by the museum\'s front door. Agnes Hale, whose late husband dreamed up the museum, writes to you there: the first letter is waiting the first time you come, and another comes after each campaign, with at most two waiting.',
+      'Tap the wax seal to open a letter. Each asks for one thing, such as a restoration step or a painting in gold. Once it is done, answer it for one more paintbox point.',
+      'The mailbox\'s red flag is up while a letter is sealed, and the menu\'s Museum button says when one is waiting.',
+      'After a campaign, won or lost, Back to the museum goes straight there.',
+      'On a slow device the curator now keeps pace, and long walks across the museum are quicker.',
+    ],
+  },
+  {
     version: 'v0.89', date: '10 December 2026', title: 'Every collection, a room',
     notes: [
       'Each collection now has its own room in the museum, opened once one of its paintings hangs. Its paintings hang in two rows, with an empty place for each one you have not won yet.',

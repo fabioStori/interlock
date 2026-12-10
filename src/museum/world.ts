@@ -1,7 +1,7 @@
 // The museum as a side view: two floors, each a row of rooms, and the things in them that can be used.
 // Pure data. One unit is about 3.5 cm: a room is 100 units from floor to ceiling, and the curator about 42 tall.
 
-export type ThingKind = 'door' | 'table' | 'painting' | 'blank' | 'easel' | 'crates' | 'bench' | 'desk' | 'plaque' | 'stairs';
+export type ThingKind = 'door' | 'table' | 'painting' | 'blank' | 'easel' | 'crates' | 'bench' | 'desk' | 'plaque' | 'stairs' | 'mailbox';
 
 export interface Thing {
   id: string;
@@ -66,6 +66,7 @@ export function buildWorld(all: readonly Hung[], hung: ReadonlySet<string>, them
   const hall = add(ground, 'hall', 'Entrance hall', 200);
   ground.things.push(
     { id: 'door', kind: 'door', x: hall.x + 26, w: 30, y0: 0, y1: 62, action: 'Leave for the menu' },
+    { id: 'mailbox', kind: 'mailbox', x: hall.x + 54, w: 12, y0: 0, y1: 50, action: 'Read the letters' },
     { id: 'desk', kind: 'desk', x: hall.x + 80, w: 30, y0: 0, y1: 30, action: 'Open the catalogue' },
     { id: 'bench', kind: 'bench', x: hall.x + 124, w: 30, y0: 0, y1: 12, action: '' },
     { id: 'stairs-up', kind: 'stairs', x: hall.x + STAIRS, w: 28, y0: 0, y1: 60, action: 'Go upstairs', to: 1 },
@@ -102,7 +103,7 @@ export function buildWorld(all: readonly Hung[], hung: ReadonlySet<string>, them
   // paintings in no collection hang together at the far end
   const loose = all.filter((a) => !themes.some((t) => a.tags?.includes(t.tag)));
   gallery(ground, 'room:more', 'More paintings', loose, null);
-  return { floors: [ground, upper], start: hall.x + 52 };
+  return { floors: [ground, upper], start: hall.x + 54 };
 }
 
 /** The room at a place along a floor. */
@@ -130,7 +131,7 @@ export function thingAt(plan: Plan, x: number, y: number): Thing | null {
 
 /** Where to stand to use a thing: in front of it, a little to the side the curator comes from. */
 export function standAt(t: Thing, from: number): number {
-  if (t.kind === 'painting' || t.kind === 'stairs' || t.kind === 'plaque') return t.x;
+  if (t.kind === 'painting' || t.kind === 'stairs' || t.kind === 'plaque' || t.kind === 'mailbox') return t.x;
   const side = from < t.x ? -1 : 1;
   return t.x + side * Math.min(t.w / 2 + 2, REACH - 2) * (t.kind === 'table' ? 0.5 : 0.3);
 }

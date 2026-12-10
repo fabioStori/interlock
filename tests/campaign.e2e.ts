@@ -243,6 +243,7 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await expect(page.locator('.tracks')).toContainText('No painting hung this campaign');
   await expect(page.locator('.tracks')).toContainText('of 30 points');
   await shot(page, 'c6-lost');
+  await expect(page.locator('#to-museum')).toHaveText('Back to the museum');
   await page.click('#home');
   expect(await page.locator('#campaign b').textContent()).toBe('Start a campaign');
   await expect(page.locator('.next-steps')).toContainText('Keep Block Print to open The Mosaicist');
@@ -897,4 +898,18 @@ test('save and quit mid-level: a boss with timers comes back as it was left', as
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test('save and quit mid-level on a phone', async ({ page }) => leaveAndReturn(page, 'c41-welcome-back-phone'));
+});
+
+test('after a campaign, Back to the museum goes straight there', async ({ page }) => {
+  await open(page, '?seed=9&time=1&auto=campaign');
+  await page.click('[data-door="0"]');
+  await started(page);
+  await slam(page);
+  await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 20000 });
+  await page.waitForSelector('#overlay:not([hidden]) #to-museum', { timeout: 10000 });
+  await page.waitForTimeout(500);
+  await page.click('#to-museum');
+  await expect(page.locator('#museum-world')).toBeVisible();
+  await expect(page.locator('#overlay')).toBeHidden();
+  await expect(page.locator('#museum-use')).toContainText('Read the letters');
 });

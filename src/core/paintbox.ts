@@ -10,8 +10,8 @@ export const POINTS = 5, MOST_POINTS = 30, COINS_PER_POINT = 2, MOST_COINS = 4;
 /** Bosses count up to this many points; paintings hung, and those hung in gold, a point for each so many. */
 export const BOSS_POINTS = 12, HUNG_EACH = 5, GOLD_EACH = 5;
 
-/** What counts toward the points, over all campaigns. */
-export interface Progress { bosses: number; hung: number; gold: number }
+/** What counts toward the points, over all campaigns; and letters answered in the museum, a point each. */
+export interface Progress { bosses: number; hung: number; gold: number; letters?: number }
 export interface Source { name: string; /** The name for one. */ one: string; count: number; points: number; /** How many more give the next point, if any can. */ next: number | null }
 /** Where the points come from. */
 export function sources(p: Progress): Source[] {
@@ -20,6 +20,8 @@ export function sources(p: Progress): Source[] {
     { name: 'bosses beaten', one: 'boss beaten', count: p.bosses, points: Math.min(BOSS_POINTS, p.bosses), next: p.bosses < BOSS_POINTS ? 1 : null },
     each('paintings hung', 'painting hung', p.hung, HUNG_EACH),
     each('paintings in gold', 'painting in gold', p.gold, GOLD_EACH),
+    // letters come one at a time, after campaigns, so no count gives the next
+    { name: 'letters answered', one: 'letter answered', count: p.letters ?? 0, points: p.letters ?? 0, next: null },
   ];
 }
 /** Points to pack with. */

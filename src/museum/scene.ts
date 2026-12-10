@@ -34,6 +34,8 @@ export interface Look {
   calm: boolean;
   /** The floor: 0 the ground floor, 1 upstairs. */
   level: number;
+  /** Sealed letters in the mailbox: its flag is up. */
+  mail: number;
 }
 
 /** The scale and floor for a screen: the whole room height on a wide screen, a band across the middle of an upright one. */
@@ -178,6 +180,7 @@ function thing(g: G, v: View, t: Thing, look: Look): void {
   else if (t.kind === 'desk') desk(g, v, t);
   else if (t.kind === 'plaque') plaque(g, v, t);
   else if (t.kind === 'stairs') stairs(g, v, t, look);
+  else if (t.kind === 'mailbox') mailbox(g, v, t, look);
   if (near && !look.calm) g.restore();
   if (near) {
     // a small gold mark under what can be used
@@ -367,6 +370,27 @@ function crates(g: G, v: View, t: Thing): void {
   box(x, w * 0.62, v.s * 14, v.floor);
   box(x + w * 0.5, w * 0.5, v.s * 9, v.floor);
   box(x + w * 0.08, w * 0.46, v.s * 8, v.floor - v.s * 14);
+}
+
+/** The mailbox by the door, on its post: the red flag is up while a letter is sealed. */
+function mailbox(g: G, v: View, t: Thing, look: Look): void {
+  const cx = sx(v, t.x), w = t.w * v.s, top = sy(v, t.y1), boxH = v.s * 9;
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(cx, v.floor + v.s, w * 0.5, v.s * 1.2, 0, 0, TAU); g.fill();
+  g.fillStyle = '#3a2617'; g.fillRect(cx - v.s * 0.9, top + boxH, v.s * 1.8, v.floor - top - boxH);
+  // the box, with a rounded lid
+  g.fillStyle = '#2f5a48'; g.beginPath(); g.roundRect(cx - w / 2, top, w, boxH, [w / 2, w / 2, v.s * 0.6, v.s * 0.6]); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(cx - w / 2 + v.s, top + v.s * 3, v.s * 1.2, boxH - v.s * 4);
+  g.fillStyle = '#1c2b25'; g.fillRect(cx - w * 0.3, top + boxH * 0.55, w * 0.6, v.s * 0.9);
+  // the flag: up with a letter in it, down when it is empty
+  const up = look.mail > 0, fx = cx + w / 2;
+  g.save(); g.translate(fx, top + boxH * 0.6); g.rotate(up ? -Math.PI / 2 + (look.calm ? 0 : Math.sin(look.t * 3) * 0.06) : 0);
+  g.fillStyle = '#b0322b'; g.fillRect(0, -v.s * 0.4, v.s * 6, v.s * 0.8); g.fillRect(v.s * 4, -v.s * 0.4, v.s * 2, v.s * 2.4);
+  g.restore();
+  if (up) {
+    // a letter peeking out
+    g.fillStyle = '#f2e6c8'; g.fillRect(cx - w * 0.22, top + boxH * 0.55 - v.s * 1.6, w * 0.44, v.s * 1.8);
+    g.fillStyle = '#8f2a24'; g.beginPath(); g.arc(cx, top + boxH * 0.55 - v.s * 0.7, v.s * 0.6, 0, TAU); g.fill();
+  }
 }
 
 function bench(g: G, v: View, t: Thing): void {

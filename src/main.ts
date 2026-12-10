@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, plaqueHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, lettersHtml, plaqueHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
@@ -29,8 +29,9 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, letters, keepLetters, letterFacts, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { gain as gainRestore, doneOf, share as restoreShare } from './core/restore';
+import { answer as answerLetter, open as openLetter, sealed, see, waiting, welcome } from './core/letters';
 import { RestorationUi } from './restore-ui';
 import { Museum } from './museum/ui';
 import { collection } from './core/collections';
@@ -571,16 +572,35 @@ async function main(): Promise<void> {
     },
     won: () => wonIn(),
     plaque: (id, back) => {
+      keepLetters(see(letters(), 'plaque'));
       card(plaqueHtml(collection(id), art, gallery(), wonIn().includes(id)), true);
       $('back').onclick = () => { closeCard(); back(); };
       $('back').focus({ preventScroll: true });
     },
     catalogue: (back) => hall('all', () => { closeCard(); back(); }),
+    mail: () => { const l = letters(); return { sealed: sealed(l).length, waiting: waiting(l).length }; },
+    letters: (back) => {
+      const show = (thanks = '', focus = '#back') => {
+        card(lettersHtml(letters(), letterFacts(), thanks), true);
+        for (const b of $('card').querySelectorAll<HTMLElement>('[data-seal]')) b.onclick = () => { keepLetters(openLetter(letters(), b.dataset.seal!)); sounds.pick(); show('', `[data-answer="${b.dataset.seal}"], .letter h3`); };
+        for (const b of $('card').querySelectorAll<HTMLElement>('[data-answer]')) b.onclick = () => {
+          const was = letters(), now = answerLetter(was, b.dataset.answer!, letterFacts());
+          if (now === was) return;
+          keepLetters(now);
+          sounds.cash();
+          show('Answered. Your paintbox has one more point to pack with.');
+        };
+        $('back').onclick = () => { closeCard(); back(); };
+        $('card').querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+      };
+      show();
+    },
     leave: () => title(),
   });
 
   const host: Host = {
     view, art, base, card, banner, begin, stop, shop, drawLevels, title, once,
+    museum: () => { title(); openMuseum(); },
     show: (r, m) => { mode = m; run = r; drawCards(); fit(); },
   };
   const camp = new CampaignUi(host), own = new CustomUi(host);
@@ -734,6 +754,18 @@ async function main(): Promise<void> {
     $('start').focus();
   }
   function newCampaign(): void { unlockAudio(); mode = 'campaign'; camp.fresh(randomSeed(), true); }
+  /** The museum, from the menu or after a campaign. The first letter is waiting the first time. */
+  function openMuseum(): void {
+    keepLetters(welcome(letters()));
+    closeCard();
+    museum.open();
+  }
+  /** What the menu's Museum button says under its name. */
+  function museumNote(): string {
+    const n = sealed(letters()).length;
+    return n ? `${n === 1 ? 'A letter' : `${n} letters`} in the mailbox` : restoration.ready ? `${restoration.ready} ready at the table` : 'Walk through your paintings';
+  }
+
   function title(): void {
     const best = stored(BEST, 0), furthest = stored(FURTHEST, 0), save = camp.saved(), played = dailyLog(dayKey(new Date()));
     museum.close();
@@ -752,7 +784,7 @@ async function main(): Promise<void> {
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="go"><b>Arcade</b><span>${best ? `Quick rounds, more pieces each time. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : 'Quick rounds, more pieces each time. One miss ends it'}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
-      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="museum-menu"><b>Museum</b><span>${restoration.ready ? `${restoration.ready} ready at the table` : 'Walk through your paintings'}</span></button><button id="looks">Looks</button><button id="prefs">Settings</button></div>
+      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="museum-menu"><b>Museum</b><span>${museumNote()}</span></button><button id="looks">Looks</button><button id="prefs">Settings</button></div>
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
     $('log').onclick = async () => {
       const log = JSON.stringify(playRecord(VERSION));
@@ -764,7 +796,7 @@ async function main(): Promise<void> {
     $('custom').onclick = () => { unlockAudio(); own.form(); };
     $('duo').onclick = () => { unlockAudio(); duo.setup(); };
     $('learn').onclick = tutorMenu;
-    $('museum-menu').onclick = () => { closeCard(); museum.open(); };
+    $('museum-menu').onclick = openMuseum;
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
     document.getElementById('book')?.addEventListener('click', () => {

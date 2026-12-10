@@ -1,6 +1,6 @@
 // The museum between campaigns: a side view to walk through with a tap, keys or a controller.
 // The studio table opens Restoration; a hung painting shows its label; the catalogue desk opens the gallery card;
-// the stairs lead to the rooms upstairs; the front door goes back to the menu.
+// the mailbox holds the patron's letters; the stairs lead to the rooms upstairs; the front door goes back to the menu.
 import type { Art } from '../core/campaign';
 import { COLLECTIONS } from '../core/collections';
 import { sounds, unlockAudio } from '../audio/sounds';
@@ -25,6 +25,10 @@ export interface MuseumHost {
   plaque: (id: string, back: () => void) => void;
   /** Opens the gallery card over the museum. */
   catalogue: (back: () => void) => void;
+  /** Letters still sealed, and letters waiting for an answer. */
+  mail: () => { sealed: number; waiting: number };
+  /** Opens the letters over the museum. */
+  letters: (back: () => void) => void;
   /** Back to the menu. */
   leave: () => void;
 }
@@ -44,6 +48,9 @@ export class Museum {
   private roomName!: HTMLElement;
   private world: World = buildWorld([], new Set());
   private level = 0;
+  private mail = { sealed: 0, waiting: 0 };
+  /** What the use bubble shows now, so it is only written when it changes. */
+  private shown = '';
   /** Climbing the stairs: time so far, and the floor it leads to. */
   private climb: { t: number; to: number; swapped: boolean } | null = null;
   /** Where to walk once on the other floor. */
@@ -95,6 +102,7 @@ export class Museum {
     this.me.face = this.stood?.face ?? 1;
     this.turn = this.me.face;
     this.pending = null;
+    this.mail = this.host.mail();
     this.opened = true;
     this.paused = false;
     this.root!.hidden = false;
@@ -120,6 +128,8 @@ export class Museum {
     if (!this.opened) return;
     this.paused = false;
     this.root!.inert = false;
+    this.mail = this.host.mail();
+    this.shown = '';
     this.last = performance.now();
     cancelAnimationFrame(this.raf);
     this.loop(this.last);
@@ -271,6 +281,7 @@ export class Museum {
     else if (t.kind === 'painting' && t.art) { this.pause(); this.host.label(t.art, () => this.resume()); }
     else if (t.kind === 'plaque' && t.collection) { this.pause(); this.host.plaque(t.collection, () => this.resume()); }
     else if (t.kind === 'desk') { this.pause(); this.host.catalogue(() => this.resume()); }
+    else if (t.kind === 'mailbox') { this.pause(); this.host.letters(() => this.resume()); }
     else if (t.kind === 'door') this.host.leave();
   }
 
@@ -332,7 +343,7 @@ export class Museum {
 
   private draw(): void {
     const calm = document.body.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const look = { images: this.images, hung: this.host.hung(), near: this.near, ready: this.host.ready(), t: this.t, light: quality.light, calm, level: this.level };
+    const look = { images: this.images, hung: this.host.hung(), near: this.near, ready: this.host.ready(), t: this.t, light: quality.light, calm, level: this.level, mail: this.mail.sealed };
     drawScene(this.g, this.plan, this.view, look);
     if (this.t > this.blinkAt + 0.14) this.blinkAt = this.t + 2.5 + Math.random() * 3;
     const x = (this.me.x - this.view.cam) * this.view.s;
@@ -368,15 +379,16 @@ export class Museum {
     const room = roomAt(this.plan, this.me.x);
     if (room.id !== this.lastRoom) { this.lastRoom = room.id; this.roomName.textContent = room.name; if (this.t > 0.5) sounds.room(); }
     const t = this.near;
-    if (!t) { this.use.hidden = true; this.use.dataset.thing = ''; return; }
+    if (!t) { this.use.hidden = true; this.use.dataset.thing = ''; this.shown = ''; return; }
     const ready = this.host.ready();
     const text = t.kind === 'table' ? `Restore<small>${ready ? `${ready} ${ready === 1 ? 'step' : 'steps'} ready` : 'No step ready yet'}</small>`
       : t.kind === 'painting' ? `Read the label<small>${this.title(t.art!)}</small>`
         : t.kind === 'plaque' ? `Read the plaque<small>${esc(roomAt(this.plan, t.x).name)}${t.won ? ' · won' : ''}</small>`
+          : t.kind === 'mailbox' ? `Read the letters<small>${this.mail.sealed ? `${this.mail.sealed} new` : this.mail.waiting ? `${this.mail.waiting} to answer` : 'Empty for now'}</small>`
           : t.kind === 'stairs' && !coarse() ? `${t.action}<small>or ${t.to! > this.level ? '↑' : '↓'}</small>` : t.action;
     const sign = coarse() ? '' : '<kbd>E</kbd>';
     const html = sign + text;
-    if (this.use.dataset.thing !== t.id || this.use.dataset.ready !== String(ready)) { this.use.innerHTML = html; this.use.dataset.thing = t.id; this.use.dataset.ready = String(ready); }
+    if (this.shown !== html) { this.use.innerHTML = html; this.use.dataset.thing = t.id; this.shown = html; }
     this.use.hidden = false;
     const r = this.canvas.getBoundingClientRect(), k = r.width / this.view.w;
     const px = (t.x - this.view.cam) * this.view.s * k, py = (this.view.floor - (Math.max(t.y1, 40) + 5) * this.view.s) * k;

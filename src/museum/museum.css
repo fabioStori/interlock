@@ -16,7 +16,21 @@
 .museum-rooms button[aria-current] { box-shadow: inset 3px 0 0 #f2c94c; }
 .plaque-notes { text-align: left; padding-left: 1.3em; }
 .plaque-notes li { margin: 6px 0; }
-.museum-go { display: flex; gap: 6px; }
+/* The patron's letters: cream paper, a hand that looks written, a wax seal to break. */
+.letter { position: relative; margin: 14px auto; max-width: 30em; padding: 18px 20px 16px; text-align: left; background: #f4ead2 linear-gradient(transparent 95%, #e6d6b0 95%) 0 0 / 100% 1.6em; color: #3a2a18; border-radius: 4px; box-shadow: 0 6px 16px #0007; transform: rotate(-0.4deg); font-family: 'Segoe Print', 'Bradley Hand', 'Comic Neue', cursive; }
+.letter h3 { margin: 0 0 8px; font-size: 1.15em; outline: none; }
+.letter p { margin: 0 0 8px; line-height: 1.6; }
+.letter .small { font-family: inherit; color: #6d5a40; }
+.letter-sign { text-align: right; font-style: italic; }
+.letter-from { font-size: .9em; color: #6d5a40; }
+.letter-ask { font-family: system-ui, sans-serif; font-weight: 700; padding: 8px 10px; border-radius: 8px; background: #e9dcbc; }
+.letter-ask.met { background: #d8e8c6; color: #22401c; }
+.letter .big-btn { display: block; margin: 10px auto 0; font-family: system-ui, sans-serif; }
+.letter .big-btn small { display: block; font-weight: 400; font-size: .8em; }
+.letter.sealed { text-align: center; }
+.seal { display: grid; place-items: center; width: 64px; height: 64px; margin: 6px auto; padding: 0; border-radius: 50%; border: 0; background: radial-gradient(circle at 35% 30%, #c8473d, #8f2a24 60%, #6e1c18); color: #f4c9b8; font: 700 18px Georgia, serif; box-shadow: inset 0 0 0 5px #a3332b, 0 3px 6px #0006; cursor: pointer; transition: transform .12s; }
+.seal:hover, .seal:focus-visible { transform: scale(1.06) rotate(-6deg); }
+.seal:focus-visible { outline: 3px solid #f2c94c; outline-offset: 3px; }.museum-go { display: flex; gap: 6px; }
 .museum-use { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 14px 8px; border-radius: 14px; background: #f6ead0; color: #2a2010; font-weight: 700; font-size: calc(15px * var(--ts, 1)); box-shadow: 0 0 0 3px #f2c94c, 0 6px 14px #0008; animation: museum-pop .18s ease-out; max-width: 240px; }
 .museum-use[hidden] { display: none; }
 .museum-use small { font-weight: 400; font-size: calc(12px * var(--ts, 1)); opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }

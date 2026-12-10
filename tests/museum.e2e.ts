@@ -2,13 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 
 const DESK = { width: 1280, height: 800 }, PHONE = { width: 390, height: 760 };
 
-async function open(page: Page, ready = 1, hung: Record<string, 'gold' | 'patched'> = { irises: 'gold', sunflowers: 'patched' }): Promise<void> {
-  await page.addInitScript(({ ready, hung }) => {
+async function open(page: Page, ready = 1, hung: Record<string, 'gold' | 'patched'> = { irises: 'gold', sunflowers: 'patched' }, mail: object | null = null): Promise<void> {
+  await page.addInitScript(({ ready, hung, mail }) => {
+    if (mail && !localStorage.getItem('interlock.museum2')) localStorage.setItem('interlock.museum2', JSON.stringify({ letters: mail }));
     localStorage.setItem('interlock.taught', 'true');
     localStorage.setItem('interlock.gallery', JSON.stringify(hung));
     localStorage.setItem('interlock.restore', JSON.stringify({ pieces: 0, ready, paintings: {} }));
     localStorage.setItem('interlock.settings', JSON.stringify({ lessons: false }));
-  }, { ready, hung });
+  }, { ready, hung, mail });
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   await page.click('#museum-menu');
@@ -98,4 +99,37 @@ test('the stairs lead to the rooms upstairs, a plaque tells its collection, and 
   await page.click('#home');
   await expect(page.locator('#overlay')).toBeHidden();
   await expect(page.locator('#museum-world')).toBeVisible();
+});
+test('the mailbox holds a sealed letter; one whose request is met is answered for a paintbox point', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await open(page, 1, { irises: 'gold', sunflowers: 'patched' }, { sent: 4, opened: ['opens', 'rooms', 'hooks'], answered: ['opens', 'rooms'], seen: [] });
+  // the curator starts by the mailbox
+  await expect(page.locator('#museum-use')).toContainText('Read the letters');
+  await expect(page.locator('#museum-use')).toContainText('1 new');
+  await page.click('#museum-use');
+  await expect(page.locator('#card h2')).toHaveText('Letters');
+  await expect(page.locator('#card .letter')).toHaveCount(2);
+  // Empty hooks asks for 10 paintings, and 2 hang
+  await expect(page.locator('#card .letter', { hasText: 'Empty hooks' }).locator('.letter-ask')).not.toHaveClass(/met/);
+  await page.click('[data-seal="gold"]');
+  await expect(page.locator('#card .letter', { hasText: 'A little gold leaf' })).toContainText('Dear curator');
+  await page.click('[data-answer="gold"]');
+  await expect(page.locator('#card .callout')).toContainText('Answered');
+  await expect(page.locator('#card .letter')).toHaveCount(1);
+  await expect(page.locator('#card details')).toContainText('Answered (3)');
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.museum2')!).letters.answered);
+  expect(kept).toEqual(['opens', 'rooms', 'gold']);
+  await page.click('#back');
+  await expect(page.locator('#overlay')).toBeHidden();
+  await expect(page.locator('#museum-use')).toContainText('1 to answer');
+});
+
+test('the first letter is waiting the first time, and the menu says so', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await open(page);
+  await page.keyboard.press('e');
+  await expect(page.locator('#card .letter.sealed h3')).toHaveText('The house opens');
+  await page.click('#back');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#museum-menu')).toContainText('A letter in the mailbox');
 });
