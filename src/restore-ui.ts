@@ -3,7 +3,7 @@ import { doneOf, finish, gridFor, pickDetails, RESTORED, seedOf, STEP_MARKS, STE
 import { esc, labelHtml, plural } from './cards';
 import type { Art } from './core/campaign';
 import { loadImage } from './view/picture';
-import { cleanVarnish, type Cleaning } from './view/restore-clean';
+import { cleanVarnish, type Cleaning, type Tool } from './view/restore-clean';
 import { firstTip } from './store';
 import { findDetails } from './restore-find';
 import { quality } from './view/quality';
@@ -122,15 +122,24 @@ export class RestorationUi {
   }
 
   private clean(a: Art, img: HTMLImageElement): void {
-    this.host.card(`<section class="restore-step clean-step"><h2>Clean the varnish</h2><p>Rub the old varnish off. Hard crusts take a scrub back and forth.</p><div id="clean-stage" class="clean-stage"></div><div class="restore-progress"><span>Varnish lifted</span><div class="restore-meter"><i id="clean-meter"></i></div><b id="clean-percent">0%</b><span id="clean-swabs">Swabs used: 1</span></div><div class="row"><button class="quiet" id="clean-auto" aria-pressed="false">Let the swab work</button>${this.backButton()}</div><p class="small" role="status" id="clean-status">Move the swab across the painting to lift the varnish.</p></section>`, this.solid);
+    this.host.card(`<section class="restore-step clean-step"><h2>Clean the varnish</h2><p>Swab the varnish off in long, steady strokes. Crack the dark crusts off with the scalpel. A signature hides under the thickest varnish.</p><div class="clean-tools" role="group" aria-label="Tool"><button class="quiet" data-tool="swab" aria-pressed="true">Swab</button><button class="quiet" data-tool="scalpel" aria-pressed="false">Scalpel</button></div><div id="clean-stage" class="clean-stage"></div><div class="restore-progress"><span>Varnish lifted</span><div class="restore-meter"><i id="clean-meter"></i></div><b id="clean-percent">0%</b><span id="clean-swabs">Swabs used: 1</span><span id="clean-crusts"></span></div><div class="row"><button class="quiet" id="clean-auto" aria-pressed="false">Let the swab work</button>${this.backButton()}</div><p class="small" role="status" id="clean-status">Move the swab across the painting to lift the varnish. On a keyboard: arrows rub, Space taps with the scalpel.</p></section>`, this.solid);
     const root = document.getElementById('clean-stage')!;
     if (firstTip('restore-clean')) document.getElementById('clean-status')!.textContent = 'Rub back and forth across the varnish to lift it.';
     let finished = false, meltStarted = false, announced = 0;
-    const controller = cleanVarnish(root, img, seedOf(a.id), {
+    const tools = document.querySelectorAll<HTMLButtonElement>('[data-tool]');
+    const showTool = (t: Tool) => { for (const b of tools) b.setAttribute('aria-pressed', String(b.dataset.tool === t)); };
+    const say = (text: string) => { const status = document.getElementById('clean-status'); if (status) status.textContent = text; };
+    const crustLine = () => { const t = controller.tally(), el = document.getElementById('clean-crusts'); if (el) el.textContent = t.of ? `Crusts: ${t.crusts} of ${t.of}` : ''; };
+    const controller = cleanVarnish(root, img, seedOf(a.id), a.artist, {
+      say: (text) => { say(text); crustLine(); },
+      tool: showTool,
       progress: (p, swabs) => { const n = Math.floor(p * 100), meter = document.getElementById('clean-meter'); if (meter) meter.style.transform = `scaleX(${p})`; const pct = document.getElementById('clean-percent'); if (pct) pct.textContent = `${n}%`; const count = document.getElementById('clean-swabs'); if (count) count.textContent = `Swabs used: ${swabs}`; const status = document.getElementById('clean-status'); if (p >= 1) { meltStarted = true; const back = document.getElementById('restore-back'); if (back) back.title = 'The varnish is melting; leaving finishes the step'; if (status) status.textContent = 'All the varnish is lifted. The last of it is melting away.'; announced = 100; } else if (n >= announced + 25) { announced = Math.floor(n / 25) * 25; if (status) status.textContent = `${announced}% of the varnish lifted.`; } },
-      finished: () => { if (finished) return; finished = true; const canvas = root.querySelector('canvas'); let after = ''; try { after = canvas?.toDataURL() ?? ''; } catch { /* the reward still works if a browser cannot snapshot */ } this.finishStep(a, 'clean', { before: controller.before, after }); },
+      finished: () => { if (finished) return; finished = true; const canvas = root.querySelector('canvas'); let after = ''; try { after = canvas?.toDataURL() ?? ''; } catch { /* the reward still works if a browser cannot snapshot */ } this.finishStep(a, 'clean', { before: controller.before, after, notes: notes() }); },
     });
     this.cleaning = controller;
+    crustLine();
+    const notes = () => { const t = controller.tally(); return [t.signature ? `Signature found: ${a.artist}.` : 'The signature stayed under the varnish this time.', t.of ? `Crusts cracked off with the scalpel: ${t.crusts} of ${t.of}.` : ''].filter(Boolean); };
+    for (const b of tools) b.onclick = () => { const t = b.dataset.tool as Tool; controller.tool(t); showTool(t); root.querySelector<HTMLCanvasElement>('canvas')?.focus({ preventScroll: true }); };
     root.querySelector<HTMLCanvasElement>('canvas')?.focus({ preventScroll: true });
     const auto = document.getElementById('clean-auto')!;
     auto.onclick = () => { const on = auto.getAttribute('aria-pressed') !== 'true'; auto.setAttribute('aria-pressed', String(on)); auto.textContent = on ? 'Stop the swab' : 'Let the swab work'; controller.auto(on); };
@@ -138,7 +147,7 @@ export class RestorationUi {
     const back = document.getElementById('restore-back')!;
     back.title = 'Leave; the step stays ready';
     back.onclick = () => {
-      if (meltStarted) { let after = ''; try { after = root.querySelector('canvas')?.toDataURL() ?? ''; } catch { /* the reward still works if a browser cannot snapshot */ } this.finishStep(a, 'clean', { before: controller.before, after }); return; }
+      if (meltStarted) { let after = ''; try { after = root.querySelector('canvas')?.toDataURL() ?? ''; } catch { /* the reward still works if a browser cannot snapshot */ } this.finishStep(a, 'clean', { before: controller.before, after, notes: notes() }); return; }
       this.finish(); if (this.direct) this.backToOrigin(); else this.room();
     };
   }
@@ -162,7 +171,7 @@ export class RestorationUi {
     return Array.from({ length: cols * rows }, (_, n) => { const ox = n % cols * 16, oy = Math.floor(n / cols) * 16; let sum = 0, sum2 = 0, edge = 0; for (let y = 0; y < 16; y++) for (let z = 0; z < 16; z++) { const i = ((oy + y) * c.width + ox + z) * 4, v = d[i]! * .3 + d[i + 1]! * .59 + d[i + 2]! * .11, j = i + 4, k = i + c.width * 4; sum += v; sum2 += v * v; edge += Math.abs(v - (z < 15 ? d[j]! * .3 + d[j + 1]! * .59 + d[j + 2]! * .11 : v)) + Math.abs(v - (y < 15 ? d[k]! * .3 + d[k + 1]! * .59 + d[k + 2]! * .11 : v)); } return sum2 / 256 - (sum / 256) ** 2 + edge / 512; });
   }
 
-  private finishStep(a: Art, step: Step, extra?: { before?: string; after?: string; cells?: { cols: number; rows: number; cells: number[] } }): void {
+  private finishStep(a: Art, step: Step, extra?: { before?: string; after?: string; notes?: string[]; cells?: { cols: number; rows: number; cells: number[] } }): void {
     this.finish();
     const state = finish(this.state(), a.id, extra?.cells);
     this.host.keep(state); sounds.stamp();
@@ -171,7 +180,7 @@ export class RestorationUi {
     const compare = extra?.before && extra.after ? `<label class="restore-compare"><span>Before</span><input type="range" min="0" max="100" value="50" aria-label="Compare before and after"><span>After</span><figure><img class="before" src="${extra.before}" alt="Before cleaning"><img class="after" src="${extra.after}" alt="After cleaning"></figure></label>` : '';
     const detailGrid = extra?.cells;
     const details = detailGrid ? `<div class="catalogue-card"><b>Catalogue card</b><div class="restore-detail-tiles">${detailGrid.cells.map((cell, i) => `<figure><div style="background-image:url('${this.host.base}${a.file}');background-size:${detailGrid.cols * 100}% ${detailGrid.rows * 100}%;background-position:${(cell % detailGrid.cols) / (detailGrid.cols - 1) * 100}% ${Math.floor(cell / detailGrid.cols) / (detailGrid.rows - 1) * 100}%" role="img" aria-label="Detail ${i + 1}"></div><figcaption>${i + 1}</figcaption></figure>`).join('')}</div></div>` : '';
-    const reward = `<section class="restore-reward"><h2>${restored ? 'Painting restored' : `${STEP_NAMES[step]} complete`}</h2><div class="restore-stamp">${stamp}</div><figure class="restore-preview"><img src="${this.host.base}${a.file}" alt="${safe(a.title)}"></figure>${compare}${details}${a.facts?.[0] ? `<p>${safe(a.facts[0])}</p>` : ''}${restored ? `${second}<p>Museum: ${safe(a.museum ?? 'Not listed')}.</p>` : ''}<div class="row">${state.ready > 0 && done < RESTORED ? '<button class="quiet" id="restore-next">Next step</button>' : ''}<button class="quiet" id="restore-reward-gallery">Gallery label</button><button class="big-btn" id="restore-done">Done</button></div></section>`;
+    const reward = `<section class="restore-reward"><h2>${restored ? 'Painting restored' : `${STEP_NAMES[step]} complete`}</h2><div class="restore-stamp">${stamp}</div><figure class="restore-preview"><img src="${this.host.base}${a.file}" alt="${safe(a.title)}"></figure>${compare}${extra?.notes?.length ? `<ul class="restore-notes">${extra.notes.map((n) => `<li>${safe(n)}</li>`).join('')}</ul>` : ''}${details}${a.facts?.[0] ? `<p>${safe(a.facts[0])}</p>` : ''}${restored ? `${second}<p>Museum: ${safe(a.museum ?? 'Not listed')}.</p>` : ''}<div class="row">${state.ready > 0 && done < RESTORED ? '<button class="quiet" id="restore-next">Next step</button>' : ''}<button class="quiet" id="restore-reward-gallery">Gallery label</button><button class="big-btn" id="restore-done">Done</button></div></section>`;
     this.host.card(reward, this.solid);
     const range = document.querySelector<HTMLInputElement>('.restore-compare input');
     range?.addEventListener('input', () => { const after = document.querySelector<HTMLElement>('.restore-compare .after'); if (after) after.style.clipPath = `inset(0 ${100 - Number(range.value)}% 0 0)`; });

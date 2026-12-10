@@ -50,6 +50,15 @@ button.plainbtn.restored:hover .hung::after, button.plainbtn.restored:focus-visi
 .clean-stage { width: 100%; min-height: 150px; margin: 10px auto; background: #282421; border: 6px solid #63482f; box-shadow: inset 0 0 0 2px #9d8057, 0 4px 10px #0005; }
 .clean-canvas { display: block; max-width: 100%; margin: 0 auto; cursor: crosshair; touch-action: none; }
 #clean-auto[aria-pressed="true"] { outline: 2px solid var(--gold, #f2c94c); }
+.clean-stage { position: relative; }
+.clean-canvas.scalpel { cursor: pointer; }
+.clean-tools { display: flex; justify-content: center; gap: 8px; margin: 6px 0 0; }
+.clean-tools button[aria-pressed="true"] { outline: 2px solid #8a6a2a; background: #f2c94c; color: #2a2010; }
+.cotton-pile { position: absolute; right: 6px; bottom: 4px; display: flex; flex-wrap: wrap-reverse; width: 64px; gap: 1px; pointer-events: none; }
+.cotton-pile i { width: 14px; height: 12px; border-radius: 50% 45% 50% 40%; background: radial-gradient(circle at 40% 35%, #fffaf0, hsl(34 calc(var(--tone) * 60%) calc(92% - var(--tone) * 45%)) 70%); box-shadow: 0 1px 2px #0006; transform: rotate(var(--turn)); animation: cotton-drop .3s ease-out; }
+@keyframes cotton-drop { from { transform: translateY(-16px) rotate(var(--turn)); opacity: 0; } }
+.restore-notes { width: min(460px, 95%); margin: 10px auto; padding: 0 0 0 18px; text-align: left; }
+body.calm .cotton-pile i { animation: none; }
 .find-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(150px, .7fr); gap: 16px; align-items: center; margin: 14px 0; }
 .find-wrap { position: relative; touch-action: none; -webkit-user-select: none; user-select: none; }
 .find-board { position: relative; width: 100%; aspect-ratio: 1.5; overflow: hidden; border: 5px solid #694a2c; box-shadow: 0 4px 9px #0006; }
@@ -111,6 +120,9 @@ body.calm button.plainbtn.restored:hover .hung::after, body.calm button.plainbtn
   .restore-thumb { border-width: 3px; }
   .find-layout { grid-template-columns: minmax(0, 1.3fr) minmax(100px, .8fr); gap: 8px; }
   .find-card { padding: 5px; }
+  .clean-step > p:first-of-type { margin: 4px 0; font-size: 14px; }
+  .clean-tools { margin: 2px 0 0; }
+  .clean-tools button { min-height: 34px; padding: 4px 14px; }
   .loupe { width: clamp(84px, 34%, 120px); border-width: 5px; }
   .restore-progress { flex-wrap: wrap; }
   .restore-progress .restore-meter { min-width: 44%; }

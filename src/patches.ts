@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.87', date: '10 December 2026', title: 'A scalpel and a signature',
+    notes: [
+      'Old varnish no longer covers a painting evenly. Each painting has its own: smoke in a band across the top, patches, dirt around the edges, or a heavy corner. There is less to rub, and the rest melts away a little sooner.',
+      'A scalpel joins the swab. Tap a dark crust with it a few times and it cracks off in one chip; the swab hardly moves crusts now.',
+      'A long, steady stroke with the swab glows and lifts faster, and the hiss rises with it. A stop ends it.',
+      'The painter\'s signature is hidden under the thickest varnish, and shines when you uncover it. Used cotton piles up beside the painting.',
+      'On a keyboard, Space taps with the scalpel and T changes the tool.',
+    ],
+  },
+  {
     version: 'v0.86', date: '10 December 2026', title: 'A loupe for the details',
     notes: [
       'Find the details now has a brass loupe that magnifies the painting under it. Its rim warms as it nears the place a close-up came from and turns gold over it, with a soft note that rises as you get closer.',

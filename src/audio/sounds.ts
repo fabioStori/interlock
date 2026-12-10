@@ -107,6 +107,10 @@ export const sounds = {
   boost: () => tone(400, 0, 0.3, 0.14, 'triangle', 2.5),
   /** A crust of old varnish cracks off. */
   flake: () => knock(vary(3600, 0.2), 0.03, 0.22),
+  /** The scalpel taps a crust: a dry tick, higher with each tap (1 to 3). */
+  tap: (n: number) => { knock(vary(1800 + n * 500, 0.06), 0.025, 0.4); knock(260, 0.04, 0.3); },
+  /** A whole crust cracks off in one chip. */
+  crack: () => { knock(4200, 0.03, 0.5); knock(900, 0.06, 0.6); knock(180, 0.12, 0.8); tone(note(9, 392), 0.03, 0.25, 0.035, 'triangle'); },
   /** A wrong place in Find the details: soft, it costs nothing. */
   miss: () => knock(500, 0.05, 0.25),
   /** The loupe nears a detail: a soft note, higher the closer it is (level 0 to 4). */
