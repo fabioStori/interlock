@@ -191,15 +191,17 @@ test('past the goal the painting completes itself, and a win is kept when it is 
   await page.evaluate(() => { const r = (window as any).__game.round; r.spec.target = r.score + 1; });
   const win = async () => { await slam(page); const at = await page.evaluate(() => { const { round: r, view: v } = (window as any).__game; return { settled: r.settled, loose: r.loose().length, gliding: v.gliding }; }); expect(at).toMatchObject({ settled: true, loose: 0 }); expect(at.gliding).toBeGreaterThan(1); };
   await win();
-  expect(await page.locator('#banner').textContent()).toContain('Goal reached!');
-  expect(await page.locator('#levels .past').count()).toBe(3);
-  await page.waitForTimeout(1200);
-  await shot(page, 'c4b-gliding');
+  // Read at once: on a slow machine the painting can complete itself within a second or two, and clear the save.
   const score = (await state(page)).score, save = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!));
   expect(save.resume.score).toBe(score);
+  expect(await page.locator('#banner').textContent()).toContain('Goal reached!');
+  expect(await page.locator('#levels .past').count()).toBe(3);
+  // The table is stopped as the ending starts: on a slow machine it would be over before the test could leave it.
   await page.waitForFunction(() => {
     const view = (window as any).__game.view;
-    return view.varnish || view.revealing; // WebKit uses the drawn reveal when WebGL is unavailable.
+    if (!(view.varnish || view.revealing)) return false; // WebKit uses the drawn reveal when WebGL is unavailable.
+    view.app.ticker.stop();
+    return true;
   });
   await shot(page, 'c4c-varnish');
   // Left before the result: the goal comes from the address here, so it is lowered to what was reached.

@@ -3,6 +3,12 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.81', date: '9 December 2026', title: 'Checks for slow machines',
+    notes: [
+      'Behind the scenes: the browser checks now allow for the machines that run them, which have no graphics card. Nothing changes at the table.',
+    ],
+  },
+  {
     version: 'v0.80', date: '7 December 2026', title: 'The visitors leave',
     notes: [
       'The Monet Family is no longer a boss, and visitors no longer stand before the canvas. Its lesson is gone too.',
