@@ -33,6 +33,7 @@ import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, d
 import { gain as gainRestore, doneOf, share as restoreShare } from './core/restore';
 import { RestorationUi } from './restore-ui';
 import { museumCard } from './trials';
+import { Museum } from './museum/ui';
 import { Fx } from './view/fx';
 import { FRAME_ORDER, FRAMES, isLook, LOOKS, paletteFrom, unlocked, wear, type Mine, type Worn } from './view/looks';
 import { loadImage, overpainted, preparePicture, type Picture } from './view/picture';
@@ -257,7 +258,7 @@ async function main(): Promise<void> {
             sounds.glint();
             const strip = document.getElementById('restore-strip');
             strip?.classList.remove('glint'); void strip?.offsetWidth; strip?.classList.add('glint');
-            if (firstTip('restore-ready')) tip('restore-ready', 'A <b>restoration step</b> is ready. Spend it on a painting in your gallery from the pause card, the shop or the menu.');
+            if (firstTip('restore-ready')) tip('restore-ready', 'A <b>restoration step</b> is ready. Spend it at the studio table: <b>Museum</b> on the menu.');
           }
           updateRestoreStrip();
         }
@@ -558,10 +559,21 @@ async function main(): Promise<void> {
     art, base, card, get: () => restoration, keep: (s) => { restoration = s; keepRestore(s); updateRestoreStrip(); },
     hung: gallery,
   });
+  const museum = new Museum({
+    art, base, hung: gallery, ready: () => restoration.ready,
+    restore: (back) => restorationUi.open(() => { restorationUi.close(); closeCard(); back(); }, true),
+    label: (id, back) => {
+      const a = art.find((x) => x.id === id), hung = gallery();
+      if (!a || !hung[id]) { back(); return; }
+      card(labelHtml(a, hung[id]!, base, framed()[id], doneOf(restoration, id), restoration.ready, restoration.pieces, restoration.paintings[id]), true);
+      $('back').onclick = () => { closeCard(); back(); };
+      $('back').focus({ preventScroll: true });
+    },
+    leave: () => title(),
+  });
 
   const host: Host = {
     view, art, base, card, banner, begin, stop, shop, drawLevels, title, once,
-    restore: (returnTo) => restorationUi.open(returnTo), restoreReady: () => restoration.ready,
     show: (r, m) => { mode = m; run = r; drawCards(); fit(); },
   };
   const camp = new CampaignUi(host), own = new CustomUi(host);
@@ -717,6 +729,7 @@ async function main(): Promise<void> {
   function newCampaign(): void { unlockAudio(); mode = 'campaign'; camp.fresh(randomSeed(), true); }
   function title(): void {
     const best = stored(BEST, 0), furthest = stored(FURTHEST, 0), save = camp.saved(), played = dailyLog(dayKey(new Date()));
+    museum.close();
     duo.end();
     halt();
     mode = 'arcade';
@@ -732,7 +745,7 @@ async function main(): Promise<void> {
         <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
         <button class="mode" id="go"><b>Arcade</b><span>${best ? `Quick rounds, more pieces each time. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : 'Quick rounds, more pieces each time. One miss ends it'}</span></button>
         <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
-      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="restore-menu"><b>Restoration</b><span>${restoration.ready} ready</span></button><button id="looks">Looks</button><button id="prefs">Settings</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
+      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="museum-menu"><b>Museum</b><span>${restoration.ready ? `${restoration.ready} ready at the table` : 'Walk through your paintings'}</span></button><button id="looks">Looks</button><button id="prefs">Settings</button>${twists().has('museum') ? '<button id="museum">Museum</button>' : ''}</div>
       <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
     $('log').onclick = async () => {
       const log = JSON.stringify(playRecord(VERSION));
@@ -744,7 +757,7 @@ async function main(): Promise<void> {
     $('custom').onclick = () => { unlockAudio(); own.form(); };
     $('duo').onclick = () => { unlockAudio(); duo.setup(); };
     $('learn').onclick = tutorMenu;
-    $('restore-menu').onclick = () => restorationUi.open(title, true);
+    $('museum-menu').onclick = () => { closeCard(); museum.open(); };
     $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
     $('hall').onclick = () => hall();
     document.getElementById('book')?.addEventListener('click', () => {
@@ -797,7 +810,6 @@ async function main(): Promise<void> {
       card(labelHtml(a, hung[id]!, base, framed()[id], doneOf(restoration, id), restoration.ready, restoration.pieces, restoration.paintings[id]));
       $('card').scrollTop = 0;
       $('back').onclick = back;
-      document.getElementById('restore-label')?.addEventListener('click', () => restorationUi.open(draw, true, id));
       $('back').focus({ preventScroll: true });
     };
     draw();
@@ -836,16 +848,14 @@ async function main(): Promise<void> {
   });
 
   function shop(o: ShopOptions): () => void {
-    let first = true, restoreReturn = false;
+    let first = true;
     const draw = () => {
-      if (!first && !document.getElementById('slots') && !restoreReturn) return; // the shop was left
-      restoreReturn = false;
-      const html = shopHtml(run, { counter: o.counter(), title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign, restore: o.restore ? o.restoreReady?.() : undefined });
+      if (!first && !document.getElementById('slots')) return; // the shop was left
+      const html = shopHtml(run, { counter: o.counter(), title: o.title, rows: o.rows, next: o.next(), button: o.button, rerollCost: o.rerollCost(), gift: o.gift(), campaign: o.campaign });
       if (first) { card(html); $('card').onclick = pick; } else $('card').innerHTML = html;
       first = false;
       $('reroll').onclick = () => { if (o.ask) { o.ask('reroll', ''); return; } o.reroll(); sounds.pick(); o.changed?.(); draw(); };
       $('go').onclick = () => { if (!starting) o.leave(); };
-      document.getElementById('restore-open')?.addEventListener('click', () => { const top = $('card').scrollTop; restoreReturn = true; o.restore?.(() => { restoreReturn = true; draw(); $('card').scrollTop = top; }); });
       if (o.quit) $('quit').onclick = o.quit;
       sortable($('slots'), '[data-tool]', '.grab', (from, to, keys) => {
         if (o.ask) { o.ask('move', `${from},${to}`); return; }
@@ -961,12 +971,11 @@ async function main(): Promise<void> {
     if (s && !quiet) s.send({ t: 'pause', on: true });
     const leave = mode === 'campaign' ? 'Save and quit' : s ? (s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit') : 'Quit';
     const drawPause = () => {
-      card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${rulesOf() ? `<details class="how lessons"${rules ? ' open' : ''}><summary>This painting’s rules, in pictures</summary>${rulesOf()}</details>` : ''}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button>${restoration.ready > 0 && mode !== 'duo' ? `<button class="quiet" id="restore-pause">Restoration<small>${restoration.ready} ready</small></button>` : ''}<button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
+      card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${rulesOf() ? `<details class="how lessons"${rules ? ' open' : ''}><summary>This painting’s rules, in pictures</summary>${rulesOf()}</details>` : ''}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>${settings()}`, true); // opaque, so pausing gives no free look
       $('go').onclick = () => resume();
       $('quit').onclick = mode === 'campaign' ? camp.quit : s ? () => duo.leave() : title;
       bindSettings($('card'));
       if (s) duo.bindPause($('card'));
-      $('card').querySelector<HTMLElement>('#restore-pause')?.addEventListener('click', () => restorationUi.open(drawPause, true));
       $('go').focus();
     };
     drawPause();

@@ -11,9 +11,8 @@
 @keyframes restore-glint { 50% { box-shadow: 0 0 18px #f3d374, inset 0 0 0 2px #ffe7a1; } }
 
 .restore-room, .restore-step, .restore-reward { text-align: center; }
-.menu .extras #restore-menu { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.menu .extras #restore-menu span { max-width: 190px; font-size: calc(10px * var(--ts, 1)); line-height: 1.15; opacity: .78; }
-#restore-open small, #restore-pause small { display: block; margin-top: 3px; font-size: calc(10px * var(--ts, 1)); opacity: .78; }
+.menu .extras #museum-menu { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.menu .extras #museum-menu span { max-width: 190px; font-size: calc(10px * var(--ts, 1)); line-height: 1.15; opacity: .78; }
 .restore-room > header { display: flex; align-items: center; gap: 16px; text-align: left; }
 .restore-room > header > div:first-child { flex: 1 1 auto; }
 .restore-room > header p { margin: 2px 0 0; opacity: .82; }

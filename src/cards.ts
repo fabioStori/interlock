@@ -321,7 +321,7 @@ export function adviceFor(r: Round, run: Run): string | null {
 
 /** Something sold over the counter, at any visit. */
 export interface Service { id: 'sitting' | 'lift'; name: string; text: string; price: number; /** Why there is nothing more to buy. */ done: string | null }
-export interface ShopView { title: string; rows: string; next: string; button: string; rerollCost: number; gift: readonly string[]; campaign: boolean; counter: readonly Service[]; restore?: number }
+export interface ShopView { title: string; rows: string; next: string; button: string; rerollCost: number; gift: readonly string[]; campaign: boolean; counter: readonly Service[] }
 
 const price = (cost: number, coins: number): string => `<span class="price ${cost > coins ? 'dear' : ''}">$${cost}</span>`;
 export function shopHtml(run: Run, v: ShopView): string {
@@ -365,7 +365,7 @@ export function shopHtml(run: Run, v: ShopView): string {
       <section class="zone bench"><h3>Your supplies <small>one use each; buy the same again for a level higher</small></h3><ul class="supplies">${supplies}</ul></section>
     </div>
     <div class="next">${v.next}</div>
-    <div class="row foot-row"><button class="quiet" data-guide>Guide</button>${v.campaign ? `${v.restore ? `<button class="quiet" id="restore-open">Restoration<small>${v.restore} ready</small></button>` : ''}<button class="quiet" id="quit">Save and quit</button>` : ''}<button class="quiet" id="reroll" title="Draws two new shelves" ${run.coins < v.rerollCost ? 'disabled' : ''}>New shelves ${v.rerollCost ? `$${v.rerollCost}` : 'free'}</button><button class="big-btn" id="go">${v.button}</button></div></div>`;
+    <div class="row foot-row"><button class="quiet" data-guide>Guide</button>${v.campaign ? `<button class="quiet" id="quit">Save and quit</button>` : ''}<button class="quiet" id="reroll" title="Draws two new shelves" ${run.coins < v.rerollCost ? 'disabled' : ''}>New shelves ${v.rerollCost ? `$${v.rerollCost}` : 'free'}</button><button class="big-btn" id="go">${v.button}</button></div></div>`;
 }
 
 // ---- arcade
@@ -463,7 +463,7 @@ export function labelHtml(a: Art, frame: Frame, base: string, step = 0, done = 0
   const closeups = details ? `<div class="restore-detail-tiles">${details.cells.map((cell, i) => `<figure><div style="background-image:url('${base}${a.file}');background-size:${details.cols * 100}% ${details.rows * 100}%;background-position:${(cell % details.cols) / (details.cols - 1) * 100}% ${Math.floor(cell / details.cols) / (details.rows - 1) * 100}%" role="img" aria-label="Found detail ${i + 1}"></div></figure>`).join('')}</div>` : '';
   return `<h2>${esc(a.title)}</h2><p class="which">${esc(a.artist)}, ${esc(a.date)}</p><figure class="hung close ${frame}${f.fig}"><img src="${base}${a.file}" alt=""${f.img}></figure>${wallLabel(a, frame === 'gold' || restored)}
     ${done ? `<aside class="label restore-label"><b class="kicker">Restoration</b><div class="restore-marks">${[...RESTORE_STEPS.slice(0, done).map((s) => STEP_MARKS[s]), ...(restored ? ['Restored'] : [])].map((x) => `<span>${x}</span>`).join('')}</div>${closeups}${restored ? `<p>Museum: ${esc(a.museum ?? 'Not listed')}.</p>` : ''}</aside>` : ''}
-    ${!restored ? (ready ? `<p><button class="quiet" id="restore-label">Restore: ${next}</button></p>` : `<p class="which">Next step: ${next}. Place ${Math.max(0, 40 - pieces)} more ${40 - pieces === 1 ? 'piece' : 'pieces'}.</p>`) : ''}
+    ${!restored ? (ready ? `<p class="which">A step is ready: ${next}, at the studio table in the Museum.</p>` : `<p class="which">Next step: ${next}. Place ${Math.max(0, 40 - pieces)} more ${40 - pieces === 1 ? 'piece' : 'pieces'}.</p>`) : ''}
     ${step ? `<p class="which">In the ${STEP_FRAMES[step - 1]!.name} frame: hung at Step ${step}</p>` : ''}
     <p class="which">Hangs in: ${COLLECTIONS.filter((c) => c.tag && a.tags?.includes(c.tag)).map((c) => esc(c.name)).join(', ') || 'The whole gallery'}</p>
     <div class="row"><button class="big-btn" id="back">Back to the gallery</button></div>`;

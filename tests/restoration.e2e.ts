@@ -13,7 +13,15 @@ async function open(page: Page, ready = readySave, hung: Record<string, 'gold' |
   }, { restore: ready, hung });
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
-  await expect(page.locator('#restore-menu')).toBeVisible();
+  await expect(page.locator('#museum-menu')).toBeVisible();
+}
+
+/** Restoration opens at the studio table in the museum. */
+async function table(page: Page): Promise<void> {
+  await page.click('#museum-menu');
+  await page.click('[data-go="table"]');
+  await expect(page.locator('#museum-use')).toContainText('Restore', { timeout: 15_000 });
+  await page.click('#museum-use');
 }
 
 async function started(page: Page): Promise<void> {
@@ -48,7 +56,7 @@ test('restores a painting through cleaning and details', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize(DESK);
   await open(page);
-  await page.click('#restore-menu');
+  await table(page);
   await page.locator('[data-restore-painting="irises"]').click();
   await page.click('#clean-auto');
   await expect(page.locator('.restore-stamp')).toHaveText('Cleaned', { timeout: 60_000 });
@@ -67,24 +75,22 @@ test('restores a painting through cleaning and details', async ({ page }) => {
   await expect(page.locator('#back')).toBeVisible();
   await expect(page.locator('#card')).toContainText('Details found');
   await page.click('#back');
-  await expect(page.locator('#restore-menu')).toBeVisible();
+  await expect(page.locator('#overlay')).toBeHidden();
+  await expect(page.locator('#museum-world')).toBeVisible();
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!));
   expect(state.ready).toBe(1);
   expect(state.paintings.irises.done).toBe(2);
   expect(state.paintings.irises.details.cells).toHaveLength(3);
 });
 
-test('pause opens Restoration and returns to the stopped game', async ({ page }) => {
+test('the pause card no longer opens Restoration: it is done at the table', async ({ page }) => {
   await open(page, { ...readySave, ready: 1 });
   await page.click('#custom');
   await page.click('#go');
   await started(page);
   await page.click('#pause');
-  const clock = await page.locator('#clock').textContent();
-  await page.click('#restore-pause');
-  await page.click('#restore-back');
   await expect(page.locator('#card')).toContainText('Paused');
-  await expect(page.locator('#clock')).toHaveText(clock!);
+  await expect(page.locator('#restore-pause')).toHaveCount(0);
   await page.click('#go');
   await expect(page.locator('#overlay')).toBeHidden();
 });
@@ -93,7 +99,7 @@ test('the room and both Restoration steps fit an upright phone', async ({ page }
   await page.setViewportSize(PHONE);
   await open(page, { pieces: 0, ready: 1, paintings: { sunflowers: { done: 1 }, 'wheat-field': { done: 3 } } }, { irises: 'gold', sunflowers: 'gold', 'wheat-field': 'patched' });
   await expect(page.locator('[data-restore-painting="wheat-field"]')).toHaveCount(0); // Mend the canvas, done in an old save, reads as restored
-  await page.click('#restore-menu');
+  await table(page);
   await expect(page.locator('.restore-room')).toBeVisible();
   for (const [id, step] of [['irises', 'Clean the varnish'], ['sunflowers', 'Find the details']] as const) {
     await page.locator(`[data-restore-painting="${id}"]`).click();
@@ -110,7 +116,7 @@ test('the room and both Restoration steps fit an upright phone', async ({ page }
 test('phone keyboard scrubbing lifts varnish and leaving keeps the step ready', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await open(page, { pieces: 0, ready: 1, paintings: {} });
-  await page.click('#restore-menu');
+  await table(page);
   await page.locator('[data-restore-painting="irises"]').click();
   const canvas = page.locator('.clean-canvas');
   await expect(canvas).toBeVisible();

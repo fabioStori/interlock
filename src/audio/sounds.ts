@@ -117,6 +117,10 @@ export const sounds = {
   warm: (level: number) => tone(note(level * 2 + 3, 392), 0, 0.16, 0.03, 'sine'),
   /** A brass pin goes in: a light tap, then a wooden tock. */
   pin: () => { knock(2400, 0.02, 0.35); knock(320, 0.09, 0.7); tone(note(7, 392), 0.02, 0.3, 0.04, 'triangle'); },
+  /** A footstep on the museum's wooden floor. */
+  step: () => knock(vary(190, 0.12), 0.035, 0.12),
+  /** Into another room of the museum. */
+  room: () => tone(note(5, 392), 0, 0.22, 0.025, 'sine'),
   /** A stamp on a gallery label. */
   stamp: () => { knock(140, 0.16, 1.1); knock(1200, 0.04, 0.35); },
 };

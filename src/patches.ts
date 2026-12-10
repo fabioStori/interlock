@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.88', date: '10 December 2026', title: 'The museum opens',
+    notes: [
+      'A Museum button on the menu opens your museum: walk through the entrance hall, the restoration studio and your collection, every hung painting on its wall.',
+      'Tap where you want to go, use the arrow keys or A and D (hold to keep walking), or a controller. E, Enter or a tap uses what you stand beside.',
+      'Restoration now happens at the studio table. The table glows when a step is ready, and you come back to the studio when you are done.',
+      'Stand beside a painting to read its label.',
+    ],
+  },
+  {
     version: 'v0.87', date: '10 December 2026', title: 'A scalpel and a signature',
     notes: [
       'Old varnish no longer covers a painting evenly. Each painting has its own: smoke in a band across the top, patches, dirt around the edges, or a heavy corner. There is less to rub, and the rest melts away a little sooner.',

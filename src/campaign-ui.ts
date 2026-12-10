@@ -34,8 +34,6 @@ export interface ShopOptions {
   reroll: () => void; leave: () => void; take?: (id: string) => boolean; quit?: () => void;
   /** After anything was bought, sold or moved. */
   changed?: () => void;
-  restore?: (returnToShop: () => void) => void;
-  restoreReady?: () => number;
   /** A shared shop: clicks are asked for here instead of done. */
   ask?: (what: ShopAsk, value: string) => void;
   /** After the shop was drawn. */
@@ -71,8 +69,6 @@ export interface Host {
   show: (run: Run, mode: Mode) => void;
   drawLevels: () => void;
   title: () => void;
-  restore: (returnTo: () => void) => void;
-  restoreReady: () => number;
   /** Runs one thing at a time, so a double click cannot start two. */
   once: (job: () => Promise<void>) => void;
 }
@@ -404,7 +400,7 @@ export class CampaignUi {
     const c = this.c!;
     sounds.cash();
     this.host.shop({
-      campaign: true, title: 'Shop', rows: '', button: 'Next painting', restore: (returnToShop) => this.host.restore(returnToShop), restoreReady: this.host.restoreReady,
+      campaign: true, title: 'Shop', rows: '', button: 'Next painting',
       next: () => {
         const i = c.nextIndex, b = c.boss(i);
         return `${routeHtml(c)}<p>Next: <b>painting ${i + 1} of ${STANDARD.length}</b>${b ? `. Boss: <b>${esc(b.name)}</b>. ${esc(b.text)}` : ''}.</p>`;
