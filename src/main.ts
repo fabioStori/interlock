@@ -255,7 +255,7 @@ async function main(): Promise<void> {
     const closing = events.some((e) => e.type === 'level' || e.type === 'end');
     for (const e of events) {
       if (e.type === 'slam') {
-        if (mode === 'campaign' || mode === 'arcade' || mode === 'custom') {
+        if (mode === 'campaign' || mode === 'arcade' || mode === 'custom' || mode === 'duo') {
           const previous = restoration, before = restoration.ready;
           restoration = gainRestore(restoration, e.pieces.length);
           if (restoration !== previous) keepRestore(restoration);

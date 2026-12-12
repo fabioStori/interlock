@@ -3,6 +3,14 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.96', date: '12 December 2026', title: 'Two players count like one',
+    notes: [
+      'Playing with a second player now moves your museum on just as playing alone does: the pieces placed ready restoration steps, and a campaign for two can bring a letter in the mail and opens the museum\'s doors.',
+      'On two devices, each device counts for its own museum.',
+      'This is the first step toward a friend joining your own campaign, instead of a separate campaign for two.',
+    ],
+  },
+  {
     version: 'v0.95', date: '12 December 2026', title: 'Setting and tacking',
     notes: [
       'Two new restoration treatments join the pool, done before cleaning, as a restorer would.',

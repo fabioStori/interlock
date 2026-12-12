@@ -19,7 +19,7 @@ import { bindKeys, keysHtml } from './keys';
 import { levelOver, paintingOver, snapshot, step } from './levels';
 import { cleanCode, netHost, netJoin, newCode, qrSvg, tabHost, tabJoin, type Link, type Room } from './net';
 import * as ask from './params';
-import { bossDown, hang, keepPast, openPresets, paintbox, store, stored, winIn } from './store';
+import { bossDown, hang, keepPast, letterAfterCampaign, openPresets, paintbox, store, stored, winIn } from './store';
 import { dayKey } from './core/daily';
 import { isStart, startOf, type StartId } from './core/starts';
 import { commissioned, commissionHtml, commissionResult, extrasFor } from './twists-ui';
@@ -683,10 +683,11 @@ export class DuoUi {
     let first = false;
     if (this.counted !== c.seed) {
       this.counted = c.seed;
+      letterAfterCampaign();
       keepPast({ day: dayKey(new Date()), collection: theme.id, begun: c.start ?? 'bare', rules: `${difficultyOf(c.rules).name}, for two`, reached: met.length, won: !!o.won, score: c.score, tools: [...c.run.curios] });
       first = !!o.won && !!theme.tag && winIn(theme.id);
     }
-    const counts = `<p class="which">Counted on this device: the paintings hung go to your gallery, the bosses beaten to your paintbox points${o.won && theme.tag ? ', and the collection won to the Exhibition' : ''}. It is listed among your past campaigns.</p>${first ? `<div class="unlock big"><div><b>Collection won: ${esc(theme.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}`;
+    const counts = `<p class="which">Counted on this device just as a campaign alone: the paintings hung go to your gallery, the pieces placed to your restoration steps, the bosses beaten to your paintbox points${o.won && theme.tag ? ', and the collection won to the Exhibition' : ''}. The mail may bring a letter, and the museum opens its doors. It is listed among your past campaigns.</p>${first ? `<div class="unlock big"><div><b>Collection won: ${esc(theme.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}`;
     const wall = `<div class="wall">${met.map((h) => { const a = c.art.find((x) => x.id === h.id); return a ? `<figure class="hung ${h.gold ? 'gold' : 'patched'}"><img src="${this.host.base}${a.file}" alt="${esc(a.title)}"></figure>` : ''; }).join('')}</div>`;
     const text = o.won
       ? `${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.`

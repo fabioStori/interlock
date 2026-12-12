@@ -375,8 +375,8 @@ test('a campaign for two counts on this device: listed among past campaigns, and
   await page.click('[data-door="0"]');
   await page.click('#lesson-ok');
   await started(page);
-  await slam(page);
-  await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 30000 });
+  // Each level's clock waits for a grab, so keep placing until the one-second levels have run out.
+  await expect.poll(async () => { if (await page.evaluate(() => (window as any).__game.round.over)) return true; await slam(page); return false; }, { timeout: 45000, intervals: [500] }).toBe(true);
   await page.waitForSelector('#card .which:has-text("Counted on this device")', { timeout: 15000 });
   await shot(page, 'duo-counted');
   const past = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.past') ?? '[]'));
