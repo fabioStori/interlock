@@ -142,7 +142,16 @@ body.calm button.plainbtn.restored:hover .hung::after, body.calm button.plainbtn
 .retouch-paints button b { font-size: 11px; letter-spacing: 1px; color: #f2c94c; min-height: 12px; }
 .retouch-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .retouch-tools button { min-height: 40px; }
+/* setting and tacking */
+.set-board, .tack-board { display: block; max-width: 100%; max-height: min(56vh, 520px); width: auto; height: auto; margin: 10px auto; border: 6px solid #63482f; box-shadow: inset 0 0 0 2px #9d8057, 0 4px 10px #0005; touch-action: manipulation; }
+.set-board { cursor: pointer; }
+.tack-board { border: 0; cursor: pointer; user-select: none; -webkit-user-select: none; }
+#tack-slower[aria-pressed="true"] { outline: 2px solid #8a6a2a; background: #f2c94c; color: #2a2010; }
+.tack-step .restore-progress { width: min(420px, 100%); }
+#tack-hammer { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 @media (max-width: 720px) {
+  .set-board, .tack-board { max-height: 46vh; margin: 6px auto; }
+  .set-step > p:first-of-type, .tack-step > p:first-of-type { margin: 4px 0; font-size: 14px; }
   .report-body { grid-template-columns: 1fr; }
   .report-body .restore-preview { width: min(300px, 80%); margin: 0 auto; }
   .retouch-layout { grid-template-columns: 1fr; gap: 8px; }

@@ -4,9 +4,11 @@ import { esc, labelHtml, plural } from './cards';
 import type { Art } from './core/campaign';
 import { loadImage } from './view/picture';
 import { cleanVarnish, type Cleaning, type Tool } from './view/restore-clean';
-import { firstTip } from './store';
+import { firstTip, talkSettings } from './store';
 import { findDetails } from './restore-find';
 import { LOSSES, retouchLosses } from './restore-retouch';
+import { FLAKES, setFlakes } from './restore-set';
+import { tackCanvas } from './restore-tack';
 import { quality } from './view/quality';
 
 export interface RestorationHost {
@@ -124,6 +126,8 @@ export class RestorationUi {
     if (generation !== this.generation || this.selected !== id) return;
     if (step === 'clean') this.clean(a, img);
     else if (step === 'retouch') this.retouch(a, img);
+    else if (step === 'set') this.setPaint(a, img);
+    else if (step === 'tack') this.tack(a, img);
     else this.find(a, img);
   }
 
@@ -180,6 +184,24 @@ export class RestorationUi {
     document.querySelector<HTMLButtonElement>('[data-paint]')?.focus({ preventScroll: true });
   }
 
+  private setPaint(a: Art, img: HTMLImageElement): void {
+    const first = firstTip('restore-set');
+    this.host.card(`<section class="restore-step set-step"><h2>Set the lifting paint</h2><p>Flakes of paint are lifting and falling, slowly, like breathing. Press the warm spatula on each one while it lies flat. <b id="set-count">0 of ${FLAKES}</b></p><canvas class="set-board" tabindex="0" aria-label="${safe(a.title)}, with flakes of paint lifting"></canvas><div class="row"><button class="big-btn" id="set-press">Press the spatula</button></div><p id="set-status" class="small" role="status">${first ? 'Tap a flake as its shadow goes and it lies flat. Pressing while it is lifted crumples it a little.' : 'Tap a flake while it lies flat. The arrow keys choose one, Space presses.'}</p><div class="row">${this.backButton()}</div></section>`, this.solid);
+    const doing = setFlakes(document.querySelector<HTMLElement>('.set-step')!, img, seedOf(a.id), { done: (notes) => this.finishStep(a, 'set', { notes }) });
+    this.stopAttempt = () => doing.stop();
+    this.bindBack();
+    document.querySelector<HTMLCanvasElement>('.set-board')?.focus({ preventScroll: true });
+  }
+
+  private tack(a: Art, img: HTMLImageElement): void {
+    const first = firstTip('restore-tack'), settings = talkSettings();
+    this.host.card(`<section class="restore-step tack-step"><h2>Tack the canvas</h2><p>The canvas has come loose from its stretcher. Tap on the beat to drive in the marked tack; they go in on opposite sides in turn. <b id="tack-count">0 of 12</b></p><canvas class="tack-board" aria-label="${safe(a.title)}, loose on its stretcher"></canvas><div class="restore-progress"><span>Tension</span><div class="restore-meter"><i id="tack-meter"></i></div></div><div class="row"><button class="big-btn" id="tack-hammer">Hammer</button><button class="quiet" id="tack-slower" aria-pressed="false">Slower</button></div><p id="tack-status" class="small" role="status">${first ? 'Listen to the beat and watch the light. Tap the canvas, the Hammer button or Space just as it pulses.' : 'Tap on the beat: the canvas, Hammer or Space.'}</p><div class="row">${this.backButton()}</div></section>`, this.solid);
+    const doing = tackCanvas(document.querySelector<HTMLElement>('.tack-step')!, img, settings, { done: (notes) => this.finishStep(a, 'tack', { notes }) });
+    this.stopAttempt = () => doing.stop();
+    this.bindBack();
+    document.getElementById('tack-hammer')?.focus({ preventScroll: true });
+  }
+
   private detailScores(img: HTMLImageElement, cols: number, rows: number): number[] {
     const c = document.createElement('canvas'); c.width = cols * 16; c.height = rows * 16;
     const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(img, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data;
@@ -203,6 +225,10 @@ export class RestorationUi {
     document.getElementById('restore-reward-gallery')!.onclick = () => this.label(a.id, () => this.backToOrigin());
     document.getElementById('restore-done')!.onclick = () => this.backToOrigin();
     document.getElementById('restore-done')!.focus();
+    // a tap meant for the step (a hammer blow, a spatula press) must not land on the reward's buttons as they appear
+    const guarded = [...document.querySelectorAll<HTMLButtonElement>('.restore-reward .row button')];
+    for (const b of guarded) b.disabled = true;
+    window.setTimeout(() => { for (const b of guarded) b.disabled = false; document.getElementById('restore-done')?.focus(); }, 450);
   }
 
   private backToOrigin(): void { this.finish(); this.opened = false; document.body.classList.remove('restore-light'); this.returnTo(); }

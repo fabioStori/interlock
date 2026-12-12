@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.95', date: '12 December 2026', title: 'Setting and tacking',
+    notes: [
+      'Two new restoration treatments join the pool, done before cleaning, as a restorer would.',
+      'Set the lifting paint: flakes of paint lift and fall slowly, like breathing, each at its own pace. Press the warm spatula on each while it lies flat. A press while it is lifted crumples it a little.',
+      'Tack the canvas: a loose canvas goes back on its stretcher. Tap on the beat to drive each tack in straight, on opposite sides in turn, and watch the ripples flatten. Off-beat tacks go in crooked, and each gets one more tap at the end. "Slower" eases the beat.',
+      'A third of paintings need only cleaning and finding the details; the rest need one more treatment: setting, tacking or retouching. Paintings already begun keep the treatments they had.',
+    ],
+  },
+  {
     version: 'v0.94', date: '12 December 2026', title: 'Retouch the losses',
     notes: [
       'A new restoration treatment: Retouch the losses. Where paint has fallen away, the white ground shows through. Mix drops of real pigments, such as yellow ochre, vermilion or ultramarine, until the colour matches the paint around the loss, then dab it on.',

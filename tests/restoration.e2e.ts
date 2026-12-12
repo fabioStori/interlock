@@ -189,3 +189,30 @@ for (const [name, size] of [['desk', DESK], ['phone', PHONE]] as const) test(`re
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!));
   expect(state.paintings.sunflowers).toMatchObject({ done: 2, plan: ['clean', 'retouch', 'find'] });
 });
+
+for (const [name, size] of [['desk', DESK], ['phone', PHONE]] as const) test(`setting the lifting paint and tacking the canvas on ${name}`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(size);
+  await open(page, { pieces: 0, ready: 2, paintings: { sunflowers: { done: 0, plan: ['set', 'tack', 'clean'] } } }, { sunflowers: 'gold' });
+  await table(page);
+  await page.locator('[data-restore-painting="sunflowers"]').click();
+  await expect(page.locator('.report-steps li')).toHaveCount(3);
+  await page.click('#report-begin');
+  await expect(page.locator('.restore-step h2')).toHaveText('Set the lifting paint');
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && document.getElementById('restore-back')!.getBoundingClientRect().left >= 0);
+  expect(await fits()).toBe(true);
+  // a press on a lifted flake crumples it; after a few, the next press sets it anyway, so presses always finish
+  for (let i = 0; i < 25 && !(await page.locator('.restore-stamp').count()); i++) { await page.click('#set-press', { timeout: 1500 }).catch(() => {}); await page.waitForTimeout(60); }
+  await expect(page.locator('.restore-stamp')).toHaveText('Paint set');
+  await expect(page.locator('.restore-notes')).toContainText('of 5');
+
+  await page.click('#restore-next');
+  await expect(page.locator('.restore-step h2')).toHaveText('Tack the canvas');
+  expect(await fits()).toBe(true);
+  await page.waitForTimeout(1700); // the count-in
+  for (let i = 0; i < 30 && !(await page.locator('.restore-stamp').count()); i++) { await page.click('#tack-hammer', { timeout: 1500 }).catch(() => {}); await page.waitForTimeout(260); }
+  await expect(page.locator('.restore-stamp')).toHaveText('Tacked');
+  await expect(page.locator('.restore-notes')).toContainText('of 12');
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!));
+  expect(state.paintings.sunflowers).toMatchObject({ done: 2, plan: ['set', 'tack', 'clean'] });
+});
