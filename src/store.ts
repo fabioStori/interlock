@@ -222,8 +222,15 @@ export const keepLetters = (l: Letters): void => store(MUSEUM, { ...stored<objec
 /** The great hall's wall: a painting id or null for each place. */
 export const salon = (): (string | null)[] => readSalon(stored<{ salon?: unknown }>(MUSEUM, {}).salon);
 export const keepSalon = (wall: readonly (string | null)[]): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), salon: wall });
-/** A campaign ended: the next letter may come. */
-export const letterAfterCampaign = (): void => { const was = letters(), now = deliver(was); if (now !== was) keepLetters(now); };
+/** The front doors can open for an hour: once after each campaign. */
+export const doorsReady = (): boolean => stored<{ doors?: unknown }>(MUSEUM, {}).doors !== false;
+const keepDoors = (open: boolean): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), doors: open });
+/** What the visitors have left in the donation box, in all. */
+export const donations = (): number => { const n = stored<{ box?: unknown }>(MUSEUM, {}).box; return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+/** An opening hour is over: the doors stay shut until the next campaign, and the box holds what was given. */
+export const hourDone = (given: number): void => { store(MUSEUM, { ...stored<object>(MUSEUM, {}), box: donations() + Math.max(0, Math.floor(given)) }); keepDoors(false); };
+/** A campaign ended: the next letter may come, and the doors can open again. */
+export const letterAfterCampaign = (): void => { const was = letters(), now = deliver(was); if (now !== was) keepLetters(now); keepDoors(true); };
 /** What the letters can check, as things stand. */
 export function letterFacts(): Facts {
   const g = gallery(), r = restoreState();

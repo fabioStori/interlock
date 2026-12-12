@@ -90,10 +90,12 @@ test('the stairs lead to the rooms upstairs, a plaque tells its collection, and 
   await expect(page.locator('#overlay')).toBeHidden();
   // back down to the door by the stairs, then along to the desk
   await page.click('[data-go="door"]');
-  await expect(page.locator('#museum-use')).toContainText('Leave for the menu', { timeout: 20_000 });
-  await page.keyboard.down('ArrowRight');
-  await expect(page.locator('#museum-use')).toContainText('Open the catalogue', { timeout: 10_000 });
-  await page.keyboard.up('ArrowRight');
+  await expect(page.locator('#museum-use')).toContainText('Ring the bell', { timeout: 20_000 });
+  // short steps right, so a slow machine cannot carry the curator past the desk
+  for (let i = 0; i < 40 && !(await page.locator('#museum-use').textContent())?.includes('Open the catalogue'); i++) {
+    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(90); await page.keyboard.up('ArrowRight'); await page.waitForTimeout(160);
+  }
+  await expect(page.locator('#museum-use')).toContainText('Open the catalogue');
   await page.keyboard.press('Enter');
   await expect(page.locator('#card')).toContainText('Irises');
   await page.click('#home');
@@ -182,4 +184,33 @@ test('on a phone, a painting beside one by the same painter is joined to it, and
   expect((await wallOf(page))[15]).toBeNull();
   await expect(page.locator('#museum-use')).toContainText('Hang a painting');
   await context.close();
+});
+
+test('the bell opens the doors for an hour: visitors come in, closing early shows the tally, and the doors stay shut until a campaign', async ({ browser }) => {
+  for (const phone of [false, true]) {
+    const context = await browser.newContext(phone ? { viewport: PHONE, hasTouch: true, isMobile: true } : { viewport: DESK });
+    const page = await context.newPage();
+    await open(page);
+    await page.click('[data-go="door"]');
+    await expect(page.locator('#museum-use')).toContainText('Ring the bell', { timeout: 15_000 });
+    await expect(page.locator('#museum-use')).toContainText('Open the doors for an hour');
+    await page.click('#museum-use');
+    await expect(page.locator('.museum-clock')).toContainText('Open · 2:', { timeout: 5_000 });
+    await expect(page.locator('.museum-clock')).toContainText('1 visitor', { timeout: 10_000 });
+    const box = await page.locator('.museum-clock').boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual((phone ? PHONE : DESK).width);
+    await expect(page.locator('#museum-use')).toContainText('Close the doors');
+    await page.click('#museum-use');
+    await expect(page.locator('#card h2')).toHaveText('The opening hour');
+    await expect(page.locator('#card')).toContainText('came in');
+    await expect(page.locator('#card')).toContainText('donation box');
+    await page.click('#back');
+    await expect(page.locator('#overlay')).toBeHidden();
+    await expect(page.locator('.museum-clock')).toBeHidden();
+    await expect(page.locator('#museum-use')).toContainText('Leave for the menu');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.museum2') ?? '{}'));
+    expect(saved.doors).toBe(false);
+    expect(saved.box).toBeGreaterThan(0);
+    await context.close();
+  }
 });

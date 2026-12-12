@@ -37,6 +37,22 @@ export interface Look {
   level: number;
   /** Sealed letters in the mailbox: its flag is up. */
   mail: number;
+  /** Paintings a child bumped during the opening hour, by thing id: they hang askew. */
+  crooked?: ReadonlySet<string>;
+}
+
+/** A visitor during the opening hour, as drawn. */
+export interface Figure {
+  kind: 'adult' | 'child' | 'elder' | 'student';
+  look: number;
+  face: 1 | -1;
+  phase: number;
+  walking: boolean;
+  /** Seconds left beaming. */
+  beam: number;
+  /** What shows over their head: what they look for, or a question mark. */
+  bubble: string;
+  t: number;
 }
 
 /** The scale and floor for a screen: the whole room height on a wide screen, a band across the middle of an upright one. */
@@ -202,6 +218,12 @@ function thing(g: G, v: View, t: Thing, look: Look): void {
     g.save();
     g.shadowColor = 'rgba(242,201,76,.9)'; g.shadowBlur = v.s * (3 + pulse * 3);
   }
+  const askew = look.crooked?.has(t.id);
+  if (askew) {
+    // hanging from its hook, a little crooked
+    const hx = sx(v, t.x), hy = sy(v, t.y1) - v.s * 2.6;
+    g.save(); g.translate(hx, hy); g.rotate(0.12); g.translate(-hx, -hy);
+  }
   if (t.kind === 'painting') painting(g, v, t, look);
   else if (t.kind === 'table') table(g, v, t, look);
   else if (t.kind === 'door') door(g, v, t);
@@ -215,6 +237,7 @@ function thing(g: G, v: View, t: Thing, look: Look): void {
   else if (t.kind === 'mailbox') mailbox(g, v, t, look);
   else if (t.kind === 'slot') { if (t.art) painting(g, v, t, look, false); else place(g, v, t); }
   else if (t.kind === 'scaffold') ladder(g, v, t);
+  if (askew) g.restore();
   if (near && !look.calm) g.restore();
   if (near) {
     // a small gold mark under what can be used
@@ -400,7 +423,7 @@ function door(g: G, v: View, t: Thing): void {
   g.beginPath(); g.moveTo(x + w / 2, y + v.s * 10); g.lineTo(x + w / 2, v.floor); g.stroke();
   for (const k of [0, 1]) for (const r of [0, 1]) g.strokeRect(x + v.s * 2.4 + k * w / 2, y + v.s * 12 + r * (h - v.s * 14) / 2, w / 2 - v.s * 4.8, (h - v.s * 16) / 2);
   g.fillStyle = '#e8c35a'; g.beginPath(); g.arc(x + w / 2 - v.s * 2, y + h * 0.58, v.s * 0.9, 0, TAU); g.arc(x + w / 2 + v.s * 2, y + h * 0.58, v.s * 0.9, 0, TAU); g.fill();
-  // the bell beside it, for the opening hour later
+  // the bell beside it, rung to open the doors
   g.fillStyle = '#c99a3c'; g.beginPath(); g.arc(x + w + v.s * 5, y + h * 0.45, v.s * 1.6, Math.PI, 0); g.lineTo(x + w + v.s * 7, y + h * 0.45 + v.s * 0.8); g.lineTo(x + w + v.s * 3, y + h * 0.45 + v.s * 0.8); g.fill();
 }
 
@@ -452,6 +475,56 @@ function bench(g: G, v: View, t: Thing): void {
   g.fillStyle = '#3a2617'; g.fillRect(x + v.s * 2, top, v.s * 1.6, v.floor - top); g.fillRect(x + w - v.s * 3.6, top, v.s * 1.6, v.floor - top);
   g.fillStyle = '#7d2f35'; g.beginPath(); g.roundRect(x, top - v.s * 3, w, v.s * 4, v.s * 1.6); g.fill();
   g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + v.s, top - v.s * 2.6, w - v.s * 2, v.s * 0.8);
+}
+
+const COATS = ['#7a4b3a', '#3f5f4a', '#6b5a8a', '#8a6b2f', '#4a5f7a', '#8a3f4f', '#5a5a5a'];
+const HAIR = ['#2a1a12', '#5a3a1e', '#8a5a2a', '#c9a25a', '#1a1a1a', '#7a2f1e'];
+const SKIN = ['#f0c39b', '#d9a070', '#a8714a', '#7a4f32', '#f4d2b4'];
+
+/** A visitor on the floor at screen x: smaller than the curator, a coat, a hat or a bag, and what they wish for over their head. */
+export function drawVisitor(g: G, x: number, floor: number, s: number, f: Figure): void {
+  const n = f.look, coat = COATS[n % COATS.length]!, hair = f.kind === 'elder' ? '#d8d4cc' : HAIR[(n >> 3) % HAIR.length]!, skin = SKIN[(n >> 5) % SKIN.length]!;
+  const size = f.kind === 'child' ? 0.62 : f.kind === 'elder' ? 0.88 : 0.92;
+  const swing = f.walking ? Math.sin(f.phase * Math.PI) * 0.45 : 0;
+  const hop = f.beam > 0 ? Math.abs(Math.sin(f.t * 9)) * 2 : 0;
+  g.save();
+  g.translate(x, floor);
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(0, s * 0.5, s * 5 * size, s * 1.1, 0, 0, TAU); g.fill();
+  const k = s * 0.86 * size;
+  g.save();
+  g.scale(k * f.face, -k);
+  g.translate(0, hop + (f.walking ? Math.abs(Math.sin(f.phase * Math.PI)) : 0));
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const a of [-swing, swing]) {
+    g.strokeStyle = '#2a2630'; g.lineWidth = 3.2;
+    g.beginPath(); g.moveTo(0, 13); g.lineTo(Math.sin(a) * 12, 13 - Math.cos(a) * 12); g.stroke();
+  }
+  if (f.kind === 'elder') { g.strokeStyle = '#5a3a1e'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(8, 18); g.lineTo(9, 0); g.stroke(); }
+  // the coat
+  g.fillStyle = coat;
+  g.beginPath(); g.moveTo(-4.6, 28); g.lineTo(4.6, 28); g.quadraticCurveTo(7, 18, 7.4, 10); g.lineTo(-7.4, 10); g.quadraticCurveTo(-7, 18, -4.6, 28); g.fill();
+  if (f.kind === 'student') { g.fillStyle = '#c9a25a'; g.fillRect(-9, 12, 4, 7); g.strokeStyle = '#7a5a2a'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-7, 19); g.lineTo(3, 27); g.stroke(); }
+  g.strokeStyle = coat; g.lineWidth = 3; g.beginPath(); g.moveTo(1, 26); g.lineTo(1 + Math.sin(-swing) * 7, 26 - Math.cos(swing) * 9); g.stroke();
+  // the head
+  g.fillStyle = skin; g.beginPath(); g.arc(0.6, 34, 7, 0, TAU); g.fill();
+  g.fillStyle = hair; g.beginPath(); g.arc(0.2, 35, 7.3, 0.2 * Math.PI, 1.1 * Math.PI); g.fill();
+  if (f.kind === 'adult' && n % 3 === 0) { g.fillStyle = '#2a2630'; g.fillRect(-7, 39.5, 15, 1.6); g.fillRect(-4.5, 40, 10, 4.5); }
+  g.fillStyle = '#2a1a12'; g.beginPath(); g.arc(4.4, 34.4, f.beam > 0 ? 0.5 : 0.8, 0, TAU); g.fill();
+  if (f.beam > 0) { g.strokeStyle = '#2a1a12'; g.lineWidth = 0.7; g.beginPath(); g.arc(4.2, 31.6, 1.6, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); }
+  g.restore();
+  const top = -(44 + hop) * k;
+  if (f.beam > 0) {
+    // delight: a few gold sparks
+    g.fillStyle = '#f2c94c';
+    for (let i = 0; i < 3; i++) star(g, (i - 1) * s * 4, top - s * (2 + Math.sin(f.t * 6 + i) * 1.2), s * 1.2);
+  } else if (f.bubble) {
+    g.font = `600 ${Math.min(17, Math.max(12, s * 2.5))}px system-ui, sans-serif`;
+    const w = g.measureText(f.bubble).width + s * 3, h = s * 5.4, by = top - h - s * 1.5;
+    g.fillStyle = 'rgba(250,244,230,.95)'; g.beginPath(); g.roundRect(-w / 2, by, w, h, s * 1.6); g.fill();
+    g.beginPath(); g.moveTo(-s, by + h); g.lineTo(s, by + h); g.lineTo(0, by + h + s * 1.5); g.fill();
+    g.fillStyle = '#3a2617'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f.bubble, 0, by + h / 2 + s * 0.2);
+  }
+  g.restore();
 }
 
 /** The curator, standing on the floor at screen x. */

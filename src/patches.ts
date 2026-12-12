@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.92', date: '12 December 2026', title: 'The opening hour',
+    notes: [
+      'After each campaign, ring the bell by the museum\'s front door to open the doors for a couple of minutes. Visitors walk in, stroll the rooms on both floors, stop at the paintings and leave a little in the donation box on their way out.',
+      'More visitors come to a fuller museum, and one more for each gold cord on the great hall\'s wall.',
+      'Some come looking for something, shown in a bubble over their head: a painter, a century or a collection. Walk up while they stand at a painting and show them the way. A question mark means a question: say who painted the painting in front of them.',
+      'Children run ahead and bump the low frames crooked. Straighten them before the hour is out.',
+      'Close the doors to end the hour early. A tally shows who came and what they gave, and the doors open again after your next campaign.',
+    ],
+  },
+  {
     version: 'v0.91', date: '10 December 2026', title: 'The great hall',
     notes: [
       'Past the studio, the museum has a great hall with a salon wall: three rows of places to hang any painting you have won, in whatever order you like.',

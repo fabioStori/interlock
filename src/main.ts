@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, hangHtml, labelHtml, lettersHtml, plaqueHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, hangHtml, askHtml, tallyHtml, labelHtml, lettersHtml, plaqueHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
@@ -29,8 +29,9 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, letters, keepLetters, letterFacts, salon as salonWall, keepSalon, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
-import { gain as gainRestore, doneOf, share as restoreShare } from './core/restore';
+import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, letters, keepLetters, letterFacts, salon as salonWall, keepSalon, doorsReady, hourDone, donations, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { gain as gainRestore, doneOf, RESTORED, share as restoreShare } from './core/restore';
+import { choices } from './museum/visitors';
 import { answer as answerLetter, open as openLetter, sealed, see, waiting, welcome } from './core/letters';
 import { RestorationUi } from './restore-ui';
 import { Museum } from './museum/ui';
@@ -613,6 +614,27 @@ async function main(): Promise<void> {
       for (const b of $('card').querySelectorAll<HTMLElement>('[data-hang]')) b.onclick = () => put(b.dataset.hang!);
       const down = $('card').querySelector<HTMLElement>('#take-down');
       if (down) down.onclick = () => put(null);
+      $('back').onclick = () => { closeCard(); back(); };
+      $('back').focus({ preventScroll: true });
+    },
+    doors: () => doorsReady(),
+    restored: () => new Set(Object.keys(gallery()).filter((id) => doneOf(restoration, id) >= RESTORED)),
+    ask: (id, back) => {
+      const a = art.find((x) => x.id === id);
+      if (!a) { back(null); return; }
+      card(askHtml(a, choices(a.artist, art.map((x) => x.artist), Math.random), base), true);
+      for (const b of $('card').querySelectorAll<HTMLElement>('[data-painter]')) b.onclick = () => {
+        const right = b.dataset.painter === a.artist;
+        if (!right) sounds.miss();
+        closeCard(); back(right);
+      };
+      $('back').onclick = () => { closeCard(); back(null); };
+      $('card').querySelector<HTMLElement>('[data-painter]')?.focus({ preventScroll: true });
+    },
+    hourOver: (t, back) => {
+      hourDone(t.donations);
+      if (!back) return;
+      card(tallyHtml(t, donations()), true);
       $('back').onclick = () => { closeCard(); back(); };
       $('back').focus({ preventScroll: true });
     },

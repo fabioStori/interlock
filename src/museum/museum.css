@@ -53,3 +53,12 @@ body.calm .museum-use { animation: none; }
 .hung .pairs { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #e8c35a; color: #2a1d0c; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 .hang-now { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin: 10px 0; }
 .hang-now figure.hung { position: relative; margin: 0; }
+/* the opening hour: the clock under the bar, a visitor's question and the tally at closing time */
+.museum-clock { position: absolute; z-index: 1; top: calc(max(10px, env(safe-area-inset-top)) + 46px); right: max(12px, env(safe-area-inset-right)); padding: 4px 11px; border-radius: 999px; background: #2a2010e6; color: #f6ead0; font-weight: 600; font-size: calc(13px * var(--ts, 1)); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #b8892e; pointer-events: none; }
+.museum-clock[hidden] { display: none; }
+@media (max-width: 560px) { .museum-clock { top: calc(max(10px, env(safe-area-inset-top)) + 78px); } }
+.ask-choices { display: flex; flex-direction: column; gap: 8px; max-width: 360px; margin: 12px auto 0; }
+.ask-choices .big-btn { width: 100%; }
+.tally { list-style: none; padding: 0; margin: 10px auto; max-width: 320px; text-align: left; }
+.tally li { padding: 5px 0; border-bottom: 1px solid #0001; }
+.tally b { display: inline-block; min-width: 2.2em; color: #b5852a; font-size: 1.15em; }

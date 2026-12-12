@@ -120,6 +120,7 @@ export const sounds = {
   /** A footstep on the museum's wooden floor. */
   step: () => knock(vary(190, 0.12), 0.035, 0.12),
   /** Into another room of the museum. */
+  bell: () => { tone(1046.5, 0, 1.3, 0.07, 'sine'); tone(1318.5, 0.01, 1.1, 0.045, 'sine'); tone(2093, 0, 0.6, 0.025, 'sine'); },
   room: () => tone(note(5, 392), 0, 0.22, 0.025, 'sine'),
   /** A stamp on a gallery label. */
   stamp: () => { knock(140, 0.16, 1.1); knock(1200, 0.04, 0.35); },

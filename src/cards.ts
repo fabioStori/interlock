@@ -480,6 +480,22 @@ export function hangHtml(slot: number, now: Art | null, free: readonly Art[], wa
     ${free.length ? `<h3>${now ? 'Hang another instead' : 'Choose a painting'}</h3><div class="wall hang-wall">${choices}</div>` : `<p class="which">${now ? 'Every other painting you have hung is on this wall already.' : 'Every painting you have hung is on this wall already. Reach a goal in a campaign to hang another.'}</p>`}
     <div class="row"><button class="big-btn" id="back">Back</button></div>`;
 }
+/** A visitor's question during the opening hour: who painted the painting they look at, three painters to choose from. */
+export function askHtml(a: Art, painters: readonly string[], base: string): string {
+  return `<p class="kicker">A visitor asks</p><h2>Who painted this?</h2>
+    <figure class="hung close"><img src="${base}${a.file}" alt=""></figure><p class="which">${esc(a.title)}, ${esc(a.date)}</p>
+    <div class="ask-choices">${painters.map((p) => `<button class="big-btn" data-painter="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+    <div class="row"><button class="quiet" id="back">Not sure</button></div>`;
+}
+/** The doors close after the opening hour: who came, what the curator did for them, and what they left in the box. */
+export function tallyHtml(t: { visitors: number; wishes: number; answers: number; straightened: number; donations: number }, box: number): string {
+  const line = (n: number, one: string, many: string) => `<li><b>${n}</b> ${n === 1 ? one : many}</li>`;
+  return `<p class="kicker">The doors are closed</p><h2>The opening hour</h2>
+    <ul class="tally">${line(t.visitors, 'visitor came in', 'visitors came in')}${line(t.wishes, 'found what they came for', 'found what they came for')}${line(t.answers, 'question answered', 'questions answered')}${line(t.straightened, 'frame straightened', 'frames straightened')}</ul>
+    <p class="callout">They left <b>${t.donations}</b> in the donation box. It holds ${box} in all.</p>
+    <p class="which">The doors open again after your next campaign.</p>
+    <div class="row"><button class="big-btn" id="back">Back to the museum</button></div>`;
+}
 /** The mailbox: letters waiting, sealed until opened, each with what it asks and a way to answer once that is done. */
 export function lettersHtml(s: Letters, f: Facts, thanks = ''): string {
   const open = waiting(s), done = arrived(s).filter((l) => s.answered.includes(l.id));
