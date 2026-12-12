@@ -29,9 +29,11 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, letters, keepLetters, letterFacts, salon as salonWall, keepSalon, doorsReady, hourDone, donations, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, letters, keepLetters, letterFacts, salon as salonWall, keepSalon, doorsReady, hourDone, donations, talkSettings, keepTalk, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { gain as gainRestore, doneOf, RESTORED, share as restoreShare } from './core/restore';
 import { choices } from './museum/visitors';
+import { levelFor } from './museum/talk';
+import { openTalk } from './museum/talkui';
 import { answer as answerLetter, open as openLetter, sealed, see, waiting, welcome } from './core/letters';
 import { RestorationUi } from './restore-ui';
 import { Museum } from './museum/ui';
@@ -630,6 +632,13 @@ async function main(): Promise<void> {
       };
       $('back').onclick = () => { closeCard(); back(null); };
       $('card').querySelector<HTMLElement>('[data-painter]')?.focus({ preventScroll: true });
+    },
+    talk: (listeners, open, back) => {
+      // the painting with the most details found, of those hung; the talk livens up as more paintings have theirs found
+      const hung = Object.keys(gallery()), found = (id: string) => restoration.paintings[id]?.details?.cells.length ?? 0;
+      const pick = [...hung].sort((a, b) => found(b) - found(a))[0] ?? art[0]!.id, a = art.find((x) => x.id === pick) ?? art[0]!;
+      const level = levelFor(hung.filter((id) => found(id) > 0).length);
+      openTalk({ title: a.title, image: base + a.file, details: restoration.paintings[a.id]?.details ?? null, level, listeners, open, settings: talkSettings(), save: keepTalk, done: back });
     },
     hourOver: (t, back) => {
       hourDone(t.donations);

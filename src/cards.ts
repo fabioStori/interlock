@@ -488,10 +488,10 @@ export function askHtml(a: Art, painters: readonly string[], base: string): stri
     <div class="row"><button class="quiet" id="back">Not sure</button></div>`;
 }
 /** The doors close after the opening hour: who came, what the curator did for them, and what they left in the box. */
-export function tallyHtml(t: { visitors: number; wishes: number; answers: number; straightened: number; donations: number }, box: number): string {
+export function tallyHtml(t: { visitors: number; wishes: number; answers: number; straightened: number; donations: number; listened: number }, box: number): string {
   const line = (n: number, one: string, many: string) => `<li><b>${n}</b> ${n === 1 ? one : many}</li>`;
   return `<p class="kicker">The doors are closed</p><h2>The opening hour</h2>
-    <ul class="tally">${line(t.visitors, 'visitor came in', 'visitors came in')}${line(t.wishes, 'found what they came for', 'found what they came for')}${line(t.answers, 'question answered', 'questions answered')}${line(t.straightened, 'frame straightened', 'frames straightened')}</ul>
+    <ul class="tally">${line(t.visitors, 'visitor came in', 'visitors came in')}${line(t.wishes, 'found what they came for', 'found what they came for')}${line(t.answers, 'question answered', 'questions answered')}${line(t.straightened, 'frame straightened', 'frames straightened')}${t.listened ? line(t.listened, 'listened to your talk', 'listened to your talk') : ''}</ul>
     <p class="callout">They left <b>${t.donations}</b> in the donation box. It holds ${box} in all.</p>
     <p class="which">The doors open again after your next campaign.</p>
     <div class="row"><button class="big-btn" id="back">Back to the museum</button></div>`;

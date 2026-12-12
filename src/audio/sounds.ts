@@ -61,6 +61,15 @@ function knock(freq: number, length: number, gain: number): void {
   src.start();
 }
 
+/** A plucked string, like a harpsichord, at a time on the sound engine's clock: the gallery talk's tune is played ahead of time with these. */
+export function pluckAt(freq: number, when: number, length = 0.4, gain = 0.06): void {
+  if (!ctx) return;
+  const at = Math.max(0, when - ctx.currentTime);
+  tone(freq, at, length, gain, 'triangle');
+  tone(freq * 2, at, length * 0.5, gain * 0.35, 'square');
+  tone(freq * 3, at, length * 0.25, gain * 0.15, 'sine');
+}
+
 export const sounds = {
   pick: () => knock(2100, 0.04, 0.5),
   drop: () => knock(420, 0.06, 0.4),

@@ -61,7 +61,7 @@ export function frame(w: number, h: number): { s: number; floor: number } {
   return { s, floor: Math.min(h - 10 * s, h / 2 + 50 * s) };
 }
 
-const WALLS: Record<string, [string, string]> = { hall: ['#3f5a4d', '#2c4237'], studio: ['#8a6c48', '#6a5034'], landing: ['#4d4a62', '#35334a'], salon: ['#7a2f2c', '#561f1d'] };
+const WALLS: Record<string, [string, string]> = { hall: ['#3f5a4d', '#2c4237'], studio: ['#8a6c48', '#6a5034'], landing: ['#4d4a62', '#35334a'], lecture: ['#5e4a38', '#413226'], salon: ['#7a2f2c', '#561f1d'] };
 /** Collection rooms take these in turn: claret, deep blue, olive, plum, slate, ochre. */
 const TONES: [string, string][] = [['#6e3036', '#4f1f26'], ['#2f4a6b', '#1f334d'], ['#5b6136', '#3f4424'], ['#5a3558', '#3e223d'], ['#3f5560', '#2a3b44'], ['#86622e', '#62451d']];
 const TAU = Math.PI * 2;
@@ -237,6 +237,7 @@ function thing(g: G, v: View, t: Thing, look: Look): void {
   else if (t.kind === 'mailbox') mailbox(g, v, t, look);
   else if (t.kind === 'slot') { if (t.art) painting(g, v, t, look, false); else place(g, v, t); }
   else if (t.kind === 'scaffold') ladder(g, v, t);
+  else if (t.kind === 'lectern') lectern(g, v, t);
   if (askew) g.restore();
   if (near && !look.calm) g.restore();
   if (near) {
@@ -468,6 +469,19 @@ function mailbox(g: G, v: View, t: Thing, look: Look): void {
     g.fillStyle = '#f2e6c8'; g.fillRect(cx - w * 0.22, top + boxH * 0.55 - v.s * 1.6, w * 0.44, v.s * 1.8);
     g.fillStyle = '#8f2a24'; g.beginPath(); g.arc(cx, top + boxH * 0.55 - v.s * 0.7, v.s * 0.6, 0, TAU); g.fill();
   }
+}
+
+/** The lectern in the lecture corner, with a little lamp and notes on it. */
+function lectern(g: G, v: View, t: Thing): void {
+  const cx = sx(v, t.x), top = sy(v, t.y1), w = t.w * v.s;
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(cx, v.floor + v.s, w * 0.6, v.s * 1.2, 0, 0, TAU); g.fill();
+  g.fillStyle = '#4a311c'; g.fillRect(cx - w * 0.35, v.floor - v.s * 2, w * 0.7, v.s * 2);
+  g.fillStyle = '#6b4a2a'; g.fillRect(cx - v.s * 2, top + v.s * 4, v.s * 4, v.floor - top - v.s * 5);
+  // the slanted top, with the talk's notes
+  g.fillStyle = '#7b5532'; g.beginPath(); g.moveTo(cx - w / 2, top + v.s * 5); g.lineTo(cx + w / 2, top); g.lineTo(cx + w / 2, top + v.s * 3); g.lineTo(cx - w / 2, top + v.s * 8); g.fill();
+  g.fillStyle = '#f2e6c8'; g.beginPath(); g.moveTo(cx - w * 0.3, top + v.s * 3.6); g.lineTo(cx + w * 0.3, top + v.s * 0.6); g.lineTo(cx + w * 0.3, top + v.s * 1.8); g.lineTo(cx - w * 0.3, top + v.s * 4.8); g.fill();
+  g.fillStyle = '#e8c35a'; g.beginPath(); g.arc(cx + w * 0.4, top - v.s * 2, v.s * 1.2, 0, TAU); g.fill();
+  g.strokeStyle = '#3a2617'; g.lineWidth = v.s * 0.5; g.beginPath(); g.moveTo(cx + w * 0.4, top - v.s); g.lineTo(cx + w * 0.4, top + v.s * 0.4); g.stroke();
 }
 
 function bench(g: G, v: View, t: Thing): void {

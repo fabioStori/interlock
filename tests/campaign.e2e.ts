@@ -901,11 +901,13 @@ test.describe('on a phone', () => {
 });
 
 test('after a campaign, Back to the museum goes straight there', async ({ page }) => {
+  // the round runs out on its own clock, which a machine without a graphics card runs slower
+  test.setTimeout(120_000);
   await open(page, '?seed=9&time=1&auto=campaign');
   await page.click('[data-door="0"]');
   await started(page);
   await slam(page);
-  await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 20000 });
+  await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 60000 });
   await page.waitForSelector('#overlay:not([hidden]) #to-museum', { timeout: 10000 });
   await page.waitForTimeout(500);
   await page.click('#to-museum');

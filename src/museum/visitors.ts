@@ -26,8 +26,10 @@ export interface Visitor {
   beam: number;
   leaving: boolean; gone: boolean;
 }
-export interface Tally { visitors: number; wishes: number; answers: number; straightened: number; donations: number }
+export interface Tally { visitors: number; wishes: number; answers: number; straightened: number; donations: number; listened: number }
 export interface Hour {
+  /** A gallery talk was given this hour: one an hour. */
+  talked: boolean;
   t: number;
   /** Seconds the doors stay open. */
   length: number;
@@ -78,7 +80,7 @@ export function stopsIn(world: World): Stop[] {
 }
 
 export function startHour(count: number, restored: ReadonlySet<string> = new Set()): Hour {
-  return { t: 0, length: LENGTH, toCome: count, next: 1, visitors: [], crooked: new Set(), tally: { visitors: 0, wishes: 0, answers: 0, straightened: 0, donations: 0 }, restored, closing: false, ids: 0 };
+  return { t: 0, length: LENGTH, toCome: count, next: 1, visitors: [], crooked: new Set(), tally: { visitors: 0, wishes: 0, answers: 0, straightened: 0, donations: 0, listened: 0 }, restored, closing: false, ids: 0, talked: false };
 }
 
 /** How far to one side of a painting a visitor stands. */
@@ -187,3 +189,13 @@ export function choices(right: string, painters: readonly string[], rng: () => n
   const others = [...new Set(painters)].filter((p) => p && p !== right).sort(() => rng() - 0.5).slice(0, 2);
   return [right, ...others].sort(() => rng() - 0.5);
 }
+
+/** A gallery talk was given: its listeners and what they gave join the hour's tally, and they leave pleased. */
+export function talked(h: Hour, listeners: readonly number[], heard: number, given: number): void {
+  h.talked = true;
+  h.tally.listened += heard;
+  h.tally.donations += given;
+  for (const v of h.visitors) if (listeners.includes(v.id)) v.beam = 1.5;
+}
+/** The visitors who could sit for a talk: those inside, not on their way out. */
+export const audience = (h: Hour): Visitor[] => h.visitors.filter((v) => !v.gone && !v.leaving);

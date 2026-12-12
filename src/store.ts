@@ -229,6 +229,13 @@ const keepDoors = (open: boolean): void => store(MUSEUM, { ...stored<object>(MUS
 export const donations = (): number => { const n = stored<{ box?: unknown }>(MUSEUM, {}).box; return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
 /** An opening hour is over: the doors stay shut until the next campaign, and the box holds what was given. */
 export const hourDone = (given: number): void => { store(MUSEUM, { ...stored<object>(MUSEUM, {}), box: donations() + Math.max(0, Math.floor(given)) }); keepDoors(false); };
+/** The gallery talk's choices: the timing allowance from the check, one lane, and the slower tempo. */
+export function talkSettings(): { offset: number; oneLane: boolean; slow: boolean } {
+  const t = stored<{ talk?: { offset?: unknown; oneLane?: unknown; slow?: unknown } }>(MUSEUM, {}).talk ?? {};
+  const offset = typeof t.offset === 'number' && Number.isFinite(t.offset) ? Math.max(-0.25, Math.min(0.25, t.offset)) : 0;
+  return { offset, oneLane: t.oneLane === true, slow: t.slow === true };
+}
+export const keepTalk = (t: { offset: number; oneLane: boolean; slow: boolean }): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), talk: t });
 /** A campaign ended: the next letter may come, and the doors can open again. */
 export const letterAfterCampaign = (): void => { const was = letters(), now = deliver(was); if (now !== was) keepLetters(now); keepDoors(true); };
 /** What the letters can check, as things stand. */

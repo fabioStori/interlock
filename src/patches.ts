@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.93', date: '12 December 2026', title: 'The gallery talk',
+    notes: [
+      'Upstairs, past the landing, the museum has a lecture corner with a lectern and benches.',
+      'Give a gallery talk there: a plucked tune plays as you talk about your painting with the most details found. Notes fall down two lanes. Press each lane as its note reaches the line, and hold the long ones. Every phrase played well shows a detail of the painting.',
+      'During the opening hour, the visitors inside sit down to listen, once an hour. Keep them interested and they leave more in the donation box. A long run of good notes draws in passers-by, and too many misses send a listener wandering off.',
+      'Any other time it is a rehearsal to empty benches. The talk livens up as more of your paintings have their details found.',
+      '"One lane" puts every note in one lane, "Slower" eases the tempo, and "Check the timing" allows for speakers or headphones that lag. Keys, a controller\'s shoulder buttons or taps on either half of a phone screen all play.',
+    ],
+  },
+  {
     version: 'v0.92', date: '12 December 2026', title: 'The opening hour',
     notes: [
       'After each campaign, ring the bell by the museum\'s front door to open the doors for a couple of minutes. Visitors walk in, stroll the rooms on both floors, stop at the paintings and leave a little in the donation box on their way out.',

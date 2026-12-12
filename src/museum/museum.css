@@ -62,3 +62,19 @@ body.calm .museum-use { animation: none; }
 .tally { list-style: none; padding: 0; margin: 10px auto; max-width: 320px; text-align: left; }
 .tally li { padding: 5px 0; border-bottom: 1px solid #0001; }
 .tally b { display: inline-block; min-width: 2.2em; color: #b5852a; font-size: 1.15em; }
+/* The gallery talk: the painting, the benches and the lanes on a canvas, with its choices in a panel over it. */
+#talk { position: fixed; inset: 0; z-index: 6; background: #2a2019; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#talk canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.talk-bar { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #f6ead0; font-weight: 600; }
+.talk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px * var(--ts, 1)); }
+.talk-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 28px)); max-height: calc(100dvh - 80px); overflow: auto; background: var(--panel); color: var(--text); border: var(--panel-line, 0); border-radius: calc(var(--radius) * 2); padding: 18px 22px; text-align: center; box-shadow: 0 8px 0 #0007; }
+.talk-panel[hidden] { display: none; }
+.talk-panel h2 { margin: 2px 0 8px; }
+.talk-panel .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin-top: 12px; }
+.talk-toggles { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.talk-toggle { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 12px; background: var(--quiet); color: var(--quiet-text); flex: 1; max-width: 190px; }
+.talk-toggle small { font-weight: 400; opacity: .8; font-size: calc(12px * var(--ts, 1)); }
+.talk-toggle[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #c9a54a; }
+.talk-toggle[aria-pressed="true"] b::before { content: '✓ '; }
+#talk .touch-only { display: none; }
+@media (pointer: coarse) { #talk .touch-only { display: inline; } #talk .keys-only { display: none; } }

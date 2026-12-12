@@ -214,3 +214,34 @@ test('the bell opens the doors for an hour: visitors come in, closing early show
     await context.close();
   }
 });
+
+test('the lectern in the lecture corner gives a rehearsal talk: the choices are kept, notes play to the keys or a tap, and stopping comes back to the museum', async ({ browser }) => {
+  for (const phone of [false, true]) {
+    const context = await browser.newContext(phone ? { viewport: PHONE, hasTouch: true, isMobile: true } : { viewport: DESK });
+    const page = await context.newPage();
+    await open(page);
+    await page.click('.museum-room');
+    await page.click('.museum-rooms [data-room="lecture"]');
+    await expect(page.locator('.museum-room')).toHaveText('The lecture corner', { timeout: 30_000 });
+    await expect(page.locator('#museum-use')).toContainText('Rehearse a talk', { timeout: 15_000 });
+    await page.click('#museum-use');
+    await expect(page.locator('#talk .talk-panel h2')).toHaveText('Rehearse a talk');
+    const panel = await page.locator('#talk .talk-panel').boundingBox();
+    expect(panel!.x).toBeGreaterThanOrEqual(0);
+    expect(panel!.x + panel!.width).toBeLessThanOrEqual((phone ? PHONE : DESK).width);
+    await page.click('#slower');
+    await expect(page.locator('#slower')).toHaveAttribute('aria-pressed', 'true');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.museum2') ?? '{}'));
+    expect(saved.talk.slow).toBe(true);
+    await page.click('#talk-begin');
+    await expect(page.locator('#talk .talk-panel')).toBeHidden();
+    await expect(page.locator('#talk-stop')).toHaveText('Stop the talk');
+    if (phone) await page.touchscreen.tap(60, 600); else await page.keyboard.press('f');
+    await page.click('#talk-stop');
+    await expect(page.locator('#talk .talk-panel h2')).toHaveText('Rehearse a talk');
+    await page.click('#talk-stop');
+    await expect(page.locator('#talk')).toHaveCount(0);
+    await expect(page.locator('#museum-use')).toContainText('Rehearse a talk');
+    await context.close();
+  }
+});

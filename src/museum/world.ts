@@ -3,7 +3,7 @@ import type { Ledge } from './walker';
 
 // Pure data. One unit is about 3.5 cm: a room is 100 units from floor to ceiling, and the curator about 42 tall.
 
-export type ThingKind = 'door' | 'table' | 'painting' | 'blank' | 'easel' | 'crates' | 'bench' | 'desk' | 'plaque' | 'stairs' | 'mailbox' | 'slot' | 'scaffold';
+export type ThingKind = 'door' | 'table' | 'painting' | 'blank' | 'easel' | 'crates' | 'bench' | 'desk' | 'plaque' | 'stairs' | 'mailbox' | 'slot' | 'scaffold' | 'lectern';
 
 export interface Thing {
   id: string;
@@ -143,6 +143,13 @@ export function buildWorld(all: readonly Hung[], hung: ReadonlySet<string>, them
   upper.things.push(
     { id: 'stairs-down', kind: 'stairs', x: landing.x + STAIRS, w: 28, y0: 0, y1: 40, action: 'Go downstairs', to: 0 },
     { id: 'bench-up', kind: 'bench', x: landing.x + 90, w: 30, y0: 0, y1: 12, action: '' },
+  );
+  // the lecture corner: a lectern and benches for the gallery talk
+  const lecture = add(upper, 'lecture', 'The lecture corner', 170);
+  upper.things.push(
+    { id: 'lectern', kind: 'lectern', x: lecture.x + 40, w: 16, y0: 0, y1: 36, action: 'Give a talk' },
+    { id: 'bench-talk', kind: 'bench', x: lecture.x + 90, w: 30, y0: 0, y1: 12, action: '' },
+    { id: 'bench-talk-2', kind: 'bench', x: lecture.x + 132, w: 30, y0: 0, y1: 12, action: '' },
   );
   let tone = 0;
   const gallery = (p: Plan, id: string, name: string, paintings: readonly Hung[], plaque: Theme | null) => {

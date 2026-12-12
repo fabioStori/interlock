@@ -8,7 +8,8 @@ import { COLLECTIONS } from '../core/collections';
 import { sounds, unlockAudio } from '../audio/sounds';
 import { quality } from '../view/quality';
 import { drawCurator, drawFront, drawScene, drawVisitor, frame, type View } from './scene';
-import { answer, closeNow, crowd, guide, over, startHour, straighten, tickHour, type Hour, type Tally, type Visitor } from './visitors';
+import { answer, audience, closeNow, crowd, guide, over, startHour, straighten, talked, tickHour, type Hour, type Tally, type Visitor } from './visitors';
+import type { TalkResult } from './talk';
 import { buildWorld, find, nearest, PLANK, reaches, roomAt, standAt, thingAt, type Plan, type Reach, type Thing, type World } from './world';
 import { drop, fall, jump, walk, walker, type Walker } from './walker';
 
@@ -42,6 +43,8 @@ export interface MuseumHost {
   restored: () => ReadonlySet<string>;
   /** "Who painted this?" about a painting, over the museum; back says if the answer was right, or null if left unanswered. */
   ask: (art: string, back: (right: boolean | null) => void) => void;
+  /** The gallery talk at the lectern, for these listeners; open during the opening hour. back has how it went, or null if stopped. */
+  talk: (listeners: readonly { kind: Visitor['kind']; look: number }[], open: boolean, back: (r: TalkResult | null) => void) => void;
   /** The opening hour is over: keep what was given, and show it, over the museum, if back is given. */
   hourOver: (tally: Tally, back: (() => void) | null) => void;
   /** Back to the menu. */
@@ -199,6 +202,16 @@ export class Museum {
         this.resume();
       });
     }
+  }
+
+  /** A talk at the lectern: to the visitors inside during the hour, once an hour, or a rehearsal to empty benches. */
+  private lecture(): void {
+    const h = this.hour, open = !!h && !h.talked, who = open ? audience(h!) : [];
+    this.pause();
+    this.host.talk(who.map((v) => ({ kind: v.kind, look: v.look })), open, (r) => {
+      if (r && open && this.hour) talked(this.hour, who.map((v) => v.id), r.listeners, r.given);
+      this.resume();
+    });
   }
 
   private readonly find = (id: string) => this.host.art.find((a) => a.id === id);
@@ -455,6 +468,7 @@ export class Museum {
     else if (t.kind === 'mailbox') { this.pause(); this.host.letters(() => this.resume()); }
     else if (t.kind === 'slot') { this.pause(); this.host.hang(t.slot!, () => this.resume()); }
     else if (t.kind === 'scaffold') { const plank = this.plan.ledges.at(-1); if (plank) this.aim(plank.up + 6, 'plank'); }
+    else if (t.kind === 'lectern') this.lecture();
     else if (t.kind === 'door') { if (this.hour) this.endHour(); else if (this.host.doors()) this.ring(); else this.host.leave(); }
   }
 
@@ -591,7 +605,7 @@ export class Museum {
       return;
     }
     const t = this.near;
-    if (!t) { this.use.hidden = true; this.use.dataset.thing = ''; this.shown = ''; return; }
+    if (!t) { this.use.hidden = true; this.use.dataset.thing = ''; if (this.use.firstChild) this.use.textContent = ''; this.shown = ''; return; }
     const ready = this.host.ready();
     const text = h?.crooked.has(t.id) ? `Straighten the frame<small>${t.art ? this.title(t.art) : ''}</small>`
       : t.kind === 'table' ? `Restore<small>${ready ? `${ready} ${ready === 1 ? 'step' : 'steps'} ready` : 'No step ready yet'}</small>`
@@ -601,6 +615,7 @@ export class Museum {
           : t.kind === 'scaffold' && !coarse() ? `${t.action}<small>or ↑ to jump</small>`
           : t.kind === 'mailbox' ? `Read the letters<small>${this.mail.sealed ? `${this.mail.sealed} new` : this.mail.waiting ? `${this.mail.waiting} to answer` : 'Empty for now'}</small>`
           : t.kind === 'stairs' && !coarse() ? `${t.action}<small>or ${t.to! > this.level ? '↑' : '↓'}</small>`
+          : t.kind === 'lectern' ? (h && !h.talked ? `Give a talk<small>${audience(h).length} ${audience(h).length === 1 ? 'visitor' : 'visitors'} in the museum</small>` : `Rehearse a talk<small>${h ? 'One talk an hour' : 'Give one during an opening hour'}</small>`)
           : t.kind === 'door' && t.action === 'Ring the bell' ? `Ring the bell<small>Open the doors for an hour</small>`
           : t.kind === 'door' && h ? `Close the doors<small>End the hour now</small>` : t.action;
     const sign = coarse() ? '' : '<kbd>E</kbd>';

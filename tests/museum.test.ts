@@ -11,7 +11,7 @@ describe('the museum world', () => {
     const w = buildWorld(hung, all('a', 'b'), themes, all('monet'));
     const [ground, upper] = w.floors;
     expect(ground!.rooms.map((r) => r.id)).toEqual(['hall', 'studio', 'salon', 'room:monet']);
-    expect(upper!.rooms.map((r) => r.id)).toEqual(['landing', 'room:blue']);
+    expect(upper!.rooms.map((r) => r.id)).toEqual(['landing', 'lecture', 'room:blue']);
     const monet = ground!.things.filter((t) => t.id.endsWith(':a') || t.id.endsWith(':b') || t.id.endsWith(':c'));
     expect(monet.map((t) => t.kind)).toEqual(['painting', 'painting', 'blank']);
     expect(upper!.things.filter((t) => t.kind === 'painting' || t.kind === 'blank').map((t) => t.id)).toEqual(['painting:room:blue:b', 'blank:room:blue:d']);
@@ -37,7 +37,7 @@ describe('the museum world', () => {
   it('paintings in no collection hang in a room of their own; with nothing hung there are only the hall, studio, great hall and landing', () => {
     expect(buildWorld(hung, all('e'), themes).floors[0]!.rooms.at(-1)!.id).toBe('room:more');
     const w = buildWorld(hung, all(), themes);
-    expect(w.floors.map((p) => p.rooms.map((r) => r.id))).toEqual([['hall', 'studio', 'salon'], ['landing']]);
+    expect(w.floors.map((p) => p.rooms.map((r) => r.id))).toEqual([['hall', 'studio', 'salon'], ['landing', 'lecture']]);
     expect(roomAt(w.floors[0]!, find(w, 'table')!.thing.x).id).toBe('studio');
   });
 
