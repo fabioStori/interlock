@@ -111,7 +111,45 @@ body.restore-light .loupe { transition: none; }
 body.calm .restore-strip-meter i, body.calm .restore-meter i { transition: none; }
 body.calm .restore-thumb.restored { filter: none; }
 body.calm button.plainbtn.restored:hover .hung::after, body.calm button.plainbtn.restored:focus-visible .hung::after { animation: none; }
+/* the condition report */
+.restore-report { text-align: center; }
+.report-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: center; margin: 10px 0; text-align: left; }
+.report-body .restore-preview { width: 100%; margin: 0; }
+.report-body h3 { margin: 0 0 2px; }
+.report-steps { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid #a1773855; }
+.report-steps li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 2px; border-bottom: 1px solid #a1773855; }
+.report-steps li > b { flex: 0 0 26px; height: 26px; border: 2px solid #a17738; border-radius: 50%; display: grid; place-items: center; font-size: 13px; }
+.report-steps li.done > b { background: #a17738; color: #fff8e8; }
+.report-steps li.next > b { border-color: #f2c94c; box-shadow: 0 0 0 3px #f2c94c55; }
+.report-steps li.done strong { opacity: .7; }
+.report-steps strong, .report-steps small { display: block; }
+.report-steps small { opacity: .8; }
+#report-begin { margin: 6px auto; }
+/* retouching */
+.retouch-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(200px, .8fr); gap: 16px; align-items: center; margin: 12px 0; }
+.retouch-board { display: block; width: 100%; height: auto; border: 6px solid #63482f; box-shadow: inset 0 0 0 2px #9d8057, 0 4px 10px #0005; cursor: crosshair; touch-action: manipulation; }
+.retouch-side { display: grid; gap: 8px; justify-items: center; }
+.retouch-near { width: min(180px, 100%); height: auto; aspect-ratio: 1; border: 4px solid #c7a653; border-radius: 50%; background: #2a2420; box-shadow: 0 4px 10px #0005; cursor: pointer; }
+.retouch-reading { width: 100%; display: grid; gap: 4px; }
+#retouch-meter { transition: transform .2s ease-out; }
+#retouch-meter.visible { background: #b8573e; }
+#retouch-meter.close { background: #d8a33a; }
+#retouch-meter.invisible { background: #5f9a52; }
+#retouch-grade { font-size: 14px; }
+.retouch-paints { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.retouch-paints button { display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: 5px 7px; text-align: left; font-size: 12px; line-height: 1.15; min-height: 44px; }
+.retouch-paints button i { grid-row: 1 / span 2; width: 22px; height: 22px; border-radius: 50% 46% 52% 44%; box-shadow: inset 0 -3px 4px #0004, 0 1px 2px #0005; }
+.retouch-paints button b { font-size: 11px; letter-spacing: 1px; color: #f2c94c; min-height: 12px; }
+.retouch-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.retouch-tools button { min-height: 40px; }
 @media (max-width: 720px) {
+  .report-body { grid-template-columns: 1fr; }
+  .report-body .restore-preview { width: min(300px, 80%); margin: 0 auto; }
+  .retouch-layout { grid-template-columns: 1fr; gap: 8px; }
+  .retouch-side { grid-template-columns: 110px minmax(0, 1fr); align-items: center; }
+  .retouch-near { grid-row: 1 / span 2; }
+  .retouch-paints, .retouch-tools { grid-column: 1 / -1; }
+  .retouch-step > p:first-of-type { margin: 4px 0; font-size: 14px; }
   .restore-room > header { display: block; }
   .restore-room > header .restore-meter { width: 100%; margin: 10px 0; }
   .restore-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -128,6 +166,8 @@ body.calm button.plainbtn.restored:hover .hung::after, body.calm button.plainbtn
   body.phone #card .restore-step > .row { position: sticky; bottom: 0; z-index: 3; padding: 8px 0; background: var(--panel); box-shadow: 0 -8px 10px var(--panel); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+  .retouch-layout { grid-template-columns: minmax(0, 1.2fr) minmax(220px, 1fr); }
+  .retouch-near { width: 110px; }
   .clean-stage { margin: 5px auto; }
   .find-layout { grid-template-columns: minmax(0, 1.3fr) minmax(120px, .5fr); }
   .find-card { width: min(170px, 100%); }
@@ -143,6 +183,7 @@ body.calm button.plainbtn.restored:hover .hung::after, body.calm button.plainbtn
   .restore-stamp, .find-hint-target, .find-pin, .find-threads rect, .find-spark, .loupe.nope, #find-streak { animation: none; }
   .find-threads rect { stroke-dashoffset: 0; }
   .find-card { transition: none; }
+  #retouch-meter { transition: none; }
   button.plainbtn.restored:hover .hung::after { animation: none; }
   .restore-strip-meter i, .restore-meter i { transition: none; }
 }

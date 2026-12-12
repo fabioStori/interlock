@@ -29,7 +29,7 @@ describe('restoration', () => {
     state = finish(state, 'irises');
     state = finish(state, 'irises', cells);
     state = finish(state, 'irises');
-    expect(state.paintings.irises).toEqual({ done: 2, details: cells });
+    expect(state.paintings.irises).toEqual({ done: 2, details: cells, plan: ['clean', 'find'] });
     expect(doneOf(state, 'irises')).toBe(2);
     expect(nextStep(state, 'irises')).toBeNull();
     expect(unrestored(state, ['irises', 'toledo'])).toEqual(['toledo']);

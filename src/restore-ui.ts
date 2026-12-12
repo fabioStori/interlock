@@ -1,11 +1,12 @@
 import { sounds, unlockAudio } from './audio/sounds';
-import { doneOf, finish, gridFor, pickDetails, RESTORED, seedOf, STEP_MARKS, STEP_NAMES, STEPS, type RestoreState, type Step } from './core/restore';
+import { doneOf, finish, gridFor, isRestored, nextStep, pickDetails, planOf, seedOf, STEP_MARKS, STEP_NAMES, STEP_WHY, type RestoreState, type Step } from './core/restore';
 import { esc, labelHtml, plural } from './cards';
 import type { Art } from './core/campaign';
 import { loadImage } from './view/picture';
 import { cleanVarnish, type Cleaning, type Tool } from './view/restore-clean';
 import { firstTip } from './store';
 import { findDetails } from './restore-find';
+import { LOSSES, retouchLosses } from './restore-retouch';
 import { quality } from './view/quality';
 
 export interface RestorationHost {
@@ -66,14 +67,14 @@ export class RestorationUi {
   private room(): void {
     this.finish();
     const state = this.state(), hung = this.host.hung(), ordered = this.art.filter((a) => hung[a.id]);
-    const waiting = ordered.filter((a) => doneOf(state, a.id) < RESTORED).sort((a, b) => doneOf(state, b.id) - doneOf(state, a.id));
-    const restored = ordered.filter((a) => doneOf(state, a.id) >= RESTORED);
+    const waiting = ordered.filter((a) => !isRestored(state, a.id)).sort((a, b) => doneOf(state, b.id) - doneOf(state, a.id));
+    const restored = ordered.filter((a) => isRestored(state, a.id));
     const shown = this.tab === 'waiting' ? waiting : restored;
     const tiles = shown.map((a) => {
-      const done = doneOf(state, a.id), next = STEPS[done];
-      return `<button class="restore-tile" data-restore-painting="${safe(a.id)}"><span class="restore-thumb${done ? '' : ' amber'}${done >= RESTORED ? ' restored' : ''}"><img src="${this.host.base}${a.file}" alt="" loading="lazy"></span><span class="restore-dots">${STEPS.map((s, i) => `<i class="${i < done ? 'done' : ''}" aria-label="${MARKS[s]}">${i < done ? '●' : '○'}</i>`).join('')}</span><b>${safe(a.title)}</b><small>${next ? STEP_NAMES[next] : 'Restored'}</small></button>`;
+      const done = doneOf(state, a.id), plan = planOf(state.paintings[a.id], a.id), next = plan[done];
+      return `<button class="restore-tile" data-restore-painting="${safe(a.id)}"><span class="restore-thumb${done ? '' : ' amber'}${done >= plan.length ? ' restored' : ''}"><img src="${this.host.base}${a.file}" alt="" loading="lazy"></span><span class="restore-dots">${plan.map((s, i) => `<i class="${i < done ? 'done' : ''}" aria-label="${MARKS[s]}">${i < done ? '●' : '○'}</i>`).join('')}</span><b>${safe(a.title)}</b><small>${next ? STEP_NAMES[next] : 'Restored'}</small></button>`;
     }).join('');
-    const message = !ordered.length ? '<p>Reach a goal in a campaign, a Custom painting or the Daily to hang a painting. Then it can be restored here.</p>' : !waiting.length && this.tab === 'waiting' ? '<p>Every painting you have hung is restored. Hang another to go on.</p>' : !shown.length ? '<p>No restored paintings yet. Finish both steps to see them here.</p>' : '';
+    const message = !ordered.length ? '<p>Reach a goal in a campaign, a Custom painting or the Daily to hang a painting. Then it can be restored here.</p>' : !waiting.length && this.tab === 'waiting' ? '<p>Every painting you have hung is restored. Hang another to go on.</p>' : !shown.length ? '<p>No restored paintings yet. Finish every step a painting needs to see it here.</p>' : '';
     const progress = state.ready >= 3 ? '3 steps ready · the room is full' : `${state.ready} ${plural(state.ready, 'step')} ready · ${state.pieces} of 40 pieces toward the next`;
     this.host.card(`<div class="restore-room"><header><div><h2>Restoration</h2><p>${progress}</p></div><div class="restore-meter" role="meter" aria-label="Pieces toward next restoration step" aria-valuemin="0" aria-valuemax="40" aria-valuenow="${state.pieces}"><i style="transform:scaleX(${state.ready >= 3 ? 1 : state.pieces / 40})"></i></div></header><div class="restore-tabs"><button class="quiet" data-restore-tab="waiting" aria-pressed="${this.tab === 'waiting'}">Waiting (${waiting.length})</button><button class="quiet" data-restore-tab="restored" aria-pressed="${this.tab === 'restored'}">Restored (${restored.length})</button></div>${message ? `<div class="restore-empty">${message}</div>` : `<div class="restore-wall">${tiles}</div>`}<div class="row">${this.backButton()}</div></div>`, this.solid);
     for (const b of document.querySelectorAll<HTMLElement>('[data-restore-tab]')) b.onclick = () => { this.tab = b.dataset.restoreTab as 'waiting' | 'restored'; this.room(); };
@@ -81,17 +82,21 @@ export class RestorationUi {
       const id = b.dataset.restorePainting!;
       if (this.tab === 'restored') { this.label(id); return; }
       this.selected = id;
-      if (this.state().ready > 0) void this.begin(id); else this.preview(id);
+      this.report(id);
     };
     document.getElementById('restore-back')!.onclick = () => this.backToOrigin();
     (document.querySelector<HTMLElement>('[data-restore-painting]') ?? document.getElementById('restore-back'))?.focus({ preventScroll: true });
   }
 
-  private preview(id: string): void {
-    const a = this.a(id)!;
-    this.host.card(`<h2>${safe(a.title)}</h2><figure class="restore-preview"><img src="${this.host.base}${a.file}" alt=""></figure><p>Next step: ${STEP_NAMES[STEPS[doneOf(this.state(), id)]!]}. Place ${40 - this.state().pieces} more pieces to make a restoration step ready.</p><div class="row"><button class="quiet" id="restore-back">Back</button></div>`, this.solid);
-    document.getElementById('restore-back')!.onclick = () => this.room();
-    document.getElementById('restore-back')!.focus({ preventScroll: true });
+  /** The condition report: what the painting needs, in order, what is done, and the next treatment if a step is ready. */
+  private report(id: string): void {
+    const a = this.a(id)!, state = this.state(), plan = planOf(state.paintings[id], id), done = doneOf(state, id), ready = state.ready > 0;
+    const rows = plan.map((step, i) => `<li class="${i < done ? 'done' : i === done ? 'next' : ''}"><b>${i < done ? '✓' : i + 1}</b><span><strong>${STEP_NAMES[step]}</strong><small>${i < done ? STEP_MARKS[step] : STEP_WHY[step]}</small></span></li>`).join('');
+    const footer = ready ? `<button class="big-btn" id="report-begin">${STEP_NAMES[plan[done]!]}</button>` : `<p>Place ${40 - state.pieces} more pieces to make a restoration step ready.</p>`;
+    this.host.card(`<section class="restore-report"><h2>Condition report</h2><div class="report-body"><figure class="restore-preview"><img src="${this.host.base}${a.file}" alt=""></figure><div><h3>${safe(a.title)}</h3><p class="small">${safe(a.artist)} · ${plan.length} treatments</p><ol class="report-steps">${rows}</ol></div></div>${footer}<div class="row"><button class="quiet" id="restore-back">Back</button></div></section>`, this.solid);
+    const begin = document.getElementById('report-begin'); if (begin) begin.onclick = () => void this.begin(id);
+    document.getElementById('restore-back')!.onclick = () => (this.direct ? this.backToOrigin() : this.room());
+    (begin ?? document.getElementById('restore-back')!).focus({ preventScroll: true });
   }
 
   private label(id: string, back: () => void = () => this.room()): void {
@@ -102,7 +107,7 @@ export class RestorationUi {
   }
 
   private async begin(id: string): Promise<void> {
-    const a = this.a(id), state = this.state(), step = STEPS[doneOf(state, id)];
+    const a = this.a(id), state = this.state(), step = nextStep(state, id);
     if (!a || !step || state.ready < 1) { this.room(); return; }
     this.selected = id;
     this.finish();
@@ -118,6 +123,7 @@ export class RestorationUi {
     }
     if (generation !== this.generation || this.selected !== id) return;
     if (step === 'clean') this.clean(a, img);
+    else if (step === 'retouch') this.retouch(a, img);
     else this.find(a, img);
   }
 
@@ -165,6 +171,15 @@ export class RestorationUi {
     document.querySelector<HTMLButtonElement>('[data-find-cell]')?.focus({ preventScroll: true });
   }
 
+  private retouch(a: Art, img: HTMLImageElement): void {
+    const first = firstTip('restore-retouch');
+    this.host.card(`<section class="restore-step retouch-step"><h2>Retouch the losses</h2><p>Where paint has fallen away, the white ground shows. Mix drops of the paints set out until the colour matches the paint around the loss, then dab it on. <b id="retouch-count">1 of ${LOSSES}</b></p><div class="retouch-layout"><canvas class="retouch-board" tabindex="0" aria-label="${safe(a.title)}, with losses to retouch"></canvas><div class="retouch-side"><canvas class="retouch-near" width="180" height="180" aria-label="Close-up of the loss with the mix in it"></canvas><div class="retouch-reading"><div class="restore-meter"><i id="retouch-meter"></i></div><b id="retouch-grade">No paint mixed</b></div><div class="retouch-paints" role="group" aria-label="Paints"></div><div class="retouch-tools"><button class="quiet" id="retouch-undo">Take a drop back</button><button class="quiet" id="retouch-wipe">Wipe the palette</button><button class="big-btn" id="retouch-dab">Dab it on</button><button class="quiet" id="retouch-next" hidden>Next loss</button></div></div></div><p id="retouch-status" class="small" role="status">${first ? 'Each press adds one drop. Paints mix as paint does, not as light: strong colours take over fast, so add them a drop at a time.' : 'Loss 1: mix the colour of the paint around it.'}</p><div class="row">${this.backButton()}</div></section>`, this.solid);
+    const doing = retouchLosses(document.querySelector<HTMLElement>('.retouch-step')!, img, seedOf(a.id), { done: (notes) => this.finishStep(a, 'retouch', { notes }) });
+    this.stopAttempt = () => doing.stop();
+    this.bindBack();
+    document.querySelector<HTMLButtonElement>('[data-paint]')?.focus({ preventScroll: true });
+  }
+
   private detailScores(img: HTMLImageElement, cols: number, rows: number): number[] {
     const c = document.createElement('canvas'); c.width = cols * 16; c.height = rows * 16;
     const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(img, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data;
@@ -175,12 +190,12 @@ export class RestorationUi {
     this.finish();
     const state = finish(this.state(), a.id, extra?.cells);
     this.host.keep(state); sounds.stamp();
-    const done = doneOf(state, a.id), restored = done >= RESTORED, stamp = restored ? 'Restored' : MARKS[step];
+    const done = doneOf(state, a.id), restored = isRestored(state, a.id), stamp = restored ? 'Restored' : MARKS[step];
     const second = restored && a.facts?.[1] ? `<p>${safe(a.facts[1])}</p>${this.host.hung()[a.id] === 'gold' ? '<p>This fact was already on the gold-frame label; restoration adds the museum.</p>' : ''}` : '';
     const compare = extra?.before && extra.after ? `<label class="restore-compare"><span>Before</span><input type="range" min="0" max="100" value="50" aria-label="Compare before and after"><span>After</span><figure><img class="before" src="${extra.before}" alt="Before cleaning"><img class="after" src="${extra.after}" alt="After cleaning"></figure></label>` : '';
     const detailGrid = extra?.cells;
     const details = detailGrid ? `<div class="catalogue-card"><b>Catalogue card</b><div class="restore-detail-tiles">${detailGrid.cells.map((cell, i) => `<figure><div style="background-image:url('${this.host.base}${a.file}');background-size:${detailGrid.cols * 100}% ${detailGrid.rows * 100}%;background-position:${(cell % detailGrid.cols) / (detailGrid.cols - 1) * 100}% ${Math.floor(cell / detailGrid.cols) / (detailGrid.rows - 1) * 100}%" role="img" aria-label="Detail ${i + 1}"></div><figcaption>${i + 1}</figcaption></figure>`).join('')}</div></div>` : '';
-    const reward = `<section class="restore-reward"><h2>${restored ? 'Painting restored' : `${STEP_NAMES[step]} complete`}</h2><div class="restore-stamp">${stamp}</div><figure class="restore-preview"><img src="${this.host.base}${a.file}" alt="${safe(a.title)}"></figure>${compare}${extra?.notes?.length ? `<ul class="restore-notes">${extra.notes.map((n) => `<li>${safe(n)}</li>`).join('')}</ul>` : ''}${details}${a.facts?.[0] ? `<p>${safe(a.facts[0])}</p>` : ''}${restored ? `${second}<p>Museum: ${safe(a.museum ?? 'Not listed')}.</p>` : ''}<div class="row">${state.ready > 0 && done < RESTORED ? '<button class="quiet" id="restore-next">Next step</button>' : ''}<button class="quiet" id="restore-reward-gallery">Gallery label</button><button class="big-btn" id="restore-done">Done</button></div></section>`;
+    const reward = `<section class="restore-reward"><h2>${restored ? 'Painting restored' : `${STEP_NAMES[step]} complete`}</h2><div class="restore-stamp">${stamp}</div><figure class="restore-preview"><img src="${this.host.base}${a.file}" alt="${safe(a.title)}"></figure>${compare}${extra?.notes?.length ? `<ul class="restore-notes">${extra.notes.map((n) => `<li>${safe(n)}</li>`).join('')}</ul>` : ''}${details}${a.facts?.[0] ? `<p>${safe(a.facts[0])}</p>` : ''}${restored ? `${second}<p>Museum: ${safe(a.museum ?? 'Not listed')}.</p>` : ''}<div class="row">${state.ready > 0 && !restored ? `<button class="quiet" id="restore-next">Next: ${STEP_NAMES[nextStep(state, a.id)!]}</button>` : ''}<button class="quiet" id="restore-reward-gallery">Gallery label</button><button class="big-btn" id="restore-done">Done</button></div></section>`;
     this.host.card(reward, this.solid);
     const range = document.querySelector<HTMLInputElement>('.restore-compare input');
     range?.addEventListener('input', () => { const after = document.querySelector<HTMLElement>('.restore-compare .after'); if (after) after.style.clipPath = `inset(0 ${100 - Number(range.value)}% 0 0)`; });

@@ -58,6 +58,9 @@ test('restores a painting through cleaning and details', async ({ page }) => {
   await open(page);
   await table(page);
   await page.locator('[data-restore-painting="irises"]').click();
+  await expect(page.locator('.restore-report')).toContainText('Condition report');
+  await expect(page.locator('.report-steps li')).toHaveCount(2);
+  await page.click('#report-begin');
   await page.click('#clean-auto');
   await expect(page.locator('.restore-stamp')).toHaveText('Cleaned', { timeout: 60_000 });
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!).ready)).toBe(2);
@@ -103,6 +106,7 @@ test('the room and both Restoration steps fit an upright phone', async ({ page }
   await expect(page.locator('.restore-room')).toBeVisible();
   for (const [id, step] of [['irises', 'Clean the varnish'], ['sunflowers', 'Find the details']] as const) {
     await page.locator(`[data-restore-painting="${id}"]`).click();
+    await page.click('#report-begin');
     await expect(page.locator('.restore-step h2')).toHaveText(step);
     const layout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth, height: window.innerHeight, back: document.getElementById('restore-back')!.getBoundingClientRect() }));
     expect(layout.width).toBeLessThanOrEqual(layout.viewport);
@@ -118,6 +122,7 @@ test('phone keyboard scrubbing lifts varnish and leaving keeps the step ready', 
   await open(page, { pieces: 0, ready: 1, paintings: {} });
   await table(page);
   await page.locator('[data-restore-painting="irises"]').click();
+  await page.click('#report-begin');
   const canvas = page.locator('.clean-canvas');
   await expect(canvas).toBeVisible();
   await canvas.focus();
@@ -150,4 +155,37 @@ test('Custom slams earn steps; tutorial slams do not', async ({ page }) => {
   });
   await page.mouse.move(practice[0].x, practice[0].y); await page.mouse.down(); await page.mouse.move((practice[0].x + practice[1].x) / 2, (practice[0].y + practice[1].y) / 2); await page.mouse.move(practice[1].x, practice[1].y); await page.mouse.up();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!).ready)).toBe(1);
+});
+
+for (const [name, size] of [['desk', DESK], ['phone', PHONE]] as const) test(`retouching mixes paint into each loss on ${name}`, async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize(size);
+  await open(page, { pieces: 0, ready: 1, paintings: { sunflowers: { done: 1, plan: ['clean', 'retouch', 'find'] } } }, { sunflowers: 'gold' });
+  await table(page);
+  await page.locator('[data-restore-painting="sunflowers"]').click();
+  await expect(page.locator('.report-steps li')).toHaveCount(3);
+  await expect(page.locator('.report-steps li.done')).toContainText('Cleaned');
+  await page.click('#report-begin');
+  await expect(page.locator('.restore-step h2')).toHaveText('Retouch the losses');
+  await expect(page.locator('[data-paint]')).toHaveCount(4);
+  await expect(page.locator('#retouch-dab')).toBeDisabled();
+  const layout = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth }));
+  expect(layout.width).toBeLessThanOrEqual(layout.viewport);
+  for (let loss = 1; loss <= 4; loss++) {
+    await expect(page.locator('#retouch-count')).toHaveText(`${loss} of 4`);
+    await page.locator('[data-paint]').first().click();
+    await expect(page.locator('#retouch-grade')).not.toHaveText('No paint mixed');
+    await page.click('#retouch-undo');
+    await expect(page.locator('#retouch-grade')).toHaveText('No paint mixed');
+    await page.locator('[data-paint]').nth(1).click();
+    await page.click('#retouch-dab');
+    // a single drop may match by chance; then the step moves on by itself
+    if (await page.locator('#retouch-next').isVisible()) await page.click('#retouch-next');
+    else await expect(page.locator('#retouch-count, .restore-stamp').first()).toBeVisible();
+  }
+  await expect(page.locator('.restore-stamp')).toHaveText('Retouched');
+  await expect(page.locator('.restore-notes')).toContainText('of 4');
+  await expect(page.locator('#restore-next')).toHaveCount(0); // the one ready step is spent
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!));
+  expect(state.paintings.sunflowers).toMatchObject({ done: 2, plan: ['clean', 'retouch', 'find'] });
 });

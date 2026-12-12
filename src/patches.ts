@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.94', date: '12 December 2026', title: 'Retouch the losses',
+    notes: [
+      'A new restoration treatment: Retouch the losses. Where paint has fallen away, the white ground shows through. Mix drops of real pigments, such as yellow ochre, vermilion or ultramarine, until the colour matches the paint around the loss, then dab it on.',
+      'Paints mix as paint does, not as light: blue and yellow make green, and a strong colour takes over in a drop or two. A meter shows how near the mix is, and a word says what it most needs.',
+      'A match the eye cannot find lets the painting show through again. The reward card counts how many of the four losses were matched invisibly.',
+      'Each painting now needs its own treatments. Tap a painting at the studio table to read its condition report: what it needs, in order, with the done ones ticked.',
+      'Most paintings now need retouching as well as cleaning and finding the details. Paintings you had already begun keep their two steps, and restored ones stay restored.',
+    ],
+  },
+  {
     version: 'v0.93', date: '12 December 2026', title: 'The gallery talk',
     notes: [
       'Upstairs, past the landing, the museum has a lecture corner with a lectern and benches.',

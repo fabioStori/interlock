@@ -1,16 +1,29 @@
 // Restoration: pieces placed in one-player games ready steps of work on a hung painting.
-// Each painting has two steps, always in this order. They change only how it hangs in the gallery.
-// Mend the canvas was a third step until v0.85; saves with it done read as restored.
+// Each painting has its own treatments, from a pool, told on its condition report: cleaning first, finding the details last.
+// They change only how it hangs in the gallery. Mend the canvas was a step until v0.85; saves with it done read as restored.
 
-export const STEPS = ['clean', 'find'] as const;
-export type Step = (typeof STEPS)[number];
-export const STEP_NAMES: Record<Step, string> = { clean: 'Clean the varnish', find: 'Find the details' };
+/** Every treatment there is, in the order they are done. */
+export const TREATMENTS = ['clean', 'retouch', 'find'] as const;
+export type Step = (typeof TREATMENTS)[number];
+/** The treatments of paintings begun before v0.94, kept so nothing restored then is undone. */
+export const STEPS: readonly Step[] = ['clean', 'find'];
+export const STEP_NAMES: Record<Step, string> = { clean: 'Clean the varnish', retouch: 'Retouch the losses', find: 'Find the details' };
 /** What the gallery label says once a step is done. */
-export const STEP_MARKS: Record<Step, string> = { clean: 'Cleaned', find: 'Details found' };
-/** Steps a painting takes to be restored. */
-export const RESTORED = STEPS.length;
+export const STEP_MARKS: Record<Step, string> = { clean: 'Cleaned', retouch: 'Retouched', find: 'Details found' };
+/** What a condition report notes for each treatment. */
+export const STEP_WHY: Record<Step, string> = { clean: 'The varnish has yellowed and gathered dark crusts.', retouch: 'Small losses where the paint has fallen away.', find: 'Its details are still to be found for the catalogue card.' };
+/** The most treatments a painting can need. */
+const MOST = TREATMENTS.length;
+/** A painting's treatments: kept once begun, else drawn from the pool by its seed (most need retouching). Begun before v0.94: the old two. */
+export function planOf(p: Restoration | undefined, id: string): readonly Step[] {
+  if (p?.plan) return p.plan;
+  if (p) return STEPS;
+  return seedOf(id) % 3 === 0 ? STEPS : ['clean', 'retouch', 'find'];
+}
 /** Whether a painting has every step done. */
-export const isRestored = (s: RestoreState, id: string): boolean => doneOf(s, id) >= RESTORED;
+export const isRestored = (s: RestoreState, id: string): boolean => doneOf(s, id) >= planOf(s.paintings[id], id).length;
+/** How far a painting is along: steps done, and its treatments. */
+export const workOf = (s: RestoreState, id: string): { done: number; plan: readonly Step[] } => ({ done: doneOf(s, id), plan: planOf(s.paintings[id], id) });
 /** Pieces placed for one step to be ready. */
 export const PIECES_PER_STEP = 40;
 /** Ready steps wait, up to this many; placing more adds nothing until one is used. */
@@ -20,8 +33,10 @@ export const MAX_READY = 3;
 export const seedOf = (id: string): number => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7) >>> 0;
 
 export interface Restoration {
-  /** Steps done, 0 to 3. */
+  /** Steps done, along its treatments. */
   done: number;
+  /** Its treatments, kept from the first step on; missing in saves from before v0.94. */
+  plan?: Step[];
   /** The places found in Find the details, as cells of a cols × rows grid. */
   details?: { cols: number; rows: number; cells: number[] };
 }
@@ -43,6 +58,13 @@ function readDetails(v: unknown): Restoration['details'] {
   return cells.length ? { cols, rows, cells } : undefined;
 }
 
+/** A stored list of treatments, if it is one: known ones, each once, in the pool's order. */
+function readPlan(v: unknown): Step[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const plan = TREATMENTS.filter((t) => v.includes(t));
+  return plan.length >= 2 && plan.length <= MOST ? plan : undefined;
+}
+
 /** A stored value made safe: anything missing or malformed counts as no work done. */
 export function readRestore(value: unknown): RestoreState {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return emptyRestore();
@@ -50,8 +72,8 @@ export function readRestore(value: unknown): RestoreState {
   const paintings: Record<string, Restoration> = {};
   if (raw.paintings && typeof raw.paintings === 'object') {
     for (const [id, p] of Object.entries(raw.paintings as Record<string, unknown>)) {
-      const done = whole((p as Restoration | null)?.done, 0, STEPS.length), details = readDetails((p as Restoration | null)?.details);
-      if (done) paintings[id] = details ? { done, details } : { done };
+      const plan = readPlan((p as Restoration | null)?.plan), done = whole((p as Restoration | null)?.done, 0, (plan ?? STEPS).length), details = readDetails((p as Restoration | null)?.details);
+      if (done) paintings[id] = { done, ...(plan ? { plan } : {}), ...(details ? { details } : {}) };
     }
   }
   return { pieces: ready >= MAX_READY ? 0 : whole(raw.pieces, 0, PIECES_PER_STEP - 1), ready, paintings };
@@ -68,9 +90,9 @@ export function gain(s: RestoreState, pieces: number): RestoreState {
 export const share = (s: RestoreState): number => (s.ready >= MAX_READY ? 1 : s.pieces / PIECES_PER_STEP);
 export const doneOf = (s: RestoreState, id: string): number => s.paintings[id]?.done ?? 0;
 /** The step a painting waits for, or null once it is restored. */
-export const nextStep = (s: RestoreState, id: string): Step | null => STEPS[doneOf(s, id)] ?? null;
+export const nextStep = (s: RestoreState, id: string): Step | null => planOf(s.paintings[id], id)[doneOf(s, id)] ?? null;
 /** Hung paintings with work left, in the order given. */
-export const unrestored = (s: RestoreState, hung: readonly string[]): string[] => hung.filter((id) => doneOf(s, id) < STEPS.length);
+export const unrestored = (s: RestoreState, hung: readonly string[]): string[] => hung.filter((id) => !isRestored(s, id));
 
 /** A grid of near-square places over a painting w × h, about `across` on its long side. */
 export function gridFor(w: number, h: number, across: number): { cols: number; rows: number } {
@@ -90,9 +112,9 @@ export function pickDetails(scores: readonly number[], cols: number, n = 3): num
 
 /** A step finished: it uses one ready step. */
 export function finish(s: RestoreState, id: string, details?: Restoration['details']): RestoreState {
-  const done = doneOf(s, id);
-  if (s.ready < 1 || done >= STEPS.length) return s;
-  const was = s.paintings[id], next: Restoration = { done: done + 1 };
+  const done = doneOf(s, id), was = s.paintings[id], plan = planOf(was, id);
+  if (s.ready < 1 || done >= plan.length) return s;
+  const next: Restoration = { done: done + 1, plan: [...plan] };
   const kept = details ?? was?.details;
   if (kept) next.details = kept;
   return { pieces: s.ready >= MAX_READY ? 0 : s.pieces, ready: s.ready - 1, paintings: { ...s.paintings, [id]: next } };

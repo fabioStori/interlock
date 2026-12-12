@@ -30,7 +30,7 @@ import { bindSettings, readSettings, settingsHtml, startSettings } from './setti
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
 import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, letters, keepLetters, letterFacts, salon as salonWall, keepSalon, doorsReady, hourDone, donations, talkSettings, keepTalk, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
-import { gain as gainRestore, doneOf, RESTORED, share as restoreShare } from './core/restore';
+import { gain as gainRestore, doneOf, isRestored, share as restoreShare, workOf } from './core/restore';
 import { choices } from './museum/visitors';
 import { levelFor } from './museum/talk';
 import { openTalk } from './museum/talkui';
@@ -548,8 +548,8 @@ async function main(): Promise<void> {
   }
   function closeCard(): void { $('card').classList.remove('loading'); $('card').removeAttribute('role'); $('overlay').hidden = true; music.hush(false); }
 
-  function restoreDone(): Record<string, number> {
-    return Object.fromEntries(Object.keys(gallery()).map((id) => [id, doneOf(restoration, id)]));
+  function restoreDone(): Record<string, ReturnType<typeof workOf>> {
+    return Object.fromEntries(Object.keys(gallery()).map((id) => [id, workOf(restoration, id)]));
   }
   function updateRestoreStrip(): void {
     const root = document.getElementById('restore-strip');
@@ -620,7 +620,7 @@ async function main(): Promise<void> {
       $('back').focus({ preventScroll: true });
     },
     doors: () => doorsReady(),
-    restored: () => new Set(Object.keys(gallery()).filter((id) => doneOf(restoration, id) >= RESTORED)),
+    restored: () => new Set(Object.keys(gallery()).filter((id) => isRestored(restoration, id))),
     ask: (id, back) => {
       const a = art.find((x) => x.id === id);
       if (!a) { back(null); return; }

@@ -11,7 +11,7 @@ import { addPast, before, readBefore, readPast, type Before, type Past } from '.
 import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
-import { doneOf, readRestore, RESTORED, type RestoreState } from './core/restore';
+import { doneOf, isRestored, readRestore, type RestoreState } from './core/restore';
 import { deliver, readLetters, type Facts, type Letters } from './core/letters';
 
 /** A stored value that may be missing, blocked or malformed. */
@@ -201,7 +201,7 @@ export function playRecord(version: string): object {
     game: 'Interlock', version, saved: new Date().toISOString(),
     ladder: { open: topStep(), climbed: ladderClimbed() },
     gallery: { hung: Object.keys(hung).length, gold: Object.values(hung).filter((f) => f === 'gold').length },
-    restoration: { ready: restoration.ready, restored: Object.keys(hung).filter((id) => doneOf(restoration, id) >= RESTORED).length },
+    restoration: { ready: restoration.ready, restored: Object.keys(hung).filter((id) => isRestored(restoration, id)).length },
     campaigns: pastCampaigns(), paintings: stored<unknown[]>(PAINTINGS, []), rounds: stored<unknown[]>(LOG, []),
   };
 }
