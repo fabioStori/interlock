@@ -1,5 +1,6 @@
 // What the cards say. Pure text: main.ts, campaign-ui.ts and custom-ui.ts wire the buttons.
 import { ACT_ENDS, STANDARD, START_BOOSTERS, type Art, type Campaign, type Canvas, type Outcome, type Reward } from './core/campaign';
+import { besides, pair, slotPlace } from './museum/world';
 import { COLLECTIONS, collection, EXHIBITION, EXHIBITION_OPENS, exhibitionOpen, paintingsIn, themedWon, type Collection } from './core/collections';
 import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custom';
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
@@ -464,6 +465,19 @@ export function plaqueHtml(c: Collection, art: readonly Art[], hung: Record<stri
   return `<p class="kicker">Collection room</p><h2>${esc(c.name)}</h2><p>${esc(c.text)}.</p>
     <p><b>${up} of ${ids.length}</b> ${ids.length === 1 ? 'painting hangs' : 'paintings hang'} here.${up < ids.length ? ' The empty places wait for the rest.' : ''}</p>
     ${won ? `<p class="which">Collection won: its brass plaque is up.</p>${notes}` : '<p class="which">Win a campaign in this collection to put up its brass plaque.</p>'}
+    <div class="row"><button class="big-btn" id="back">Back</button></div>`;
+}
+/** The great hall's wall: choosing the painting for a place, and which choices go with the paintings beside it. */
+export function hangHtml(slot: number, now: Art | null, free: readonly Art[], wall: readonly (string | null)[], art: readonly Art[], hung: Record<string, Frame>, base: string): string {
+  const place = slotPlace(slot), row = ['Low', 'Middle', 'High'][place.row]!;
+  const near = besides(slot).map((j) => art.find((a) => a.id === wall[j])).filter((a): a is Art => !!a);
+  const fig = (a: Art, why: string[]) => `<figure class="hung ${hung[a.id]}"><img src="${base}${a.file}" alt="" loading="lazy">${why.length ? `<span class="pairs">${why.map(esc).join(' · ')}</span>` : ''}<figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure>`;
+  const whys = (a: Art) => [...new Set(near.map((b) => pair(a, b)).filter((w): w is string => !!w))];
+  const choices = free.map((a) => `<button class="plainbtn" data-hang="${a.id}">${fig(a, whys(a))}</button>`).join('');
+  return `<p class="kicker">The great hall</p><h2>${now ? 'Change the painting' : 'Hang a painting'}</h2>
+    <p>${row} row, place ${place.col + 1}. Side by side, paintings by the same painter, from the same collection or of the same century are joined by a gold cord.</p>
+    ${now ? `<div class="hang-now">${fig(now, whys(now))}<button class="quiet" id="take-down">Take it down</button></div>` : ''}
+    ${free.length ? `<h3>${now ? 'Hang another instead' : 'Choose a painting'}</h3><div class="wall hang-wall">${choices}</div>` : `<p class="which">${now ? 'Every other painting you have hung is on this wall already.' : 'Every painting you have hung is on this wall already. Reach a goal in a campaign to hang another.'}</p>`}
     <div class="row"><button class="big-btn" id="back">Back</button></div>`;
 }
 /** The mailbox: letters waiting, sealed until opened, each with what it asks and a way to answer once that is done. */

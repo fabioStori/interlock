@@ -1,6 +1,7 @@
 // Drawing the museum with the 2D canvas: the rooms in warm evening light, the paintings in their frames, and the curator.
 // Everything is painted by code; there are no picture files but the paintings themselves.
 import { CEILING, type Plan, type Room, type Thing } from './world';
+import type { Ledge } from './walker';
 
 export interface View {
   /** Canvas size in pixels. */
@@ -44,7 +45,7 @@ export function frame(w: number, h: number): { s: number; floor: number } {
   return { s, floor: Math.min(h - 10 * s, h / 2 + 50 * s) };
 }
 
-const WALLS: Record<string, [string, string]> = { hall: ['#3f5a4d', '#2c4237'], studio: ['#8a6c48', '#6a5034'], landing: ['#4d4a62', '#35334a'] };
+const WALLS: Record<string, [string, string]> = { hall: ['#3f5a4d', '#2c4237'], studio: ['#8a6c48', '#6a5034'], landing: ['#4d4a62', '#35334a'], salon: ['#7a2f2c', '#561f1d'] };
 /** Collection rooms take these in turn: claret, deep blue, olive, plum, slate, ochre. */
 const TONES: [string, string][] = [['#6e3036', '#4f1f26'], ['#2f4a6b', '#1f334d'], ['#5b6136', '#3f4424'], ['#5a3558', '#3e223d'], ['#3f5560', '#2a3b44'], ['#86622e', '#62451d']];
 const TAU = Math.PI * 2;
@@ -65,7 +66,38 @@ export function drawScene(g: G, world: Plan, v: View, look: Look): void {
   const plank = 26;
   for (let x = Math.floor(v.cam / plank) * plank; sx(v, x) < v.w; x += plank) { g.beginPath(); g.moveTo(sx(v, x), fy); g.lineTo(sx(v, x) - v.s * 10, v.h); g.stroke(); }
   g.fillStyle = 'rgba(255,220,160,.10)'; g.fillRect(0, fy, v.w, v.s * 1.4);
+  for (const l of world.ledges) if (sx(v, l.x1) > -10 && sx(v, l.x0) < v.w + 10) ledge(g, v, l, l === world.ledges.at(-1));
   for (const t of world.things) if (sx(v, t.x + t.w) > -40 && sx(v, t.x - t.w) < v.w + 40) thing(g, v, t, look);
+  // gold cords between paintings that go together
+  for (const k of world.links) {
+    const a = world.things.find((t) => t.slot === k.a), b = world.things.find((t) => t.slot === k.b);
+    if (!a || !b || sx(v, b.x) < -20 || sx(v, a.x) > v.w + 20) continue;
+    const y = sy(v, (a.y0 + a.y1) / 2), x0 = sx(v, a.x + a.w / 2) + v.s * 2.6, x1 = sx(v, b.x - b.w / 2) - v.s * 2.6, mid = (x0 + x1) / 2;
+    g.strokeStyle = '#e8c35a'; g.lineWidth = Math.max(1, v.s * 0.7);
+    g.beginPath(); g.moveTo(x0, y); g.quadraticCurveTo(mid, y + v.s * 2.2, x1, y); g.stroke();
+    g.fillStyle = '#f7dc8a'; g.beginPath(); g.arc(mid, y + v.s * 1.1, v.s * 1.1, 0, TAU); g.fill();
+  }
+}
+
+/** A step or the long plank of the great hall's scaffolding, on trestles. */
+function ledge(g: G, v: View, l: Ledge, plank: boolean): void {
+  const x0 = sx(v, l.x0), x1 = sx(v, l.x1), top = sy(v, l.y), th = v.s * 2.6;
+  if (!plank) {
+    // the step: a sturdy box to climb on
+    g.fillStyle = '#7b5532'; g.fillRect(x0, top, x1 - x0, v.floor - top);
+    g.strokeStyle = '#4a311c'; g.lineWidth = v.s * 0.6; g.strokeRect(x0, top, x1 - x0, v.floor - top);
+    g.beginPath(); g.moveTo(x0, v.floor); g.lineTo(x1, top + th); g.stroke();
+  } else {
+    // posts between the low paintings, braced
+    g.fillStyle = '#5e4127'; g.strokeStyle = 'rgba(94,65,39,.8)'; g.lineWidth = v.s * 0.5;
+    const posts = [l.x0 + 3];
+    for (let x = l.x0 + 44; x < l.x1 - 6; x += 36) posts.push(x);
+    posts.push(l.x1 - 3);
+    for (const x of posts) g.fillRect(sx(v, x) - v.s * 0.8, top, v.s * 1.6, v.floor - top);
+  }
+  g.fillStyle = '#9a6d3c'; g.fillRect(x0, top, x1 - x0, th);
+  g.fillStyle = 'rgba(255,230,180,.25)'; g.fillRect(x0, top, x1 - x0, v.s * 0.6);
+  g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x0, top + th, x1 - x0, v.s * 0.6);
 }
 
 /** What passes in front of the curator: the pillars between rooms, a little faster than the floor. */
@@ -181,15 +213,18 @@ function thing(g: G, v: View, t: Thing, look: Look): void {
   else if (t.kind === 'plaque') plaque(g, v, t);
   else if (t.kind === 'stairs') stairs(g, v, t, look);
   else if (t.kind === 'mailbox') mailbox(g, v, t, look);
+  else if (t.kind === 'slot') { if (t.art) painting(g, v, t, look, false); else place(g, v, t); }
+  else if (t.kind === 'scaffold') ladder(g, v, t);
   if (near && !look.calm) g.restore();
   if (near) {
     // a small gold mark under what can be used
     g.fillStyle = 'rgba(242,201,76,.75)';
-    g.beginPath(); g.ellipse(sx(v, t.x), v.floor + v.s * 1.5, (t.w / 2 + 3) * v.s, v.s * 1.4, 0, 0, TAU); g.fill();
+    // under a place on the great hall's wall, the mark is under its frame
+    g.beginPath(); g.ellipse(sx(v, t.x), t.kind === 'slot' ? sy(v, t.y0) + v.s * 4.5 : v.floor + v.s * 1.5, (t.w / 2 + 3) * v.s, v.s * 1.4, 0, 0, TAU); g.fill();
   }
 }
 
-function painting(g: G, v: View, t: Thing, look: Look): void {
+function painting(g: G, v: View, t: Thing, look: Look, label = true): void {
   const x = sx(v, t.x - t.w / 2), y = sy(v, t.y1), w = t.w * v.s, h = (t.y1 - t.y0) * v.s, b = 2.6 * v.s;
   const gold = look.hung[t.art!] === 'gold';
   // the picture light above it
@@ -213,7 +248,26 @@ function painting(g: G, v: View, t: Thing, look: Look): void {
   g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x, y, w, v.s * 0.8);
   g.shadowBlur = 0;
   // the little label beside it, at eye height for the low row and under the high one
-  g.fillStyle = '#efe3c8'; g.fillRect(x + w + b + v.s * 1.5, t.y0 > 50 ? y + h - v.s * 3.4 : sy(v, 46), v.s * 4, v.s * 2.8);
+  if (label) { g.fillStyle = '#efe3c8'; g.fillRect(x + w + b + v.s * 1.5, t.y0 > 50 ? y + h - v.s * 3.4 : sy(v, 46), v.s * 4, v.s * 2.8); }
+}
+
+/** An empty place on the great hall's wall: a hook and a faint outline, waiting. */
+function place(g: G, v: View, t: Thing): void {
+  const x = sx(v, t.x - t.w / 2), y = sy(v, t.y1), w = t.w * v.s, h = (t.y1 - t.y0) * v.s;
+  g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(x, y, w, h);
+  g.strokeStyle = 'rgba(255,226,170,.3)'; g.lineWidth = Math.max(1, v.s * 0.5);
+  g.setLineDash([v.s * 1.6, v.s * 1.4]); g.strokeRect(x, y, w, h); g.setLineDash([]);
+  g.fillStyle = 'rgba(255,226,170,.5)'; g.beginPath(); g.arc(x + w / 2, y - v.s * 2.2, v.s * 0.8, 0, TAU); g.fill();
+  g.fillRect(x + w / 2 - v.s * 2, y + h / 2 - v.s * 0.35, v.s * 4, v.s * 0.7); g.fillRect(x + w / 2 - v.s * 0.35, y + h / 2 - v.s * 2, v.s * 0.7, v.s * 4);
+}
+
+/** A ladder leaning on the scaffold's step, so it is plain it can be climbed. */
+function ladder(g: G, v: View, t: Thing): void {
+  const x = sx(v, t.x - t.w / 2 + 2), top = sy(v, t.y1 + 6), w = v.s * 7;
+  g.strokeStyle = '#c99a5b'; g.lineWidth = v.s * 1.1;
+  g.beginPath(); g.moveTo(x, v.floor); g.lineTo(x + v.s * 5, top); g.moveTo(x + w, v.floor); g.lineTo(x + w + v.s * 5, top); g.stroke();
+  g.lineWidth = v.s * 0.7;
+  for (let k = 0.12; k < 1; k += 0.16) { const yy = v.floor + (top - v.floor) * k, dx = v.s * 5 * k; g.beginPath(); g.moveTo(x + dx, yy); g.lineTo(x + w + dx, yy); g.stroke(); }
 }
 
 /** A painting not won yet: its place on the wall, kept for it. */

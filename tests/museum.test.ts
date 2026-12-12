@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildWorld, find, hangSize, nearest, roomAt, standAt, thingAt, type Hung, type Theme } from '../src/museum/world';
-import { DASH, FAR, HOLD, RUN, WALK, walk, walker } from '../src/museum/walker';
+import { besides, buildWorld, find, hangSize, nearest, pair, PLANK, readSalon, roomAt, slotPlace, SLOTS, standAt, thingAt, type Hung, type Theme } from '../src/museum/world';
+import { DASH, drop, fall, FAR, HOLD, jump, RUN, WALK, walk, walker, type Ledge, type Walker } from '../src/museum/walker';
 
 const hung: Hung[] = [{ id: 'a', title: 'A', w: 800, h: 600, tags: ['mo'] }, { id: 'b', title: 'B', w: 500, h: 900, tags: ['mo', 'blue'] }, { id: 'c', title: 'C', w: 1200, h: 400, tags: ['mo'] }, { id: 'd', title: 'D', w: 700, h: 700, tags: ['blue'] }, { id: 'e', title: 'E', w: 700, h: 500 }];
 const themes: Theme[] = [{ id: 'monet', name: 'Monet', tag: 'mo', upstairs: false }, { id: 'blue', name: 'Blue', tag: 'blue', upstairs: true }, { id: 'red', name: 'Red', tag: 'red', upstairs: true }];
@@ -10,7 +10,7 @@ describe('the museum world', () => {
   it('opens a room for each collection with a painting hung: artists below, the rest upstairs, blanks for paintings not won', () => {
     const w = buildWorld(hung, all('a', 'b'), themes, all('monet'));
     const [ground, upper] = w.floors;
-    expect(ground!.rooms.map((r) => r.id)).toEqual(['hall', 'studio', 'room:monet']);
+    expect(ground!.rooms.map((r) => r.id)).toEqual(['hall', 'studio', 'salon', 'room:monet']);
     expect(upper!.rooms.map((r) => r.id)).toEqual(['landing', 'room:blue']);
     const monet = ground!.things.filter((t) => t.id.endsWith(':a') || t.id.endsWith(':b') || t.id.endsWith(':c'));
     expect(monet.map((t) => t.kind)).toEqual(['painting', 'painting', 'blank']);
@@ -34,10 +34,10 @@ describe('the museum world', () => {
     }
   });
 
-  it('paintings in no collection hang in a room of their own; with nothing hung there are only the hall, studio and landing', () => {
+  it('paintings in no collection hang in a room of their own; with nothing hung there are only the hall, studio, great hall and landing', () => {
     expect(buildWorld(hung, all('e'), themes).floors[0]!.rooms.at(-1)!.id).toBe('room:more');
     const w = buildWorld(hung, all(), themes);
-    expect(w.floors.map((p) => p.rooms.map((r) => r.id))).toEqual([['hall', 'studio'], ['landing']]);
+    expect(w.floors.map((p) => p.rooms.map((r) => r.id))).toEqual([['hall', 'studio', 'salon'], ['landing']]);
     expect(roomAt(w.floors[0]!, find(w, 'table')!.thing.x).id).toBe('studio');
   });
 
@@ -121,5 +121,111 @@ describe('the curator walking', () => {
     for (let i = 0; i < 600 && !arrived; i++) arrived = walk(me, 1 / 60, 0, 5, 300);
     expect(arrived).toBe(true);
     expect(me.x).toBe(300);
+  });
+});
+
+describe('the great hall', () => {
+  const art: Hung[] = [
+    { id: 'a', title: 'A', w: 800, h: 600, artist: 'Monet', date: '1899', tags: ['mo'] },
+    { id: 'b', title: 'B', w: 600, h: 800, artist: 'Monet', date: '1904', tags: ['mo'] },
+    { id: 'c', title: 'C', w: 700, h: 700, artist: 'Degas', date: 'c. 1880', tags: ['blue'] },
+    { id: 'd', title: 'D', w: 700, h: 700, artist: 'Vermeer', date: '1665' },
+  ];
+
+  it('has three rows of places, the middle one set between the others, beside each other only along a row', () => {
+    expect(SLOTS).toBe(23);
+    const rows = Array.from({ length: SLOTS }, (_, i) => slotPlace(i));
+    expect(rows.filter((p) => p.row === 0)).toHaveLength(8);
+    expect(rows.filter((p) => p.row === 1)).toHaveLength(7);
+    expect(rows.map((p) => p.from)).toEqual([...Array(8).fill('floor'), ...Array(7).fill('any'), ...Array(8).fill('plank')]);
+    expect(slotPlace(8).x).toBe((slotPlace(0).x + slotPlace(1).x) / 2);
+    expect(besides(0)).toEqual([1]);
+    expect(besides(7)).toEqual([6]);
+    expect(besides(8)).toEqual([9]);
+    expect(besides(16)).toEqual([15, 17]);
+  });
+
+  it('knows why paintings go together: the same painter, then the same collection, then the same century', () => {
+    expect(pair(art[0]!, art[1]!)).toBe('Same painter');
+    expect(pair(art[0]!, { ...art[2]!, tags: ['mo'] })).toBe('Same collection');
+    expect(pair(art[0]!, { ...art[2]!, date: '1850' })).toBe('Same century');
+    expect(pair(art[0]!, art[3]!)).toBeNull();
+  });
+
+  it('keeps a stored wall sound: the right length, no painting twice, nothing strange', () => {
+    const wall = readSalon(['a', 'a', 7, null, 'b']);
+    expect(wall).toHaveLength(SLOTS);
+    expect(wall.slice(0, 5)).toEqual(['a', null, null, null, 'b']);
+    expect(readSalon('nonsense').every((x) => x === null)).toBe(true);
+  });
+
+  it('hangs what is on the wall, joins neighbours that go together, and leaves out paintings no longer hung', () => {
+    const wall = readSalon([]);
+    wall[0] = 'a'; wall[1] = 'b'; wall[2] = 'd'; wall[15] = 'c';
+    const w = buildWorld(art, new Set(['a', 'b', 'c']), [], new Set(), wall), ground = w.floors[0]!;
+    const slots = ground.things.filter((t) => t.kind === 'slot');
+    expect(slots).toHaveLength(SLOTS);
+    expect(slots.slice(0, 3).map((t) => t.art ?? null)).toEqual(['a', 'b', null]);
+    expect(slots[0]!.action).toBe('Change the painting');
+    expect(slots[2]!.action).toBe('Hang a painting');
+    expect(ground.links).toEqual([{ a: 0, b: 1, why: 'Same painter' }]);
+    for (const t of slots) expect(roomAt(ground, t.x).id).toBe('salon');
+  });
+
+  it('reaches the low row from the floor, the high row from the plank, the middle row from either', () => {
+    const ground = buildWorld(art, new Set(), []).floors[0]!, slot = (i: number) => ground.things.find((t) => t.slot === i)!;
+    expect(nearest(ground, slot(0).x, undefined, 0)?.id).toBe('slot:0');
+    expect(nearest(ground, slot(15).x, undefined, 0)?.id).toBe('slot:0');
+    expect(nearest(ground, slot(15).x, undefined, PLANK)?.id).toBe('slot:15');
+    expect(nearest(ground, slot(8).x, undefined, 0)?.id).toBe('slot:8');
+    expect(nearest(ground, slot(8).x, undefined, PLANK)?.id).toBe('slot:8');
+    expect(nearest(ground, find(buildWorld(art, new Set(), []), 'table')!.thing.x, undefined, PLANK)).toBeNull();
+  });
+});
+
+describe('jumping on the scaffolding', () => {
+  const step: Ledge = { x0: 14, x1: 44, y: 14, up: 24 }, plank: Ledge = { x0: 34, x1: 300, y: 28, up: 39 }, ledges = [step, plank];
+  const run = (w: Walker, secs: number, dir = 0) => { let landed = false; for (let t = 0; t < secs; t += 1 / 60) { walk(w, 1 / 60, dir, 0, 400); landed = fall(w, 1 / 60, ledges) || landed; } return landed; };
+
+  it('a jump from the floor lands on the step, not the plank, and comes back down where there is no step', () => {
+    const w = walker(step.up);
+    jump(w);
+    run(w, 1);
+    expect([w.on, w.y]).toEqual([0, 14]);
+    const free = walker(100);
+    jump(free);
+    run(free, 0.2);
+    expect(free.y).toBeGreaterThan(15);
+    expect(free.y).toBeLessThan(PLANK);
+    run(free, 1);
+    expect([free.on, free.y]).toEqual([-1, 0]);
+  });
+
+  it('from the step onto the plank, along it, and off its end down to the floor', () => {
+    const w = walker(plank.up);
+    w.y = 14; w.on = 0;
+    jump(w);
+    run(w, 1);
+    expect([w.on, w.y]).toEqual([1, PLANK]);
+    run(w, 3, 1);
+    expect(w.x).toBeGreaterThan(plank.x1);
+    expect([w.on, w.y]).toEqual([-1, 0]);
+  });
+
+  it('drops down through the plank, and a jump pressed just before landing still happens', () => {
+    const w = walker(200);
+    w.y = PLANK; w.on = 1;
+    expect(drop(w)).toBe(true);
+    run(w, 1);
+    expect([w.on, w.y]).toEqual([-1, 0]);
+    expect(drop(w)).toBe(false);
+    const late = walker(200);
+    jump(late);
+    run(late, 0.5);
+    expect(late.on).toBe(null);
+    jump(late);
+    let jumped = false;
+    for (let t = 0; t < 0.5; t += 1 / 60) { fall(late, 1 / 60, ledges); if (late.on === null && late.vy > 0 && t > 0.05) jumped = true; }
+    expect(jumped).toBe(true);
   });
 });

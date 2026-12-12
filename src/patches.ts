@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.91', date: '10 December 2026', title: 'The great hall',
+    notes: [
+      'Past the studio, the museum has a great hall with a salon wall: three rows of places to hang any painting you have won, in whatever order you like.',
+      'The top row is reached from the scaffolding. Climb the ladder, or jump: the up arrow, W or a controller\'s B button. Drop down with the down arrow or S. On a phone, tap a high place and the curator climbs up by themselves.',
+      'Paintings side by side in a row that share a painter, a collection or a century are joined by a gold cord. The choices that would make one are marked when you pick a painting.',
+      'Change a painting or take it down whenever you like. The wall is kept between visits.',
+    ],
+  },
+  {
     version: 'v0.90', date: '10 December 2026', title: 'Letters from the patron',
     notes: [
       'A mailbox stands by the museum\'s front door. Agnes Hale, whose late husband dreamed up the museum, writes to you there: the first letter is waiting the first time you come, and another comes after each campaign, with at most two waiting.',

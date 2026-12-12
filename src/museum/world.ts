@@ -1,7 +1,9 @@
 // The museum as a side view: two floors, each a row of rooms, and the things in them that can be used.
+import type { Ledge } from './walker';
+
 // Pure data. One unit is about 3.5 cm: a room is 100 units from floor to ceiling, and the curator about 42 tall.
 
-export type ThingKind = 'door' | 'table' | 'painting' | 'blank' | 'easel' | 'crates' | 'bench' | 'desk' | 'plaque' | 'stairs' | 'mailbox';
+export type ThingKind = 'door' | 'table' | 'painting' | 'blank' | 'easel' | 'crates' | 'bench' | 'desk' | 'plaque' | 'stairs' | 'mailbox' | 'slot' | 'scaffold';
 
 export interface Thing {
   id: string;
@@ -22,15 +24,23 @@ export interface Thing {
   won?: boolean;
   /** The floor the stairs lead to. */
   to?: number;
+  /** Where it can be reached from: the floor (the default), the plank of the scaffolding, or either. */
+  from?: Reach;
+  /** A place on the great hall's wall, by its number. */
+  slot?: number;
 }
+
+export type Reach = 'floor' | 'plank' | 'any';
+/** Two paintings side by side on the great hall's wall that go together, by their places, and why. */
+export interface Link { a: number; b: number; why: string }
 
 export interface Room { id: string; name: string; x: number; w: number; /** A collection room's wall colour, by its place. */ tone?: number }
 /** One floor: its rooms side by side, and what is in them. */
-export interface Plan { rooms: Room[]; things: Thing[]; width: number }
+export interface Plan { rooms: Room[]; things: Thing[]; width: number; /** Scaffolding to stand on, lowest first. */ ledges: Ledge[]; links: Link[] }
 export interface World { floors: Plan[]; start: number }
 
 /** A painting of the gallery, as much as the world needs. */
-export interface Hung { id: string; title: string; w: number; h: number; tags?: readonly string[] }
+export interface Hung { id: string; title: string; w: number; h: number; tags?: readonly string[]; artist?: string; date?: string }
 /** A themed collection, as much as the world needs. */
 export interface Theme { id: string; name: string; tag: string; upstairs: boolean }
 
@@ -44,6 +54,47 @@ export const ROWS = [69, 39] as const;
 export const REACH = 16;
 /** The stairs, in the hall below and on the landing above. */
 const STAIRS = 172;
+/** The plank of the great hall's scaffolding: the high row is reached from it. */
+export const PLANK = 28;
+/** The great hall's wall: three rows, the middle one set between the others so each place has its own spot to stand. */
+const SALON = [{ y: 15, from: 'floor', first: 60, n: 8 }, { y: 46, from: 'any', first: 78, n: 7 }, { y: 74, from: 'plank', first: 60, n: 8 }] as const;
+const SALON_W = 28, SALON_H = 19, SALON_STEP = 36;
+/** Places on the great hall's wall. */
+export const SLOTS = SALON.reduce((n, r) => n + r.n, 0);
+
+/** A place on the wall: its row, its column, and where it is in the room. */
+export function slotPlace(i: number): { row: number; col: number; x: number; y: number; from: Reach } {
+  let row = 0, col = i;
+  while (row < SALON.length - 1 && col >= SALON[row]!.n) col -= SALON[row++]!.n;
+  const r = SALON[row]!;
+  return { row, col, x: r.first + col * SALON_STEP, y: r.y, from: r.from };
+}
+
+/** The places beside a place in its row. */
+export function besides(i: number): number[] {
+  const p = slotPlace(i);
+  return [i - 1, i + 1].filter((j) => j >= 0 && j < SLOTS && slotPlace(j).row === p.row);
+}
+
+/** The wall as stored: one painting id or null for each place, no painting twice. */
+export function readSalon(raw: unknown): (string | null)[] {
+  const seen = new Set<string>();
+  return Array.from({ length: SLOTS }, (_, i) => {
+    const v: unknown = Array.isArray(raw) ? raw[i] : null;
+    if (typeof v !== 'string' || !v || seen.has(v)) return null;
+    seen.add(v);
+    return v;
+  });
+}
+
+const century = (date = ''): number | null => { const y = /\d{4}/.exec(date); return y ? Math.floor(Number(y[0]) / 100) : null; };
+/** Why two paintings go together side by side, if they do. */
+export function pair(a: Hung, b: Hung): string | null {
+  if (a.artist && a.artist === b.artist) return 'Same painter';
+  if (a.tags?.some((t) => b.tags?.includes(t))) return 'Same collection';
+  const c = century(a.date);
+  return c !== null && c === century(b.date) ? 'Same century' : null;
+}
 
 /** The size a painting hangs at: its own shape, inside the largest box. */
 export function hangSize(p: { w: number; h: number }, w = PAINT_W, h = PAINT_H): { w: number; h: number } {
@@ -56,8 +107,8 @@ export function hangSize(p: { w: number; h: number }, w = PAINT_W, h = PAINT_H):
  * A collection room opens once one of its paintings hangs; it shows all its paintings, blanks for those not won yet.
  * Artists are on the ground floor; styles, subjects and colours upstairs.
  */
-export function buildWorld(all: readonly Hung[], hung: ReadonlySet<string>, themes: readonly Theme[] = [], won: ReadonlySet<string> = new Set()): World {
-  const ground: Plan = { rooms: [], things: [], width: 0 }, upper: Plan = { rooms: [], things: [], width: 0 };
+export function buildWorld(all: readonly Hung[], hung: ReadonlySet<string>, themes: readonly Theme[] = [], won: ReadonlySet<string> = new Set(), salon: readonly (string | null)[] = []): World {
+  const ground: Plan = { rooms: [], things: [], width: 0, ledges: [], links: [] }, upper: Plan = { rooms: [], things: [], width: 0, ledges: [], links: [] };
   const add = (p: Plan, id: string, name: string, w: number, tone?: number): Room => {
     const r: Room = { id, name, x: p.width, w, ...(tone === undefined ? {} : { tone }) };
     p.rooms.push(r); p.width += w;
@@ -77,6 +128,17 @@ export function buildWorld(all: readonly Hung[], hung: ReadonlySet<string>, them
     { id: 'table', kind: 'table', x: studio.x + 92, w: 50, y0: 0, y1: 30, action: 'Restore' },
     { id: 'crates', kind: 'crates', x: studio.x + 145, w: 24, y0: 0, y1: 22, action: '' },
   );
+  // the great hall: a salon wall from the wainscot to the cornice, its top row reached from scaffolding
+  const great = add(ground, 'salon', 'The great hall', SALON[0].first + (SALON[0].n - 1) * SALON_STEP + 44);
+  ground.ledges.push({ x0: great.x + 14, x1: great.x + 44, y: 14, up: great.x + 24 }, { x0: great.x + 34, x1: great.x + great.w - 10, y: PLANK, up: great.x + 39 });
+  ground.things.push({ id: 'scaffold', kind: 'scaffold', x: great.x + 26, w: 22, y0: 0, y1: PLANK, action: 'Climb the scaffold' });
+  const on = (i: number): Hung | null => { const id = salon[i]; return id && hung.has(id) ? all.find((a) => a.id === id) ?? null : null; };
+  for (let i = 0; i < SLOTS; i++) {
+    const p = slotPlace(i), a = on(i), s = a ? hangSize(a, SALON_W, SALON_H) : { w: 24, h: 17 };
+    ground.things.push({ id: `slot:${i}`, kind: 'slot', x: great.x + p.x, w: s.w, y0: p.y - s.h / 2, y1: p.y + s.h / 2, action: a ? 'Change the painting' : 'Hang a painting', from: p.from, slot: i, ...(a ? { art: a.id } : {}) });
+    const b = besides(i).find((j) => j > i), c = b === undefined ? null : on(b), why = a && c ? pair(a, c) : null;
+    if (why) ground.links.push({ a: i, b: b!, why });
+  }
   const landing = add(upper, 'landing', 'The upper landing', 200);
   upper.things.push(
     { id: 'stairs-down', kind: 'stairs', x: landing.x + STAIRS, w: 28, y0: 0, y1: 40, action: 'Go downstairs', to: 0 },
@@ -111,13 +173,19 @@ export function roomAt(plan: Plan, x: number): Room {
   return plan.rooms.find((r) => x >= r.x && x < r.x + r.w) ?? plan.rooms[x < 0 ? 0 : plan.rooms.length - 1]!;
 }
 
-/** The nearest usable thing within reach, if any. */
-export function nearest(plan: Plan, x: number, reach = REACH): Thing | null {
+/** A thing can be reached standing at this height: on the floor, or up on the plank. */
+export function reaches(from: Reach | undefined, y: number): boolean {
+  return from === 'any' || (from === 'plank' ? y >= PLANK - 1 : y < 6);
+}
+
+/** The nearest usable thing within reach, if any, for the curator standing at a height. */
+export function nearest(plan: Plan, x: number, reach = REACH, y = 0): Thing | null {
   let best: Thing | null = null, bestD = Infinity;
   for (const t of plan.things) {
-    if (!t.action) continue;
+    if (!t.action || !reaches(t.from, y)) continue;
     // paintings overlap along the floor, low and high, so the one whose middle is nearest is the one at hand
-    const d = t.kind === 'painting' ? Math.abs(t.x - x) - Math.min(t.w / 2, STEP / 2) : Math.max(0, Math.abs(t.x - x) - t.w / 2);
+    // and the great hall's places: the one whose middle is nearest
+    const d = t.kind === 'painting' ? Math.abs(t.x - x) - Math.min(t.w / 2, STEP / 2) : t.kind === 'slot' ? Math.abs(t.x - x) - 2 : Math.max(0, Math.abs(t.x - x) - t.w / 2);
     if (d <= reach && d < bestD) { best = t; bestD = d; }
   }
   return best;
@@ -131,7 +199,7 @@ export function thingAt(plan: Plan, x: number, y: number): Thing | null {
 
 /** Where to stand to use a thing: in front of it, a little to the side the curator comes from. */
 export function standAt(t: Thing, from: number): number {
-  if (t.kind === 'painting' || t.kind === 'stairs' || t.kind === 'plaque' || t.kind === 'mailbox') return t.x;
+  if (t.kind === 'painting' || t.kind === 'stairs' || t.kind === 'plaque' || t.kind === 'mailbox' || t.kind === 'slot') return t.x;
   const side = from < t.x ? -1 : 1;
   return t.x + side * Math.min(t.w / 2 + 2, REACH - 2) * (t.kind === 'table' ? 0.5 : 0.3);
 }

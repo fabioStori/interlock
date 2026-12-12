@@ -1,5 +1,6 @@
 // What is kept between visits, all in local storage.
 import type { Save } from './core/campaign';
+import { readSalon } from './museum/world';
 import type { RoundSnap } from './core/round';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
@@ -218,6 +219,9 @@ export const keepRestore = (state: RestoreState): void => store(RESTORE, state);
 const MUSEUM = 'interlock.museum2';
 export const letters = (): Letters => readLetters(stored<{ letters?: unknown }>(MUSEUM, {}).letters);
 export const keepLetters = (l: Letters): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), letters: l });
+/** The great hall's wall: a painting id or null for each place. */
+export const salon = (): (string | null)[] => readSalon(stored<{ salon?: unknown }>(MUSEUM, {}).salon);
+export const keepSalon = (wall: readonly (string | null)[]): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), salon: wall });
 /** A campaign ended: the next letter may come. */
 export const letterAfterCampaign = (): void => { const was = letters(), now = deliver(was); if (now !== was) keepLetters(now); };
 /** What the letters can check, as things stand. */

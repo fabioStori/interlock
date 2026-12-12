@@ -1,13 +1,14 @@
 // The museum between campaigns: a side view to walk through with a tap, keys or a controller.
 // The studio table opens Restoration; a hung painting shows its label; the catalogue desk opens the gallery card;
 // the mailbox holds the patron's letters; the stairs lead to the rooms upstairs; the front door goes back to the menu.
+// In the great hall, paintings hang on a salon wall, its top row reached by jumping up the scaffolding.
 import type { Art } from '../core/campaign';
 import { COLLECTIONS } from '../core/collections';
 import { sounds, unlockAudio } from '../audio/sounds';
 import { quality } from '../view/quality';
 import { drawCurator, drawFront, drawScene, frame, type View } from './scene';
-import { buildWorld, find, nearest, roomAt, standAt, thingAt, type Plan, type Thing, type World } from './world';
-import { walk, walker, type Walker } from './walker';
+import { buildWorld, find, nearest, PLANK, reaches, roomAt, standAt, thingAt, type Plan, type Reach, type Thing, type World } from './world';
+import { drop, fall, jump, walk, walker, type Walker } from './walker';
 
 export interface MuseumHost {
   art: readonly Art[];
@@ -29,15 +30,20 @@ export interface MuseumHost {
   mail: () => { sealed: number; waiting: number };
   /** Opens the letters over the museum. */
   letters: (back: () => void) => void;
+  /** The great hall's wall: a painting id or null for each place. */
+  salon: () => readonly (string | null)[];
+  /** Chooses the painting for a place on the wall, over the museum. */
+  hang: (slot: number, back: () => void) => void;
   /** Back to the menu. */
   leave: () => void;
 }
 
-const A = 0, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, DEAD = 0.3;
+const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, DEAD = 0.3;
 /** Seconds the climb takes; the floor changes halfway, in the dark. */
 const CLIMB = 0.5;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const coarse = () => matchMedia('(pointer: coarse)').matches;
+const calmNow = () => document.body.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class Museum {
   private readonly host: MuseumHost;
@@ -69,6 +75,10 @@ export class Museum {
   private padWas: boolean[] = [];
   /** Something tapped, used on arriving. */
   private pending: string | null = null;
+  /** Where the curator is going, and what they must stand on there: the scaffolding is climbed or left on the way. */
+  private goal: { x: number; from: Reach } | null = null;
+  /** Paintings hung but not yet on the great hall's wall. */
+  private spare = 0;
   private near: Thing | null = null;
   /** A thing pressed while standing at it: used once the press is over. */
   private pressed: Thing | null = null;
@@ -92,14 +102,13 @@ export class Museum {
   open(): void {
     unlockAudio();
     this.build();
-    const hung = this.host.hung();
-    const themes = COLLECTIONS.filter((c) => c.tag).map((c) => ({ id: c.id, name: c.name, tag: c.tag!, upstairs: c.kind !== 'Artist' }));
-    this.world = buildWorld(this.host.art, new Set(Object.keys(hung)), themes, new Set(this.host.won()));
+    this.rebuild();
     this.level = this.stood?.level ?? 0;
     this.climb = null; this.after = null;
     const at = Math.min(this.stood?.x ?? this.world.start, this.plan.width - 8);
     this.me = walker(at);
     this.me.face = this.stood?.face ?? 1;
+    this.goal = null;
     this.turn = this.me.face;
     this.pending = null;
     this.mail = this.host.mail();
@@ -114,8 +123,18 @@ export class Museum {
     this.canvas.focus({ preventScroll: true });
   }
 
+  /** The world from what is saved: what hangs, the collections won, the great hall's wall. */
+  private rebuild(): void {
+    const hung = this.host.hung();
+    const themes = COLLECTIONS.filter((c) => c.tag).map((c) => ({ id: c.id, name: c.name, tag: c.tag!, upstairs: c.kind !== 'Artist' }));
+    const wall = this.host.salon();
+    this.world = buildWorld(this.host.art, new Set(Object.keys(hung)), themes, new Set(this.host.won()), wall);
+    this.spare = Object.keys(hung).filter((id) => !wall.includes(id)).length;
+  }
+
   close(): void {
     if (!this.opened) return;
+    // coming back finds the curator on the floor
     this.stood = { x: this.me.x, face: this.me.face, cam: this.view.cam, level: this.level };
     this.opened = false;
     cancelAnimationFrame(this.raf);
@@ -128,6 +147,7 @@ export class Museum {
     if (!this.opened) return;
     this.paused = false;
     this.root!.inert = false;
+    this.rebuild();
     this.mail = this.host.mail();
     this.shown = '';
     this.last = performance.now();
@@ -139,7 +159,7 @@ export class Museum {
   private pause(): void {
     this.paused = true;
     this.held = { left: false, right: false };
-    this.me.v = 0; this.me.target = null; this.pending = null; this.after = null;
+    this.me.v = 0; this.me.target = null; this.pending = null; this.after = null; this.goal = null;
     this.rooms.hidden = true;
     this.root!.inert = true;
     cancelAnimationFrame(this.raf);
@@ -201,7 +221,7 @@ export class Museum {
     this.pending = null;
     if (floor !== this.level) {
       const stairs = this.plan.things.find((x) => x.kind === 'stairs' && x.to === floor)!;
-      this.me.target = stairs.x; this.pending = stairs.id; this.after = id;
+      this.aim(stairs.x, 'floor'); this.pending = stairs.id; this.after = id;
     } else this.walkTo(id);
     this.canvas.focus({ preventScroll: true });
   }
@@ -209,12 +229,44 @@ export class Museum {
   /** Walks to a thing or a room on this floor. */
   private walkTo(id: string): void {
     const t = this.plan.things.find((x) => x.id === id), r = this.plan.rooms.find((x) => x.id === id);
-    if (t) this.me.target = standAt(t, this.me.x);
+    if (t) this.aim(standAt(t, this.me.x), t.from ?? 'floor');
     else if (r) {
       // a room: by its plaque, if it has one
       const plaque = this.plan.things.find((x) => x.kind === 'plaque' && x.x > r.x && x.x < r.x + r.w);
-      this.me.target = plaque ? plaque.x : Math.min(r.x + 40, r.x + r.w / 2);
+      this.aim(plaque ? plaque.x : Math.min(r.x + 40, r.x + r.w / 2), 'floor');
     }
+  }
+
+  /** Sets off for a place, standing on the floor, the plank, or wherever the curator is. */
+  private aim(x: number, from: Reach): void {
+    this.goal = { x: Math.max(4, Math.min(this.plan.width - 4, x)), from };
+    this.me.target = this.goal.x;
+  }
+
+  /** On the way to the goal: up the scaffolding a step at a time, or down off it, then along. */
+  private route(): void {
+    const g = this.goal, m = this.me, ledges = this.plan.ledges;
+    if (!g || m.on === null) return;
+    if (g.from === 'plank' && m.y < PLANK - 1) {
+      const next = ledges[m.on + 1];
+      if (!next) { this.goal = null; return; }
+      if (Math.abs(m.x - next.up) < 1.5) { m.x = next.up; m.target = null; m.v = 0; jump(m); }
+      else m.target = next.up;
+      return;
+    }
+    if (g.from === 'floor' && m.on >= 0) { m.target = null; drop(m); return; }
+    if (Math.abs(m.x - g.x) >= 0.6) m.target = g.x;
+  }
+
+  /** The goal is reached when the curator stands there, at a height that will do. */
+  private get there(): boolean {
+    const g = this.goal;
+    return !!g && this.me.target === null && this.standing(g);
+  }
+
+  /** Standing at a goal now, on something that will do. */
+  private standing(g: { x: number; from: Reach }): boolean {
+    return this.me.on !== null && Math.abs(this.me.x - g.x) < 1 && (g.from === 'any' || reaches(g.from, this.me.y));
   }
 
   /** The list of rooms to walk to, from the room's name. */
@@ -241,10 +293,15 @@ export class Museum {
     this.after = null;
     if (t) {
       // a thing tapped: walk there and use it, except the door, which only shows how to leave
-      this.me.target = standAt(t, this.me.x);
+      this.aim(standAt(t, this.me.x), t.from ?? 'floor');
       this.pending = t.kind === 'door' ? null : t.id;
-      if (this.pending && Math.abs(this.me.target - this.me.x) < 1) { this.me.target = null; this.pending = null; this.pressed = t; }
-    } else { this.me.target = Math.max(4, Math.min(this.plan.width - 4, wx)); this.pending = null; }
+      if (this.pending && this.goal && this.standing(this.goal)) { this.me.target = null; this.goal = null; this.pending = null; this.pressed = t; }
+    } else {
+      // empty wall above the plank: up onto it; anywhere else: on the floor
+      const plank = this.plan.ledges.at(-1);
+      this.aim(wx, plank && wy >= PLANK - 3 && wx >= plank.x0 && wx <= plank.x1 ? 'plank' : 'floor');
+      this.pending = null;
+    }
   }
 
   private key(e: KeyboardEvent, down: boolean): void {
@@ -252,14 +309,28 @@ export class Museum {
     const k = e.key.toLowerCase();
     if (k === 'escape' && down && !this.rooms.hidden) { e.preventDefault(); this.roomList(false); this.canvas.focus({ preventScroll: true }); return; }
     if (!this.rooms.hidden) return;
-    if (k === 'arrowleft' || k === 'a') { this.held.left = down; e.preventDefault(); return; }
-    if (k === 'arrowright' || k === 'd') { this.held.right = down; e.preventDefault(); return; }
+    if (k === 'arrowleft' || k === 'a') { this.held.left = down; if (down) this.goal = null; e.preventDefault(); return; }
+    if (k === 'arrowright' || k === 'd') { this.held.right = down; if (down) this.goal = null; e.preventDefault(); return; }
     if (!down) return;
     const onButton = (document.activeElement as HTMLElement | null)?.closest('#museum-world button');
     if ((k === 'e' || ((k === 'enter' || k === ' ') && !onButton)) && this.near) { e.preventDefault(); this.act(this.near); }
-    if ((k === 'arrowup' || k === 'w') && this.near?.kind === 'stairs' && this.near.to! > this.level) { e.preventDefault(); this.act(this.near); }
-    if ((k === 'arrowdown' || k === 's') && this.near?.kind === 'stairs' && this.near.to! < this.level) { e.preventDefault(); this.act(this.near); }
+    if (k === 'arrowup' || k === 'w') { e.preventDefault(); if (this.near?.kind === 'stairs' && this.near.to! > this.level) this.act(this.near); else this.hop(); }
+    if (k === 'arrowdown' || k === 's') { e.preventDefault(); if (this.near?.kind === 'stairs' && this.near.to! < this.level) this.act(this.near); else this.down(); }
     if (k === 'escape') { e.preventDefault(); this.host.leave(); }
+  }
+
+  /** A jump, by hand. */
+  private hop(): void {
+    if (this.climb) return;
+    this.goal = null; this.pending = null;
+    jump(this.me);
+  }
+
+  /** Down off the scaffolding, by hand. */
+  private down(): void {
+    if (this.climb) return;
+    this.goal = null; this.pending = null; this.me.target = null;
+    drop(this.me);
   }
 
   /** Uses a thing once the click that follows a press has gone by, so it cannot land on the card that opens. */
@@ -282,6 +353,8 @@ export class Museum {
     else if (t.kind === 'plaque' && t.collection) { this.pause(); this.host.plaque(t.collection, () => this.resume()); }
     else if (t.kind === 'desk') { this.pause(); this.host.catalogue(() => this.resume()); }
     else if (t.kind === 'mailbox') { this.pause(); this.host.letters(() => this.resume()); }
+    else if (t.kind === 'slot') { this.pause(); this.host.hang(t.slot!, () => this.resume()); }
+    else if (t.kind === 'scaffold') { const plank = this.plan.ledges.at(-1); if (plank) this.aim(plank.up + 6, 'plank'); }
     else if (t.kind === 'door') this.host.leave();
   }
 
@@ -293,6 +366,8 @@ export class Museum {
     if (pressed(A) && this.near) this.act(this.near);
     else if (pressed(START)) this.host.leave();
     else if ((pressed(UP) || pressed(DOWN)) && this.near?.kind === 'stairs' && (this.near.to! > this.level) === pressed(UP)) this.act(this.near);
+    else if (pressed(B) || pressed(UP)) this.hop();
+    else if (pressed(DOWN)) this.down();
     this.padWas = down;
     return down[LEFT] ? -1 : down[RIGHT] ? 1 : ax;
   }
@@ -307,21 +382,28 @@ export class Museum {
     if (!this.opened || this.paused) return;
     if (this.climb) this.climbing(dt);
     const dir = this.climb ? 0 : (this.held.right ? 1 : 0) - (this.held.left ? 1 : 0) || stick;
-    const step = Math.floor(this.me.phase);
+    if (dir) { this.goal = null; this.pending = null; }
+    const step = Math.floor(this.me.phase), flying = this.me.on === null;
     // a slow frame walks in small steps, so a slow device keeps time without overshooting
-    let arrived = false;
-    for (let left = Math.min(0.25, real); left > 1e-6; left -= 0.03) arrived = walk(this.me, Math.min(0.03, left), dir, 4, this.plan.width - 4) || arrived;
-    if (Math.floor(this.me.phase) !== step) sounds.step();
+    let landed = false;
+    for (let left = Math.min(0.25, real); left > 1e-6; left -= 0.03) {
+      const d = Math.min(0.03, left);
+      this.route();
+      walk(this.me, d, dir, 4, this.plan.width - 4);
+      landed = fall(this.me, d, this.plan.ledges) || landed;
+    }
+    if (landed && flying) { this.squash = calmNow() ? 0 : 0.1; sounds.step(); }
+    else if (Math.floor(this.me.phase) !== step && this.me.on !== null) sounds.step();
     const moving = Math.abs(this.me.v) > 4;
     if (this.wasMoving && !moving) this.squash = 0.07;
     this.wasMoving = moving;
     this.squash = Math.max(0, this.squash - dt * 0.4);
     this.turn += Math.max(-1, Math.min(1, this.me.face - this.turn)) * Math.min(1, dt * 12);
-    this.near = this.climb ? null : nearest(this.plan, this.me.x);
-    if (arrived && this.pending) {
-      const t = this.plan.things.find((x) => x.id === this.pending);
+    this.near = this.climb || this.me.on === null ? null : nearest(this.plan, this.me.x, undefined, this.me.y);
+    if (this.there) {
+      const id = this.pending, t = id ? this.plan.things.find((x) => x.id === id) : undefined;
+      this.goal = null; this.pending = null;
       if (t && this.near?.id === t.id) { this.act(t); return; }
-      this.pending = null;
     }
     this.view.cam += (this.camFor(this.me.face) - this.view.cam) * Math.min(1, dt * 3.5);
     this.loadNear();
@@ -333,7 +415,7 @@ export class Museum {
   private loadNear(): void {
     const span = this.view.w / this.view.s;
     for (const t of this.plan.things) {
-      if (t.kind !== 'painting' || this.images.has(t.art!) || t.x < this.view.cam - span || t.x > this.view.cam + span * 2) continue;
+      if (!t.art || (t.kind !== 'painting' && t.kind !== 'slot') || this.images.has(t.art) || t.x < this.view.cam - span || t.x > this.view.cam + span * 2) continue;
       const a = this.host.art.find((x) => x.id === t.art), img = new Image();
       img.decoding = 'async';
       if (a) img.src = this.host.base + a.file;
@@ -342,12 +424,12 @@ export class Museum {
   }
 
   private draw(): void {
-    const calm = document.body.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const calm = calmNow();
     const look = { images: this.images, hung: this.host.hung(), near: this.near, ready: this.host.ready(), t: this.t, light: quality.light, calm, level: this.level, mail: this.mail.sealed };
     drawScene(this.g, this.plan, this.view, look);
     if (this.t > this.blinkAt + 0.14) this.blinkAt = this.t + 2.5 + Math.random() * 3;
     const x = (this.me.x - this.view.cam) * this.view.s;
-    drawCurator(this.g, x, this.view.floor, this.view.s, { phase: this.me.phase, pace: Math.min(1, Math.abs(this.me.v) / 125), turn: this.turn, blink: this.t > this.blinkAt, squash: calm ? 0 : this.squash, t: this.t });
+    drawCurator(this.g, x, this.view.floor - this.me.y * this.view.s, this.view.s, { phase: this.me.phase, pace: Math.min(1, Math.abs(this.me.v) / 125), turn: this.turn, blink: this.t > this.blinkAt, squash: calm ? 0 : this.squash, t: this.t });
     drawFront(this.g, this.plan, this.view);
     if (this.climb) {
       // the climb fades through the dark, and the floor changes there
@@ -364,7 +446,7 @@ export class Museum {
       const from = this.level;
       this.level = c.to;
       const stairs = this.plan.things.find((x) => x.kind === 'stairs' && x.to === from);
-      this.me.x = stairs ? stairs.x - 14 : this.world.start;
+      this.me = walker(stairs ? stairs.x - 14 : this.world.start);
       this.me.face = -1; this.turn = -1;
       this.view.cam = this.camFor(-1);
       this.lastRoom = '';
@@ -384,6 +466,8 @@ export class Museum {
     const text = t.kind === 'table' ? `Restore<small>${ready ? `${ready} ${ready === 1 ? 'step' : 'steps'} ready` : 'No step ready yet'}</small>`
       : t.kind === 'painting' ? `Read the label<small>${this.title(t.art!)}</small>`
         : t.kind === 'plaque' ? `Read the plaque<small>${esc(roomAt(this.plan, t.x).name)}${t.won ? ' · won' : ''}</small>`
+          : t.kind === 'slot' ? `${t.action}<small>${t.art ? this.title(t.art) + this.why(t.slot!) : this.spare ? `${this.spare} ${this.spare === 1 ? 'painting' : 'paintings'} to choose from` : 'Every painting is up'}</small>`
+          : t.kind === 'scaffold' && !coarse() ? `${t.action}<small>or ↑ to jump</small>`
           : t.kind === 'mailbox' ? `Read the letters<small>${this.mail.sealed ? `${this.mail.sealed} new` : this.mail.waiting ? `${this.mail.waiting} to answer` : 'Empty for now'}</small>`
           : t.kind === 'stairs' && !coarse() ? `${t.action}<small>or ${t.to! > this.level ? '↑' : '↓'}</small>` : t.action;
     const sign = coarse() ? '' : '<kbd>E</kbd>';
@@ -395,6 +479,12 @@ export class Museum {
     const bw = this.use.offsetWidth, bh = this.use.offsetHeight;
     this.use.style.left = `${Math.max(6, Math.min(r.width - bw - 6, px - bw / 2))}px`;
     this.use.style.top = `${Math.max(56, Math.min(r.height - bh - 6, py - bh))}px`;
+  }
+
+  /** Why a place's painting goes with its neighbours, if it does. */
+  private why(slot: number): string {
+    const whys = [...new Set(this.plan.links.filter((l) => l.a === slot || l.b === slot).map((l) => l.why))];
+    return whys.length ? ` · ${whys.join(' · ')}` : '';
   }
 
   private title(id: string): string {

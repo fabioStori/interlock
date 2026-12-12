@@ -2,14 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 
 const DESK = { width: 1280, height: 800 }, PHONE = { width: 390, height: 760 };
 
-async function open(page: Page, ready = 1, hung: Record<string, 'gold' | 'patched'> = { irises: 'gold', sunflowers: 'patched' }, mail: object | null = null): Promise<void> {
-  await page.addInitScript(({ ready, hung, mail }) => {
-    if (mail && !localStorage.getItem('interlock.museum2')) localStorage.setItem('interlock.museum2', JSON.stringify({ letters: mail }));
+async function open(page: Page, ready = 1, hung: Record<string, 'gold' | 'patched'> = { irises: 'gold', sunflowers: 'patched' }, mail: object | null = null, wall: (string | null)[] | null = null): Promise<void> {
+  await page.addInitScript(({ ready, hung, mail, wall }) => {
+    if ((mail || wall) && !localStorage.getItem('interlock.museum2')) localStorage.setItem('interlock.museum2', JSON.stringify({ ...(mail ? { letters: mail } : {}), ...(wall ? { salon: wall } : {}) }));
     localStorage.setItem('interlock.taught', 'true');
     localStorage.setItem('interlock.gallery', JSON.stringify(hung));
     localStorage.setItem('interlock.restore', JSON.stringify({ pieces: 0, ready, paintings: {} }));
     localStorage.setItem('interlock.settings', JSON.stringify({ lessons: false }));
-  }, { ready, hung, mail });
+  }, { ready, hung, mail, wall });
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   await page.click('#museum-menu');
@@ -132,4 +132,54 @@ test('the first letter is waiting the first time, and the menu says so', async (
   await page.click('#back');
   await page.keyboard.press('Escape');
   await expect(page.locator('#museum-menu')).toContainText('A letter in the mailbox');
+});
+const wallOf = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('interlock.museum2') ?? '{}') as { salon?: (string | null)[] }).salon ?? []);
+
+test('in the great hall, the curator climbs the scaffold and hangs a painting on the high row', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await open(page);
+  await page.click('.museum-room');
+  await page.click('.museum-rooms [data-room="salon"]');
+  await expect(page.locator('.museum-room')).toHaveText('The great hall', { timeout: 30_000 });
+  await expect(page.locator('#museum-use')).toContainText('Climb the scaffold', { timeout: 30_000 });
+  await page.keyboard.press('e');
+  await expect(page.locator('#museum-use')).toContainText('Hang a painting', { timeout: 15_000 });
+  await expect(page.locator('#museum-use')).toContainText('2 paintings to choose from');
+  await page.keyboard.press('e');
+  await expect(page.locator('#card h2')).toHaveText('Hang a painting');
+  await expect(page.locator('#card')).toContainText('High row, place 1');
+  await page.click('[data-hang="irises"]');
+  await expect(page.locator('#overlay')).toBeHidden();
+  expect((await wallOf(page))[15]).toBe('irises');
+  await expect(page.locator('#museum-use')).toContainText('Change the painting');
+  await expect(page.locator('#museum-use')).toContainText('Irises');
+  // down off the scaffolding by hand: the high row is out of reach from the floor
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#museum-use')).not.toContainText('Irises', { timeout: 10_000 });
+});
+
+test('on a phone, a painting beside one by the same painter is joined to it, and can be taken down again', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const wall: (string | null)[] = Array(23).fill(null);
+  wall[16] = 'sunflowers';
+  await open(page, 1, { irises: 'gold', sunflowers: 'patched' }, null, wall);
+  await page.click('.museum-room');
+  await page.click('.museum-rooms [data-room="salon"]');
+  await expect(page.locator('#museum-use')).toContainText('Climb the scaffold', { timeout: 30_000 });
+  await page.click('#museum-use');
+  await expect(page.locator('#museum-use')).toContainText('Hang a painting', { timeout: 15_000 });
+  await expect(page.locator('#museum-use')).toContainText('1 painting to choose from');
+  await page.click('#museum-use');
+  await expect(page.locator('[data-hang="irises"] .pairs')).toHaveText('Same painter');
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(PHONE.width);
+  await page.click('[data-hang="irises"]');
+  await expect(page.locator('#museum-use')).toContainText('Same painter');
+  await page.click('#museum-use');
+  await expect(page.locator('#card h2')).toHaveText('Change the painting');
+  await page.click('#take-down');
+  expect((await wallOf(page))[15]).toBeNull();
+  await expect(page.locator('#museum-use')).toContainText('Hang a painting');
+  await context.close();
 });
