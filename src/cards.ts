@@ -39,7 +39,7 @@ const SUBJECT_NAMES: Record<Subject, string> = { face: 'faces', tree: 'trees or 
 
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 /** A painting's prize, and what it is. */
-function prizeText(r: Reward): string {
+export function prizeText(r: Reward): string {
   switch (r.kind) {
     case 'coins': return `${note('coin', `$${r.coins}`)} more to spend in the shop`;
     case 'booster': return `${named(r.id)}, a supply: ${lower(textOf(booster(r.id), true))}`;
@@ -60,7 +60,7 @@ function prizeWon(o: Outcome): string {
 /** A canvas under a cloth: only its outline shows. */
 function covered(l: Layout): string {
   const cells = l.cells.map((p) => `M${p % l.cols} ${Math.floor(p / l.cols)}h1v1h-1z`).join('');
-  return `<svg class="covered" viewBox="-.35 -.35 ${l.cols + 0.7} ${l.rows + 0.7}" aria-hidden="true"><path class="edge" d="${cells}"/><path class="cloth" d="${cells}"/></svg>`;
+  return `<svg class="covered" viewBox="-.35 -.35 ${l.cols + 0.7} ${l.rows + 0.7}" aria-hidden="true"><path class="edge" d="${cells}"/><path class="cloth" d="${cells}"/><path class="fold" d="${cells}" fill="url(#cloth-fold)"/></svg>`;
 }
 
 // ---- campaign
@@ -230,22 +230,33 @@ export function packHtml(p: Pack, owned: readonly string[], progress: Progress, 
 /** The collection and the difficulty, in a line. */
 export const whichText = (c: Campaign): string => [c.collection === 'all' ? '' : collection(c.collection).name, difficultyOf(c.rules).name].filter(Boolean).map(esc).join(' · ');
 
-export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, boss = c.boss()): string {
+/** A prize in a word or two, for the Infrared Camera's choice. */
+const prizeShort = (r: Reward): string => (r.kind === 'coins' ? note('coin', `$${r.coins}`) : r.kind === 'booster' ? named(r.id) : r.kind === 'reroll' ? note('ticket', 'New shelves') : r.ids.map(named).join(' or '));
+const samePrize = (a: Reward, b: Reward): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** The prize a canvas gives, with the one chosen for it if any. */
+export const prizeOf = (x: Canvas, pick?: number): Reward => (pick === undefined ? x.reward : x.prizes?.[pick] ?? x.reward);
+
+/** The canvases to choose from. Under cloths, unless an Infrared Camera shows them: in grey, in colour, then with the prize to choose too (`picks`, where the screen allows it). */
+export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, boss = c.boss(), picks: readonly (number | undefined)[] | null = null): string {
   const needs = SUBJECTS.filter((s) => c.run.curios.some((id) => curio(id).subject === s));
   const option = (x: Canvas, i: number) => {
     const l = c.layout(x), marks = needs.length ? c.marks(x) : {}, sizes = c.levelSizes(x);
     const eyes = needs.map((s) => { const n = marks[s]?.length ?? 0; return `<span class="${n ? 'has' : 'none'}">${tile(s)} ${n ? `${SUBJECT_NAMES[s]} on ${plural(n, 'piece')}` : `no ${SUBJECT_NAMES[s]} here`}</span>`; }).join('');
     const kind = x.split === 'outside' ? 'Outside in' : SHAPE_NAMES[x.shape], cut = x.cut && x.cut !== 'classic' ? `, cut in ${CUT_NAMES[x.cut].toLowerCase()}` : '';
-    return `<button class="door ${x.special ? 'special' : ''}" data-door="${i}">${c.lifted ? `<img class="covered" src="${base}${c.art[x.art]!.file}" alt="">` : covered(l)}<b>${esc(c.lifted ? c.art[x.art]!.title : c.art[x.art]!.subject)}</b>${x.special ? '<em class="odd">Special canvas: a harder goal, a tool for a prize</em>' : ''}<span>${kind}, ${l.cells.length} pieces${cut}</span>
-      <small>${sizes.map((n, k) => `${n} in ${c.levelSecs(x)[k]}s`).join(' · ')}</small><span class="goal">Goal ${num(x.goal)}</span>${eyes}<span class="prize"><small>Prize if you reach the goal</small><span>${prizeText(x.reward)}</span></span></button>`;
+    const a = c.art[x.art]!, sees = c.seeing, choosing = !!picks && sees >= 3 && !!x.prizes?.length;
+    const at = choosing ? picks![i] ?? x.prizes!.findIndex((r) => samePrize(r, x.reward)) : -1;
+    const look = sees ? `<img class="covered seen${sees < 2 ? ' grey' : ''}" src="${base}${a.file}" alt="">` : covered(l);
+    const door = `<button class="door ${x.special ? 'special' : ''}" data-door="${i}">${look}<b>${esc(sees ? a.title : a.subject)}</b>${x.special ? '<em class="odd">Special canvas: a harder goal, a tool for a prize</em>' : ''}<span>${kind}, ${l.cells.length} pieces${cut}</span>
+      <small>${sizes.map((n, k) => `${n} in ${c.levelSecs(x)[k]}s`).join(' · ')}</small><span class="goal">Goal ${num(x.goal)}</span>${eyes}<span class="prize"><small>${choosing ? 'Prize you chose, if you reach the goal' : 'Prize if you reach the goal'}</small><span>${prizeText(choosing ? prizeOf(x, at) : x.reward)}</span></span></button>`;
+    if (!choosing) return door;
+    return `<div class="door-col">${door}<div class="prize-picks" role="group" aria-label="Its prize">${x.prizes!.map((r, k) => `<button class="prize-pick" data-prize="${i}:${k}" aria-pressed="${k === at}">${prizeShort(r)}</button>`).join('')}</div></div>`;
   };
-  return `<h2>Painting ${c.index + 1} of ${STANDARD.length}</h2><p class="which">${whichText(c)}</p>${routeHtml(c)}
+  return `<div class="choose"><header class="camp-head"><div><span class="kit-label">Campaign</span><h2>Painting ${c.index + 1} of ${STANDARD.length}</h2><p class="which">${whichText(c)}</p></div>${routeHtml(c)}<span class="coins">Coins <b>$${c.run.coins}</b></span>
     ${aheadHtml(c, boss)}
     ${boss ? `<p class="villain"><b>Boss: ${esc(boss.name)}</b> ${esc(boss.text)}.${c.chainCap === undefined ? '' : ' The flow stops at ×3 on the last level.'}</p>` : ''}
-    <p>Choose a canvas. Reach its goal${c.levelsAt() === 1 ? '' : ` over its ${c.levelsAt() === 2 ? 'two' : 'three'} levels together`}.${c.levelsAt() < c.levelCount ? ' The last painting is one level: the whole canvas.' : ''} <b>Miss it and the campaign ends.</b></p>
+    <p class="rules">Choose a canvas. Reach its goal${c.levelsAt() === 1 ? '' : ` over its ${c.levelsAt() === 2 ? 'two' : 'three'} levels together`}.${c.levelsAt() < c.levelCount ? ' The last painting is one level: the whole canvas.' : ''} <b>Miss it and the campaign ends.</b></p></header>
     <div class="row doors ${pair.length > 2 ? 'three' : ''}">${pair.map(option).join('')}</div>
-    <p>Coins <b>$${c.run.coins}</b></p>
-    <div class="row"><button class="quiet" data-guide>Guide</button><button class="quiet" id="quit">Save and quit</button></div>`;
+    <div class="row foot-row"><button class="quiet" data-guide>Guide</button><button class="quiet" id="quit">Save and quit</button></div></div>`;
 }
 
 /** Which act a painting is in, and what it practises for the boss at the act's end. */
@@ -270,12 +281,13 @@ export function payRows(rows: readonly (readonly [string, number])[]): string {
 export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: string, unlock: LookId | null, boss: string | null, advice: string | null, wall: string): string {
   const p = o.pay, head = boss ? `${esc(boss)} is beaten!` : o.gold ? 'Painting finished!' : 'Painting saved!';
   const why = o.settled ? `You reached the goal of ${num(goal)}, so the rest of the painting placed itself and its time left is paid.` : `You reached the goal of ${num(goal)}.`;
-  return `<h2>${head}</h2>${routeHtml(c)}<figure class="hung ${o.gold ? 'gold' : 'patched'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>${wall}
-    <p><b>${num(o.score)}</b> points. ${why}${o.gold ? '' : ' Pieces missed when a clock ran out stay grey.'}</p>${advice ? tipHtml(advice) : ''}
+  return `<div class="result"><div class="result-art"><figure class="hung ${o.gold ? 'gold' : 'patched'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>${wall}</div><div class="result-card">
+    <span class="kit-label won">Goal reached</span><h2>${head}</h2><p><b class="big-score">${num(o.score)}</b> points.</p>${routeHtml(c)}
+    <p>${why}${o.gold ? '' : ' Pieces missed when a clock ran out stay grey.'}</p>${advice ? tipHtml(advice) : ''}
     ${payRows([[boss ? 'Boss' : 'Painting', p.base], ['On pace', p.pace], ['Time left', p.time], ['Nothing left grey', p.whole], ['No mistakes', p.clean], [`Pay at ${c.rules.coins}%`, p.rules]])}
     ${prizeWon(o)}
     ${unlock ? unlockHtml(unlock) : ''}
-    <div class="row"><button class="big-btn" id="go">To the shop</button></div>`;
+    <div class="row"><button class="big-btn" id="go">To the shop</button></div></div></div>`;
 }
 const unlockHtml = (id: LookId): string => `<div class="unlock"><img class="mini" src="${miniOf(id)}" alt=""><div><b>New look: ${LOOKS[id].name}</b><span>${LOOKS[id].note}</span></div><button class="quiet" data-wear="${id}">Wear it</button></div>`;
 
@@ -322,7 +334,7 @@ export function adviceFor(r: Round, run: Run): string | null {
 // ---- shop
 
 /** Something sold over the counter, at any visit. */
-export interface Service { id: 'sitting' | 'lift'; name: string; text: string; price: number; /** Why there is nothing more to buy. */ done: string | null }
+export interface Service { id: 'sitting'; name: string; text: string; price: number; /** Why there is nothing more to buy. */ done: string | null }
 export interface ShopView { title: string; rows: string; next: string; button: string; rerollCost: number; gift: readonly string[]; campaign: boolean; counter: readonly Service[] }
 
 const price = (cost: number, coins: number): string => `<span class="price ${cost > coins ? 'dear' : ''}">$${cost}</span>`;

@@ -739,7 +739,7 @@ export class TableView {
       for (const p of cells) g.rect((p % cols) * CELL - grow, Math.floor(p / cols) * CELL - grow + dy, CELL + grow * 2, CELL + grow * 2);
       g.fill({ color, alpha });
     };
-    if (cells.length === this.cut.rows * cols) g.roundRect(-26, -18, w + 52, h + 52, 8).fill({ color: 0, alpha: 0.35 });
+    if (cells.length === this.cut.rows * cols) g.roundRect(-16, -8, w + 32, h + 34, 6).fill({ color: 0, alpha: 0.3 });
     else ring(22, 0x0d0a12, 1, 12);
     for (const [grow, color] of look.frame) ring(grow, color);
     ring(0, look.canvas);
@@ -789,7 +789,7 @@ export class TableView {
     const sorting = this.round.sorting; // sorting, the pile lies on one side only
     const lanes = tall ? [[x, y], [x, h + gap - 6]] : [[x, y], [w + gap - 6, y]];
     for (const [a, b] of lanes.slice(0, sorting ? 1 : 2))
-      this.trays.roundRect(a!, b!, tw, th, 26).fill({ color: look.tray, alpha: look.trayAlpha }).stroke({ width: 2, color: look.trayLine, alpha: 0.25 });
+      this.trays.roundRect(a!, b!, tw, th, 18).fill({ color: look.tray, alpha: look.trayAlpha }).stroke({ width: 2, color: look.trayLine, alpha: 0.1 });
     this.drawSortTrays();
   }
   /** Sort and fit: a tray for each way the level is sorted, with its sign and name, and faint places for single pieces. */

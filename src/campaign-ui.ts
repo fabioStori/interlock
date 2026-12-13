@@ -3,12 +3,12 @@ import { sounds } from './audio/sounds';
 import { atOf, beforeAt, encoreSeen, lessonHtml, markEncore, markSeen, rulesAt, type Topic } from './lessons';
 import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
-import { adviceFor, choiceHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
+import { adviceFor, choiceHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, prizeOf, prizeText, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
 import { collection, EXHIBITION, exhibitionOpen, paintingsIn } from './core/collections';
 import { dayKey } from './core/daily';
 import { difficultyOf } from './core/difficulty';
 import { pointsLine } from './core/progress';
-import { Campaign, drawRooms, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
+import { Campaign, drawRooms, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { stepName, stepOf, STEPS, TOP_STEP, type DifficultyId, type Rules } from './core/difficulty';
 import { isStart, startOf } from './core/starts';
 import { curio, practiceText, type ShelfId } from './core/items';
@@ -219,14 +219,25 @@ export class CampaignUi {
     const pair = c.ideas(twists()).has('commission') && !c.boss() ? commissioned(c.choices(twists()), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices(twists());
     for (const x of pair) void loadImage(this.host.base + c.art[x.art]!.file); // both are ready when one is picked
     document.body.classList.add('title'); // only the scene shows behind the doors
-    this.host.card(choiceHtml(c, pair, this.host.base));
+    const picks: (number | undefined)[] = [];
+    this.host.card(choiceHtml(c, pair, this.host.base, c.boss(), picks));
     pair.forEach((x, i) => { if (x.commission) $('card').querySelector(`[data-door="${i}"]`)?.insertAdjacentHTML('beforeend', commissionHtml(x.commission, this.host.art)); });
     const how = rulesAt(c, twists());
     if (how.length) $('card').querySelector('.doors')?.insertAdjacentHTML('afterend', `<details class="how lessons"><summary>How it works, in pictures</summary>${how.map((t) => lessonHtml(t, atOf(c))).join('')}</details>`);
     $('quit').onclick = this.quit;
+    // The Infrared Camera at level 3: each canvas's prize is chosen before the canvas is
+    for (const b of $('card').querySelectorAll<HTMLElement>('[data-prize]')) b.onclick = () => {
+      const [i, k] = b.dataset.prize!.split(':').map(Number) as [number, number], x = pair[i]!;
+      picks[i] = k;
+      for (const o of b.parentElement!.children) o.setAttribute('aria-pressed', String(o === b));
+      const shown = $('card').querySelector(`[data-door="${i}"] .prize > span`);
+      if (shown) shown.innerHTML = prizeText(prizeOf(x, k));
+      sounds.pick();
+    };
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-door]')) b.onclick = () => this.host.once(async () => {
       if (c.phase !== 'choice') return;
-      c.choose(pair[+b.dataset.door!] as Canvas);
+      const i = +b.dataset.door!;
+      c.choose(pair[i] as Canvas, picks[i]);
       this.save();
       sounds.pick();
       if (!this.teach()) await this.paint();
@@ -402,9 +413,8 @@ export class CampaignUi {
       },
       counter: () => [
         sitting(c.run, 'on each level of the next painting'),
-        { id: 'lift', name: 'Lift the cloths', text: 'Shows the next paintings before you choose', price: LIFT_PRICE, done: c.lifted ? 'Bought' : null },
       ],
-      serve: (id) => (id === 'lift' ? c.lift() : c.run.buySitting()),
+      serve: () => c.run.buySitting(),
       gift: () => c.gift, rerollCost: () => c.rerollCost, open: (id) => c.open(id), reroll: () => { c.reroll(); }, take: (id) => c.take(id),
       changed: () => this.save(), quit: this.quit,
       leave: () => { c.leaveShop(); this.go(); },

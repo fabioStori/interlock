@@ -16,7 +16,7 @@ export const CURIO_SLOTS = 5, BOOSTER_SLOTS = 3, SHELF_SIZE = 3;
 /** The tools of a run with no subjects marked: all but those about faces and trees. */
 export const PLAIN_POOL: readonly Curio[] = [...CURIOS, ...PAIRS.filter((c) => !c.subject)];
 /** Arcade has no coins and no canvases to choose: tools about those are not offered. */
-export const ARCADE_POOL: readonly Curio[] = PLAIN_POOL.filter((c) => !c.text.includes('$') && !c.doors);
+export const ARCADE_POOL: readonly Curio[] = PLAIN_POOL.filter((c) => !c.text.includes('$') && !c.doors && !c.sees);
 /** How much likelier a shelf of a kind already owned is to be put out, and a pairing to be on its shelf. */
 const OWNED_SHELF = 3, PAIR_WEIGHT = 2;
 /** A longer sitting: seconds on each level of the next painting, and its price. */

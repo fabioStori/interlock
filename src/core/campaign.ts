@@ -33,8 +33,6 @@ export const STANDARD: PaintingPlan[] = [
 export const ACT_ENDS = STANDARD.flatMap((p, i) => (p.boss ? [i] : []));
 /** Ideas on trial that make a painting easier ask for this much more, each. */
 export const HELPFUL: Partial<Record<TwistId, number>> = { briefs: 0.05 };
-/** What lifting the cloths off the next canvases costs. */
-export const LIFT_PRICE = 4;
 export const START_BOOSTERS = ['knife', 'hourglass'];
 /** A special canvas asks for this much more than its size would. */
 export const SPECIAL_GOAL = 1.15, SPECIALS = 4;
@@ -60,6 +58,8 @@ export const PACE = [0.28, 0.6] as const;
 export interface Art { id: string; title: string; artist: string; date: string; file: string; subject: string; w: number; h: number; marks: Marks; /** The track it plays, if not its own. */ music?: string; /** The collections it hangs in. */ tags?: string[]; /** For its label on the wall. */ facts?: string[]; museum?: string; source?: string }
 export type Reward = { kind: 'coins'; coins: number } | { kind: 'booster'; id: string } | { kind: 'reroll' } | { kind: 'curios'; ids: string[] };
 export interface Canvas { art: number; shape: Shape; split: 'fitted' | 'outside'; special: boolean; cut?: CutStyle; goal: number; secs: [number, number, number]; reward: Reward;
+  /** The prizes it could give: an Infrared Camera polished to level 3 chooses among them. */
+  prizes?: Reward[];
   /** A patron's request, when one was made. */
   commission?: Commission }
 export interface Hung { id: string; score: number; gold: boolean; /** The goal was met. */ met?: boolean }
@@ -145,8 +145,6 @@ export class Campaign {
   /** Passives to choose one or two from, before the shop. */
   gift: string[] = [];
   freeRerolls = 0;
-  /** The cloths are off the next two canvases. */
-  lifted = false;
   /** Seconds the museum adds to every level. */
   guard = 0;
   /** The start the campaign began with, if one was chosen. */
@@ -281,7 +279,7 @@ export class Campaign {
     const rewards: Reward[] = shuffled<Reward>([{ kind: 'coins', coins: 3 }, { kind: 'booster', id: shuffled(supplies, rng)[0]!.id }, { kind: 'reroll' }], rng);
     const classic = this.index < TAUGHT.cuts ? 1 : this.index < TAUGHT.odd ? MOSTLY_CLASSIC : CLASSIC;
     const cuts = [0, 1, 2].map((): CutStyle => { const a = rng(), b = rng(); return a < classic ? 'classic' : CUTS[1 + Math.floor(b * (CUTS.length - 1))]!; });
-    const normal = (n: number): Canvas => ({ art: left[n % left.length]!, shape: 'rect', split: 'fitted', special: false, cut: cuts[n]!, goal: p.goal, secs: [...p.secs], reward: rewards[n]! });
+    const normal = (n: number): Canvas => ({ art: left[n % left.length]!, shape: 'rect', split: 'fitted', special: false, cut: cuts[n]!, goal: p.goal, secs: [...p.secs], reward: rewards[n]!, prizes: rewards.map((r) => ({ ...r })) });
     const odd = this.specials.get(this.index), second = normal(1);
     if (odd) {
       second.special = true;
@@ -290,16 +288,20 @@ export class Campaign {
       second.goal = Math.round((p.goal * ratio * SPECIAL_GOAL) / 500) * 500;
       second.secs = second.split === 'outside' ? [p.secs[0] + 10, p.secs[1] + 10, p.secs[2]] : (p.secs.map((s) => Math.max(30, Math.round((s * ratio) / 5) * 5)) as [number, number, number]);
       const mine = new Set(this.run.curios);
+      delete second.prizes;
       second.reward = { kind: 'curios', ids: shuffled([...CURIOS, ...EYES].filter((c) => !mine.has(c.id) && this.fits(c.subject)), rng).slice(0, 2).map((c) => c.id) };
     }
     const list = [normal(0), second, ...(doors > 2 ? [normal(2)] : [])];
     return shuffled(list, rng);
   }
-  choose(c: Canvas): void {
-    this.canvas = c;
+  /** How much the canvases show before one is chosen: 0 covered, 1 in grey, 2 in colour, 3 in colour with the prize to choose. */
+  get seeing(): number { const id = this.run.curios.find((t) => curio(t).sees); return id ? this.run.level(id) : 0; }
+  /** Chooses a canvas, and with the Infrared Camera at level 3, which of its prizes. */
+  choose(c: Canvas, prize?: number): void {
+    const pick = prize === undefined || this.seeing < 3 ? undefined : c.prizes?.[prize];
+    this.canvas = pick ? { ...c, reward: pick } : c;
     this.used.push(c.art);
     this.resume = null;
-    this.lifted = false;
     this.phase = 'level';
   }
 
@@ -396,13 +398,6 @@ export class Campaign {
   private shopRng(n: number): () => number { return makeRng(mix(this.seed, n + this.index * 40 + this.rerolls)); }
   private stock(): void { this.run.stock(this.pool, this.shopRng(1000), CURIO_SHELVES.filter((s) => this.index >= SHELF_FROM[s])); }
   open(id: ShelfId): boolean { return this.run.open(id, this.pool, this.shopRng(60000)); }
-  /** Shows both canvases before one is chosen. */
-  lift(): boolean {
-    if (this.lifted || this.run.coins < LIFT_PRICE) return false;
-    this.run.coins -= LIFT_PRICE;
-    this.lifted = true;
-    return true;
-  }
   /** Bosses beaten so far in this campaign. */
   get beaten(): number { return this.gallery.filter((h, i) => i < STANDARD.length - 1 && STANDARD[i]!.boss && h.met !== false).length + (this.won ? 1 : 0); }
   /** Where the shop leads. */
@@ -430,7 +425,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), lifted: this.lifted, shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -466,7 +461,7 @@ export class Campaign {
       if (typeof copy.step === 'number' && copy.step >= 0 && copy.step <= TOP_STEP) c.step = Math.round(copy.step);
       if (copy.packed === true) c.packed = true;
       if (isStart(copy.start)) { c.start = copy.start; c.run.toolSlots += startOf(c.start)!.slots ?? 0; }
-      Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0, lifted: copy.lifted ?? false });
+      Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0 });
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));
       Object.assign(c.run, { polish, extra: copy.extra ?? 0, coins: copy.coins, curios: copy.curios, boosters: copy.boosters, memo: copy.memo, offers: copy.offers, shelves, shelf, rerollCost: copy.rerollCost });
       c.run.stockSupplies(copy.boosters.flatMap((id) => Array<string>(copy.strength?.[id] ?? 1).fill(id)), Infinity);

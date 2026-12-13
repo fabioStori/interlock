@@ -83,6 +83,8 @@ export interface Curio {
   done?: (memo: Record<string, number>, v: number) => void;
   /** Campaign only: the subject the next canvases show, if they can, and how many canvases there are to choose from. */
   steers?: Subject; doors?: number;
+  /** Campaign only: the canvases to choose from show their paintings. */
+  sees?: boolean;
   /** A pairing: offered only to a player who owns a tool from each of these shelves. */
   pair?: readonly [ShelfId, ShelfId];
 }
@@ -152,6 +154,7 @@ export const EYES: Curio[] = [
   { id: 'society', name: 'Society Portraits', price: 5, v: [15, 30, 50], badge: '+{}', text: 'The canvases you choose from show faces, if any are left; pieces with a face earn +{} paint', subject: 'face', steers: 'face', slam: (c, t, v) => { t.chips += v * c.marks.face; } },
   { id: 'pleinair', name: 'Plein Air', price: 5, v: [8, 16, 30], badge: '+{}', text: 'The canvases you choose from show trees or plants, if any are left; pieces with them earn +{} paint', subject: 'tree', steers: 'tree', slam: (c, t, v) => { t.chips += v * c.marks.tree; } },
   { id: 'connoisseur', name: 'Connoisseur', price: 5, v: [1, 2, 3], badge: '3', text: 'Three canvases to choose from{|, and they pay $1 more|, and they pay $3 more}', doors: 3 },
+  { id: 'infrared', name: 'Infrared Camera', price: 4, v: [1, 2, 3], badge: '{grey|colour|prize}', text: 'The canvases you choose from show their paintings{ in grey, as the underdrawing| in colour| in colour, and you choose the prize each one gives}', polish: [4, 6], sees: true },
 ];
 
 /** Pairings: each joins two kinds of tool, and is offered only to a player who owns both kinds. */
@@ -206,7 +209,7 @@ export const SHELVES: Record<ShelfId, { name: string; text: string; ids: readonl
   fills: { name: 'Workshop', text: 'Pieces painted in for you', ids: ['assistant', 'undercoat', 'pentimento', 'glaze', 'ground', 'drybrush', 'fresco'] },
   frame: { name: 'Framer', text: 'Corners and the border', ids: ['corner', 'frame', 'edge-eye', 'stretcher', 'cartouche', 'silhouette'] },
   subjects: { name: 'Studies', text: 'Faces, trees and Eyes', ids: ['face-eye', 'tree-eye', 'portraitist', 'gardener', 'society', 'pleinair', 'edge-eye', 'tableau'] },
-  studio: { name: 'Studio', text: 'Time, room and coins', ids: ['clock', 'patron', 'years', 'pochade', 'dealer', 'connoisseur', 'colour-eye'] },
+  studio: { name: 'Studio', text: 'Time, room and coins', ids: ['clock', 'patron', 'years', 'pochade', 'dealer', 'connoisseur', 'infrared', 'colour-eye'] },
   boosters: { name: 'Supplies', text: 'One use each, for a tight spot', ids: BOOSTERS.map((b) => b.id) },
 };
 export const CURIO_SHELVES = (Object.keys(SHELVES) as ShelfId[]).filter((s) => s !== 'boosters');

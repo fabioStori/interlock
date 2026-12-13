@@ -241,6 +241,15 @@ fieldset.form legend { font-size: calc(13px * var(--ts, 1)); padding: 0; margin-
 .door .odd { font-style: normal; font-size: calc(12px * var(--ts, 1)); font-weight: 700; color: var(--accent); }
 .door .covered { width: 88%; height: 150px; margin-bottom: 4px; }
 .door .covered { transition: transform .15s; }
+.door img.seen { border-radius: 4px; box-shadow: 0 2px 8px #0003; }
+.door img.seen.grey { filter: grayscale(1) contrast(1.25) brightness(1.05) sepia(.18); opacity: .8; }
+.door-col { width: min(330px, 44%); display: flex; flex-direction: column; gap: 8px; }
+.doors.three .door-col { width: min(270px, 31%); }
+.door-col .door { width: 100%; flex: 1; }
+.prize-picks { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.prize-pick { min-height: 40px; padding: 4px 10px; font-size: calc(13px * var(--ts, 1)); background: var(--quiet); color: var(--quiet-text); border-radius: 999px; }
+.prize-pick[aria-pressed="true"] { background: var(--paper); color: var(--ink); outline: 3px solid var(--focus); }
+.prize-pick .tile { --size: 22px; vertical-align: middle; }
 .door:hover .covered { transform: scale(1.04) rotate(-1deg); }
 .covered .edge { fill: none; stroke: var(--rim); stroke-width: .5; stroke-linejoin: round; }
 .covered .cloth { fill: var(--cloth); stroke: var(--cloth); stroke-width: .06; }

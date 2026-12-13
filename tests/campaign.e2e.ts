@@ -306,7 +306,7 @@ test('the shop: tools in another order by mouse and by key, polish, the counter'
   expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.tool)).toBe('1');
   await page.click('[data-polish=solo]');
   expect(await page.evaluate(() => (window as any).__game.run.level('solo'))).toBe(2);
-  for (const id of ['sitting', 'lift']) { await page.click(`[data-counter=${id}]`); await expect(page.locator(`[data-counter=${id}]`)).toBeDisabled(); }
+  for (const id of ['sitting']) { await page.click(`[data-counter=${id}]`); await expect(page.locator(`[data-counter=${id}]`)).toBeDisabled(); }
   await page.waitForTimeout(400);
   await shot(page, 'c3c-polished');
   await page.click('#go');

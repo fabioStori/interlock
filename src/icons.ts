@@ -76,6 +76,7 @@ const ART: Record<string, string> = {
   society: b(6, 4, 52, 56, Y, 4) + b(13, 11, 38, 42, V, 1) + f('M17 53q2-15 15-15t15 15z', R, 'stroke-width="2"') + c(32, 28, 9, '#ffd9b0') + f('M22 24q-1-10 10-10t10 10q-10-4-20 0z', K, bare) + c(27, 47, 2, W, bare) + c(32, 49, 2, W, bare) + c(37, 47, 2, W, bare),
   pleinair: f('M6 24q26-30 52 0z', R) + f('M22 24q4-16 10-18 6 2 10 18z', W, 'stroke-width="2"') + l('M32 24v34', T, 4) + canvasOn(34, 32, 26, 22, S) + leaf(14, 42, 8) + l('M14 54v6', T, 4),
   connoisseur: canvasOn(2, 20, 22, 28, R) + canvasOn(40, 20, 22, 28, B) + canvasOn(17, 10, 30, 36, Y) + c(38, 42, 11, S, 'fill-opacity=".85"') + l('M46 50l10 10', T, 6),
+  infrared: b(6, 20, 52, 34, M, 5) + b(14, 13, 14, 9, M, 2) + c(34, 37, 13, K) + c(34, 37, 8, R, 'fill-opacity=".9"') + c(31, 34, 2.5, W, bare) + b(48, 24, 6, 5, R, 1),
   gesso: f('M10 22h44l-4 34q-18 6-36 0z', M) + `<ellipse cx="32" cy="22" rx="22" ry="8" fill="${W}"/>` + f('M14 24q8 6 15 5v12q-3 5-6 0v-5q-4 4-8-1z', W, 'stroke-width="2"') + `<g transform="translate(12 -16) scale(.75)">${brush(W)}</g>`,
   roller: b(8, 8, 40, 18, R, 5) + l('M48 17h8v16H32v6', K, 4) + b(27, 38, 10, 22, T, 4) + l('M14 13h24', W, 3),
   loupe: l('M38 38l18 18', K, 11) + l('M38 38l18 18', T, 6) + c(26, 26, 18, Y) + c(26, 26, 12, S, 'stroke-width="2"') + l('M19 21q4-6 10-6', W, 3),

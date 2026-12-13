@@ -19,7 +19,7 @@ export function dayNumber(day: string): number | null {
 
 interface Subjects { id: string; marks: Partial<Record<Subject, readonly unknown[]>> }
 /** Tools that only matter between paintings have nothing to do here. */
-const IDLE = ['patron', 'dealer', 'pochade', 'connoisseur', 'society', 'pleinair', 'years', 'thread'];
+const IDLE = ['patron', 'dealer', 'pochade', 'connoisseur', 'infrared', 'society', 'pleinair', 'years', 'thread'];
 const RECTS = ['5x6', '5x7', '5x7', '5x8', '6x7', '6x8'];
 const ODD: Exclude<Shape, 'rect'>[] = ['frame', 'cross', 'steps', 'tondo', 'arch', 'fan', 'lozenge', 'triptych'];
 /** Points asked for each piece. */

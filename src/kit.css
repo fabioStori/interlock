@@ -1,0 +1,283 @@
+/* The kit: one finish for every screen and every look, after art/mock/screens.
+   Plain canvas cards with a soft shadow, small spaced labels, numbers in a display serif,
+   a quiet blurred backdrop so the table is what the eye goes to. Colours stay with the look.
+   Loaded after looks.css and before phone.css, so the phone layout still has the last word. */
+
+body {
+  --kit-shadow: 0 1px 0 #fff8 inset, 0 8px 24px #0b173a55;
+  --kit-radius: 14px;
+  --soft: color-mix(in srgb, var(--ink) 62%, var(--paper));
+  --kit-line: color-mix(in srgb, var(--ink) 14%, transparent);
+  --gilt: linear-gradient(135deg, #f0d48a, #c99a3e 45%, #a9792a 55%, #d9b562);
+}
+/* The default look takes the kit's own type: Jost for words, Fraunces for names and numbers. */
+body[data-look="monet"] {
+  --font: Jost, 'Segoe UI', system-ui, sans-serif; --display: Fraunces, Georgia, serif; --display-weight: 700;
+  --soft: #5b6680; --pie: #5f8f5a; --track: #e2d9c4; --quiet: #fffaf0; --quiet-text: #1f2c4f; --btn: #fffaf0; --btn-text: #1f2c4f;
+  --inset: #efe8d8; --veil: #0b1430b0; --panel: #f6f2e8;
+}
+body { font-weight: 500; }
+:is(#card h1, #card h2, #guide h2, #banner, .word) { font-family: var(--display, var(--font)); }
+
+/* ---- the backdrop: the look's painting, out of focus and dimmed, a vignette at the edges */
+#scene canvas { filter: blur(5px) brightness(.66) saturate(.85); transform: scale(1.04); }
+#scene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 45%, #0000 45%, #050a1c99); pointer-events: none; }
+body.calm #scene canvas { transform: none; }
+
+/* ---- the cards: no ornament, a soft shadow */
+[data-look] :is(#plaque, #reference, #ticket, .chip:not(.empty), #plate, #chain, #purse, #brief, #coach) { box-shadow: var(--kit-shadow); }
+:is(#plaque, #ticket, #plate, #chain, #brief, #coach, .chip) { border-radius: var(--kit-radius); }
+#hud { gap: 12px; }
+
+/* labels: small spaced capitals */
+:is(#plaque label, #clock-box label, #formula-note, #brief .tag, #coach-part, .kit-label, #card .camp-panel h3, #curios::before, #boosters::before) {
+  font-family: var(--font); font-weight: 600; font-size: calc(12px * var(--ts, 1)); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); opacity: 1;
+}
+/* numbers: the display serif, figures that keep their width */
+:is(#plaque b, #formula b, #clock, #combo, #coins, #card .num, .payout b) { font-family: var(--display, var(--font)); font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
+
+/* ---- the score: a strip, score left, the goal right, the stroke between */
+#plaque { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 3px 14px; padding: 9px 18px 10px; text-align: left; width: min(420px, 100vw - var(--l) - var(--r) - 20px); }
+#plaque .num:first-child { grid-column: 1; grid-row: 1 / 3; align-self: center; }
+#plaque .num:first-child label { display: none; }
+#plaque .num:first-child b { font-size: calc(30px * var(--ts, 1)); min-width: 3ch; text-align: right; }
+#plaque .num:nth-of-type(3) { grid-column: 3; grid-row: 1 / 3; align-self: center; display: flex; align-items: baseline; gap: 8px; }
+#plaque .num:nth-of-type(3) label { font-size: calc(11px * var(--ts, 1)); }
+#plaque .num:nth-of-type(3) b { font-size: calc(21px * var(--ts, 1)); }
+#plaque .meter { grid-column: 2; grid-row: 1; align-self: end; height: 10px; border-radius: 6px; overflow: visible; }
+#plaque .meter i { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 72%, #000), var(--accent) 70%, color-mix(in srgb, var(--accent) 62%, #fff)); box-shadow: inset 0 2px 0 #fff4; }
+#levels { grid-column: 2; grid-row: 2; justify-self: start; align-self: start; gap: 5px; }
+#levels i { width: 10px; height: 10px; border-width: 0; background: var(--track); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent); }
+#levels i.past { background: #5f8f5a; box-shadow: none; }
+#levels i.now { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); scale: 1; }
+
+/* ---- the reference: only the painting, in a slim gilt frame, its name quietly under it */
+#reference { background: none; box-shadow: none !important; padding: 0; gap: 5px; color: var(--on-ground); border-radius: 0; }
+#lid { border: 5px solid #c99a3e; border-image: var(--gilt) 1; box-shadow: 0 0 0 1px #5e4a1e, 0 10px 24px #0008; }
+#lid-title { font-size: calc(12.5px * var(--ts, 1)); font-weight: 500; color: var(--on-ground); opacity: .85; text-shadow: 0 1px 3px #0009; }
+#track { color: var(--on-ground); text-shadow: 0 1px 3px #0009; }
+
+/* ---- the round's name */
+#plate { padding: 7px 12px 8px; background: var(--paper); color: var(--ink); }
+#plate #round-name { font-family: var(--display, var(--font)); font-weight: 700; font-size: calc(18px * var(--ts, 1)); }
+#plate small { font-family: var(--font); font-weight: 500; font-size: calc(13px * var(--ts, 1)); color: var(--soft); }
+#hud.boss #plate small { color: inherit; opacity: .85; }
+
+/* ---- the palette: its label, then the two swatches */
+#ticket { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 14px 12px; text-align: left; }
+#formula-note { order: -1; min-height: 0; line-height: 1.2; }
+#formula { gap: 8px; align-items: center; color: var(--soft); font-size: calc(18px * var(--ts, 1)); }
+#formula b { color: var(--paper); font-size: calc(26px * var(--ts, 1)); line-height: 1; min-width: 2.2em; text-align: center; padding: 6px 12px 7px; border-radius: 42% 50% 44% 52% / 54% 46% 56% 46%; box-shadow: inset 0 -3px 0 #0002, inset 0 2px 0 #fff3; }
+#chips { background: var(--chips); }
+#mult { background: var(--mult); }
+#breakdown { border-radius: var(--kit-radius); box-shadow: var(--kit-shadow); font-family: var(--font); }
+
+/* ---- the clock: a ring that empties, on a cream disc */
+#clock-box { width: 78px; height: 78px; border: 0; color: var(--ink); gap: 1px;
+  background: radial-gradient(closest-side, var(--dial) 77%, #0000 79%), conic-gradient(var(--pie) calc(var(--left, 1) * 360deg), var(--track) 0);
+  box-shadow: 0 6px 16px #0b173a66; }
+#clock-box label { font-size: calc(9.5px * var(--ts, 1)); letter-spacing: .14em; }
+#clock { font-size: calc(26px * var(--ts, 1)); }
+#clock-box.low { background: radial-gradient(closest-side, var(--alarm) 77%, #0000 79%), conic-gradient(#fff calc(var(--left, 1) * 360deg), #fff5 0); color: #fff; }
+#clock-box.low label { color: #fffc; }
+#clock-box.ice { background: radial-gradient(closest-side, #a9ecff 77%, #0000 79%), conic-gradient(#e8fbff calc(var(--left, 1) * 360deg), #6fc6dd 0); }
+#purse { background: var(--paper); color: var(--ink); height: 46px; min-width: 0; padding: 0 14px 0 10px; border-radius: 99px; font-size: calc(18px * var(--ts, 1)); gap: 6px; }
+#purse::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 38% 34%, #ffe9a8, #e0b04a 55%, #a9792a); box-shadow: inset 0 0 0 1.5px #a9792a; }
+#purse { font-size: 0; }
+#purse #coins { font-size: calc(19px * var(--ts, 1)); }
+#purse #coins::before { content: '$'; }
+
+/* ---- the flow */
+#chain { padding: 9px 14px 11px; background: var(--paper); color: var(--ink); }
+#chain-label { justify-content: space-between; font-family: var(--font); font-weight: 600; font-size: calc(12px * var(--ts, 1)); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
+#combo { font-size: calc(20px * var(--ts, 1)); color: var(--ink); letter-spacing: 0; }
+#links { gap: 3px; margin: 6px 0 5px; }
+#links i { height: 6px; border-radius: 3px; }
+#chain .meter.hot { height: 4px; }
+
+/* ---- a brief: its label and time, the ask, a gold bar */
+#brief { border-radius: var(--kit-radius); padding: 7px 14px; }
+#brief .ask { font-family: var(--font); font-weight: 500; font-size: calc(16px * var(--ts, 1)); }
+#brief .got { font-family: var(--display, var(--font)); }
+#brief .left { height: 6px; background: var(--track); }
+#brief .left i { background: repeating-linear-gradient(90deg, #c99a3e 0 calc(25% - 4px), #0000 calc(25% - 4px) 25%); }
+
+/* ---- the restoration strip: a card like the rest */
+#restore-strip { border: 0; border-radius: var(--kit-radius); background: var(--paper); color: var(--ink); box-shadow: var(--kit-shadow); padding: 9px 14px 11px; font-size: calc(12.5px * var(--ts, 1)); }
+#restore-strip b { color: var(--soft); font-weight: 600; font-size: calc(12px * var(--ts, 1)); letter-spacing: .12em; text-transform: uppercase; }
+#restore-strip .restore-strip-status { color: var(--ink); opacity: 1; font-weight: 500; }
+.restore-strip-meter { background: var(--track); box-shadow: none; height: 6px; }
+.restore-strip-meter i { background: repeating-linear-gradient(90deg, #c99a3e 0 calc(2.5% - 1px), #0000 calc(2.5% - 1px) 2.5%); }
+
+/* ---- the small buttons under the column: quiet pills */
+#tools { gap: 6px; }
+#tools button { background: var(--paper); color: var(--ink); border-radius: 99px; font-family: var(--font); font-weight: 600; font-size: calc(13px * var(--ts, 1)); padding: 8px 0 9px; box-shadow: 0 2px 0 #0003, 0 6px 14px #0004; }
+#cash { border-radius: 99px; font-family: var(--font); font-weight: 600; }
+
+/* ---- tools and supplies */
+.chip { background: var(--paper); font-family: var(--font); font-weight: 600; padding: 5px 12px 5px 6px; gap: 7px; }
+.chip .tip { border-radius: 12px; font-family: var(--font); font-weight: 500; box-shadow: 0 8px 22px #0006; }
+:is(#curios, #boosters)::before { color: var(--on-ground); opacity: .8; text-shadow: 0 1px 4px #000a; font-size: calc(11px * var(--ts, 1)); }
+
+/* ---- words over the table: the display serif, a soft edge rather than a thick outline */
+.word { -webkit-text-stroke-width: 4px; text-shadow: 0 4px 14px #0007; }
+#banner { -webkit-text-stroke-width: 6px; text-shadow: 0 6px 26px #000a; }
+#banner small { font-family: var(--font); font-weight: 600; -webkit-text-stroke-width: 4px; }
+#tipbox { border-radius: 12px; font-family: var(--font); font-weight: 500; box-shadow: 0 8px 22px #0006; }
+
+/* ---- buttons: a stroke of paint for the main one, cream for the rest */
+button { font-family: var(--font); font-weight: 600; }
+.big-btn { border-radius: 46% 54% 52% 48% / 60% 44% 56% 40%; padding: 12px 34px 13px; box-shadow: 0 3px 0 color-mix(in srgb, var(--go) 60%, #000), 0 8px 18px #0005; }
+.quiet, .row > button:not(.big-btn):not(.door):not(.mode) { border-radius: 99px; }
+[data-look="monet"] .quiet { box-shadow: inset 0 0 0 1px #d9cfba, 0 2px 0 #cfc3a8, 0 6px 12px #0002; }
+
+/* ---- the cards over the game */
+#overlay { background: var(--veil); }
+#card { border-radius: 20px; border: 0; box-shadow: 0 1px 0 #fff8 inset, 0 24px 60px #050a1c88; font-weight: 500; }
+#card h2 { font-weight: 700; letter-spacing: -.01em; }
+#card p { color: color-mix(in srgb, var(--text) 86%, var(--panel)); }
+.callout, .unlock, .patch, .camp-panel { border-radius: var(--kit-radius); }
+.mode { border-radius: var(--kit-radius); box-shadow: 0 1px 0 #fff6 inset, 0 6px 16px #0003; }
+.mode b { font-family: var(--display, var(--font)); }
+.mode span { font-weight: 500; }
+[data-look="monet"] .mode:not(.main) { box-shadow: inset 0 0 0 1px #d9cfba, 0 6px 16px #0002; }
+.route li { border-width: 0; background: var(--inset); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 35%, transparent); font-family: var(--display, var(--font)); font-weight: 700; }
+.route li.boss { background: radial-gradient(circle at 38% 34%, #d36a6a, #9c2b2b 55%, #6a1616); color: #ffe9d6; box-shadow: 0 2px 3px #0005, inset 0 0 0 2px #b8403f; border-radius: 50%; }
+.route li.now { box-shadow: 0 0 0 3px color-mix(in srgb, var(--go) 35%, transparent); }
+.route li.gold { box-shadow: inset 0 0 0 2px #a9792a; border-width: 0; }
+.villain { border-radius: var(--kit-radius); }
+.hung img { border: 7px solid #c99a3e; border-image: var(--gilt) 1; outline: 1px solid #5e4a1e; box-shadow: 0 10px 26px #0007; }
+.hung.patched img { border-image: none; border-color: #8b8680; outline-color: #4a4642; }
+
+/* ---- choosing the next canvas: a header strip, then the canvases themselves, large, straight on the backdrop */
+#card:has(> .choose) { width: min(1180px, calc(100vw - 32px)); background: none; box-shadow: none; padding: 16px 0 12px; color: var(--on-ground); animation: none; }
+.choose { display: flex; flex-direction: column; gap: 14px; min-height: min(760px, calc(100dvh - 60px)); }
+.camp-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 22px; background: var(--paper); color: var(--ink); border-radius: 16px; box-shadow: var(--kit-shadow); padding: 12px 22px; text-align: left; }
+.camp-head .kit-label { display: block; margin-bottom: 1px; }
+#card .camp-head h2 { margin: 0; font-size: calc(24px * var(--ts, 1)); line-height: 1.1; color: var(--ink); white-space: nowrap; }
+#card .camp-head .which { margin: 2px 0 0; font-size: calc(13px * var(--ts, 1)); color: var(--soft); max-width: none; text-wrap: auto; }
+.camp-head .route { margin: 0; justify-content: center; gap: 5px; }
+.camp-head .route li { width: 26px; height: 26px; font-size: calc(12px * var(--ts, 1)); }
+.camp-head .route li.now { scale: 1.12; margin: 0 3px; }
+.camp-head .coins { display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px 6px 8px; border-radius: 99px; background: #fffaf0; box-shadow: inset 0 0 0 1px #d9cfba; color: var(--ink); white-space: nowrap; font-size: calc(15px * var(--ts, 1)); }
+.camp-head .coins::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 38% 34%, #ffe9a8, #e0b04a 55%, #a9792a); box-shadow: inset 0 0 0 1.5px #a9792a; }
+.camp-head .coins b { font-family: var(--display, var(--font)); }
+#card .camp-head :is(.act, .villain, .rules) { grid-column: 1 / -1; margin: 0; max-width: none; text-align: left; text-wrap: pretty; }
+#card .camp-head .act { font-size: calc(13px * var(--ts, 1)); color: var(--soft); opacity: 1; }
+#card .camp-head .villain { display: flex; gap: 12px; align-items: center; padding: 8px 14px; background: color-mix(in srgb, var(--alarm) 10%, var(--paper)); color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--alarm) 35%, transparent); font-size: calc(14px * var(--ts, 1)); }
+#card .camp-head .villain::before { content: '♛'; flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #ffe9d6; font-size: 15px; background: radial-gradient(circle at 38% 34%, #d36a6a, #9c2b2b 55%, #6a1616); box-shadow: 0 2px 3px #0005, inset 0 0 0 2px #b8403f; }
+#card .camp-head .villain b { color: var(--alarm); }
+#card .camp-head .rules { font-size: calc(14px * var(--ts, 1)); color: var(--ink); }
+.choose .doors { flex: 1; margin: 0; gap: clamp(20px, 5vw, 70px); align-items: stretch; }
+.choose .door, .choose .door-col { width: min(470px, 44%); }
+.choose .doors.three :is(.door, .door-col) { width: min(340px, 31%); }
+.choose .door-col .door { width: 100%; }
+.choose .door { background: none; box-shadow: none; color: var(--on-ground); padding: 0; border-radius: 0; flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 6px 8px; }
+@media (hover: hover) { .choose .door:hover { filter: none; transform: translateY(-3px); } }
+.choose .door:active { transform: translateY(1px); }
+.choose .door > :is(.covered, img) { flex: 0 0 100%; width: 100%; height: clamp(150px, 34vh, 340px); margin: 0 0 8px; object-fit: contain; }
+.choose .door > svg.covered { filter: drop-shadow(0 12px 18px #0009); transition: filter .15s, transform .15s; }
+.choose .door:is(:hover, :focus-visible) > svg.covered { box-shadow: none; filter: drop-shadow(0 0 3px #f0d27a) drop-shadow(0 0 16px #ffd56a99) drop-shadow(0 12px 18px #0009); }
+.choose .door img.seen { object-fit: cover; border: 6px solid #c99a3e; border-image: var(--gilt) 1; outline: 1px solid #5e4a1e; border-radius: 0; box-shadow: 0 12px 30px #0009; }
+.choose .door:is(:hover, :focus-visible) > :is(.covered, img) { transform: none; box-shadow: 0 0 0 3px #f0d27a, 0 0 26px #ffd56a88, 0 12px 30px #0009; }
+.choose .door > b { flex: 0 0 100%; font-family: var(--display, var(--font)); font-size: calc(26px * var(--ts, 1)); line-height: 1.1; color: #fff7ec; text-shadow: 0 2px 8px #0009; }
+.choose .door > :is(span, small, .prize) { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 5px; border-radius: 99px; background: #fffaf0; color: var(--ink); box-shadow: inset 0 0 0 1px #d9cfba, 0 2px 6px #0004; font-size: calc(14px * var(--ts, 1)); font-weight: 500; opacity: 1; }
+.choose .door > small { background: #fffaf0d0; color: var(--soft); }
+.choose .door .goal { font-weight: 600; }
+.choose .door .goal::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 30%, #fffaf0 34% 52%, var(--accent) 56%); flex: none; }
+.choose .door .prize { flex-direction: row; margin: 0; padding-top: 4px; }
+.choose .door .prize small { font-size: calc(12px * var(--ts, 1)); color: var(--soft); opacity: 1; }
+.choose .door .prize > span { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.choose .door .odd { flex: 0 0 100%; color: #f0d27a; text-shadow: 0 1px 4px #0009; }
+.choose .door.special { outline: 0; }
+.choose .door.special > :is(.covered, img) { box-shadow: 0 0 0 3px var(--accent), 0 12px 30px #0009; }
+.choose .door .none { color: var(--alarm); }
+.choose .prize-pick { background: #fffaf0; color: var(--ink); box-shadow: inset 0 0 0 1px #d9cfba, 0 2px 6px #0004; font-weight: 600; }
+.choose .prize-pick[aria-pressed="true"] { background: var(--go); color: var(--go-text); outline: 0; box-shadow: 0 0 0 3px #f0d27a, 0 2px 6px #0004; }
+#card .choose .foot-row { position: static; margin: 0; background: none; box-shadow: none; padding: 0; display: flex; gap: 10px; justify-content: flex-start; margin: 0; }
+.choose .foot-row .quiet { padding: 8px 18px 9px; font-size: calc(15px * var(--ts, 1)); }
+#card .choose details { color: var(--ink); }
+@media (max-height: 700px) {
+  .choose .door > :is(.covered, img) { height: clamp(140px, 34vh, 300px); }
+  .choose { gap: 10px; }
+}
+
+/* the campaign's choice and a result sit over the museum: a deeper veil, softened on larger screens */
+#overlay:not(.solid):has(#card > :is(.choose, .result)) { background: #0b1430c8; }
+body:not(.phone) #overlay:not(.solid):has(#card > :is(.choose, .result)) { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* ---- a painting's result: the painting on the wall, a small card beside it */
+#card:has(> .result) { width: min(1120px, calc(100vw - 32px)); background: none; box-shadow: none; padding: 10px 0; color: var(--on-ground); }
+.result { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 26px 44px; align-items: center; text-align: center; }
+.result .result-art .hung { margin: 0 auto; }
+.result .result-art .hung img { max-height: min(460px, 58vh); }
+.result .result-art figcaption { color: #fff7ec; text-shadow: 0 1px 4px #0009; font-size: calc(14px * var(--ts, 1)); }
+.result .result-art .label { color: var(--ink); }
+.result-card { background: var(--paper); color: var(--ink); border-radius: 18px; box-shadow: var(--kit-shadow); padding: 20px 24px 18px; }
+.result-card .kit-label.won { color: #3f7a45; }
+.result-card .kit-label.won::before { content: '✓ '; }
+#card .result-card h2 { font-size: calc(26px * var(--ts, 1)); margin: 4px 0 2px; }
+.result-card .big-score { display: block; font-family: var(--display, var(--font)); font-weight: 700; font-variant-numeric: tabular-nums lining-nums; font-size: calc(52px * var(--ts, 1)); line-height: 1.05; color: var(--accent); }
+#card .result-card p { margin: 6px auto; font-size: calc(14px * var(--ts, 1)); }
+.result-card .route { margin: 10px 0; }
+.result-card .route li { width: 24px; height: 24px; font-size: calc(11px * var(--ts, 1)); }
+.result-card .payout { font-size: calc(14px * var(--ts, 1)); margin: 6px 0; gap: 2px 22px; }
+.result-card .row { margin: 12px 0 0; }
+
+/* ---- the guide: a sketchbook */
+#guide { background: #f3ead6; color: #1f2c4f; border-radius: 8px 18px 18px 8px; box-shadow: 0 24px 60px #050a1c99, inset 0 0 50px #c9a55a2a; font-family: var(--font); font-weight: 400; }
+#guide::backdrop { background: #0b1430d8; }
+#guide h2 { font-family: var(--display, var(--font)); color: #1f2c4f; }
+#guide h3 { font-family: var(--font); font-weight: 600; color: #1f2c4f; }
+#guide section { background: #fffaf0; border-radius: 10px; box-shadow: inset 0 0 0 1px #c9a55a55, 0 2px 6px #0001; }
+#guide nav { background: #f3ead6; }
+#guide nav button { border-radius: 4px 0 0 4px; padding: 6px 22px 7px 12px; clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%); background: #e6dcc6; color: #1f2c4f; font-weight: 600; font-size: calc(14px * var(--ts, 1)); }
+#guide nav button[aria-selected="true"] { background: #b04f7c; color: #fff7ec; }
+#guide header span { color: #5b6680; opacity: 1; }
+#guide a { color: #2f5a8a; }
+
+/* ---- settings */
+#settings-panel { border: 0; border-radius: 16px; box-shadow: 0 1px 0 #fff8 inset, 0 16px 40px #050a1c88; font-family: var(--font); font-weight: 500; }
+#settings-panel h3 { font-family: var(--display, var(--font)); }
+.settings { font-weight: 500; }
+.sizes b { border: 0; border-radius: 99px; background: #fffaf0; box-shadow: inset 0 0 0 1px #d9cfba; color: var(--ink); font-weight: 600; }
+.sizes input:checked + b { background: var(--ink); color: var(--paper); box-shadow: none; }
+.check input, .slider input { accent-color: #5f8f5a; }
+
+/* ---- the tutorial's card: short, a label, a row of dots */
+#coach { border: 0; font-family: var(--font); font-weight: 500; padding: 11px 16px 11px 18px; }
+#coach-title { font-family: var(--display, var(--font)); font-weight: 700; font-size: calc(18px * var(--ts, 1)); }
+#coach p { color: var(--ink); }
+#coach em { border-left-color: #c99a3e; color: var(--soft); }
+#coach-dots { gap: 6px; }
+#coach-dots i { width: 9px; height: 9px; border: 0; opacity: 1; background: var(--track); box-shadow: inset 0 0 0 1px #b59a62; }
+#coach-dots i.past { background: #5f8f5a; box-shadow: none; }
+#coach-dots i.now { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); scale: 1; }
+#coach-next { border-radius: 99px; padding: 6px 16px 7px; }
+#tour .tip { border-radius: 14px; font-family: var(--font); font-weight: 500; box-shadow: var(--kit-shadow); }
+#tour .hole { border-radius: 16px; }
+
+/* ---- phones: the campaign header stacks, the canvases sit side by side, the result is one column */
+body.phone #card:has(> .choose) { width: calc(100vw - 16px); padding: 8px 0; }
+body.phone .choose { min-height: 0; gap: 10px; }
+body.phone .camp-head { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 10px 14px; }
+body.phone .camp-head > div { grid-column: 1; grid-row: 1; }
+body.phone .camp-head .coins { grid-column: 2; grid-row: 1; align-self: start; font-size: calc(14px * var(--ts, 1)); }
+body.phone .camp-head .route { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; flex-wrap: nowrap; gap: 3px; }
+body.phone .camp-head .route li { width: 22px; height: 22px; font-size: calc(11px * var(--ts, 1)); }
+body.phone #card .camp-head h2 { font-size: calc(21px * var(--ts, 1)); white-space: normal; }
+body.phone #card .camp-head .villain { font-size: calc(13px * var(--ts, 1)); padding: 6px 10px; gap: 8px; }
+body.phone #card .camp-head .villain::before { width: 24px; height: 24px; font-size: 12px; }
+body.phone #card .camp-head :is(.rules, .act) { font-size: calc(13px * var(--ts, 1)); }
+body.phone .choose .doors { gap: 10px; }
+body.phone .choose .door { padding: 0; }
+body.phone .choose .door > :is(.covered, img) { width: 100%; height: clamp(100px, 20vh, 170px); margin-bottom: 4px; }
+body.phone .choose .door > b { font-size: calc(18px * var(--ts, 1)); }
+body.phone .choose .door > :is(span, small, .prize) { font-size: calc(12px * var(--ts, 1)); padding: 3px 9px 4px; }
+body.phone #card:has(> .result) { width: calc(100vw - 16px); padding: 8px 0; }
+body.phone .result { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+body.phone .result .result-art .hung img { max-height: 30vh; }
+body.phone .result-card { padding: 14px 14px 12px; }
+body.phone .result-card .big-score { font-size: calc(42px * var(--ts, 1)); }
+body.phone .choose .door .prize { flex-direction: column; gap: 1px; border-radius: 14px; text-align: center; }
+.covered .fold { pointer-events: none; }

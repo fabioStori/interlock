@@ -4,7 +4,7 @@ import { marksOn } from './settings';
 import { sounds } from './audio/sounds';
 import { sitting, type Host, type ShopAsk } from './campaign-ui';
 import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standingHtml, startsHtml, tipHtml, wallLabel } from './cards';
-import { Campaign, LIFT_PRICE, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
+import { Campaign, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
 import { DIFFICULTIES, difficultyOf, isDifficulty, PRESETS, type DifficultyId } from './core/difficulty';
 import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, creditLine, type DuoAt, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, swappable } from './core/duo';
@@ -719,7 +719,6 @@ export class DuoUi {
       },
       counter: () => [
         sitting(c().run, 'on each level of the next painting'),
-        { id: 'lift', name: 'Lift the cloths', text: 'Shows the next paintings before you choose', price: LIFT_PRICE, done: c().lifted ? 'Bought' : null },
       ],
       serve: () => false, open: () => false, reroll: () => {}, take: () => false,
       gift: () => c().gift, rerollCost: () => c().rerollCost,
@@ -780,10 +779,9 @@ export class DuoUi {
       }
       case 'polish': if (!run.polishUp(v)) return; sound = 'special'; done = `polished ${itemName('curio', v)}`; break;
       case 'counter': {
-        if (!(v === 'lift' ? c.lift() : v === 'sitting' ? run.buySitting() : false)) return;
+        if (!(v === 'sitting' ? run.buySitting() : false)) return;
         sound = 'cash';
         done = v === 'sitting' ? 'bought the sitting' : '';
-        if (v === 'lift') this.undos = []; // what was under the cloths has been seen: no taking it back
         break;
       }
       case 'reroll': if (!c.reroll()) return; sound = 'pick'; done = 'new stock'; break; // the same stock comes again after an undo

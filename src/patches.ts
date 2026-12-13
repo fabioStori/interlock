@@ -3,6 +3,18 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.99', date: '13 December 2026', title: 'A new finish',
+    notes: [
+      'The canvases you choose from in a campaign are covered now: you see their shape, cut, levels, goal and prize, but not the painting.',
+      'New tool, the Infrared Camera ($4, campaign only): at level 1 the covered canvases show their paintings in grey, as the underdrawing; at level 2 in colour; at level 3 in colour, and you choose the prize each canvas gives. With a second player, level 3 shows colour only.',
+      'Lift the cloths is gone from the service shelf; the Infrared Camera takes its place.',
+      'A new look for the whole game: new type, cream cards with soft shadows, the palette and multiplier as paint swatches, a round clock, a gold bar for briefs, and a softened, darker table behind the puzzle.',
+      'Choosing a canvas: one header holds the painting, the route, your coins and the boss, and the two canvases are large below it, over a dimmed museum.',
+      'After a painting, it hangs on the left and a small card on the right gives the score and the prize.',
+      'The guide is a sketchbook, with ribbon tabs for its sections.',
+    ],
+  },
+  {
     version: 'v0.98', date: '13 December 2026', title: 'The museum is the start',
     notes: [
       'The game now opens in your museum. There is no main menu any more: every way to play is something in the museum to tap.',

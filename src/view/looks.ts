@@ -39,8 +39,8 @@ export const LOOKS: Record<LookId, Look> = {
     id: 'monet', name: 'Water Lilies', artist: 'Claude Monet', short: 'Monet', note: 'Monet’s lily pond at Giverny, sky and willows on the water', side: 'left',
     palette: ['#18284a', '#2f5a4e', '#3f64a0', '#5f8f5a', '#7d9fd4', '#a7c48a', '#e78fb3', '#e9ecf7'],
     drift: (m) => `<i class="shimmer"></i>${lit(m, 'glint', 14)}`,
-    table: { tray: 0x18284a, trayAlpha: 0.42, trayLine: 0xe9ecf7, frame: [[26, 0x2a2418], [22, 0xd8b25a], [12, 0x9c7a35], [5, 0x5e4a1e]], canvas: 0xf3eee0, blank: 0xf3eee0, section: 0x3f64a0, cheers: { masterstroke: 'Impression!', brilliant: 'Luminous!', quick: 'Quick!' } },
-    fonts: () => Promise.all([import('@fontsource/eb-garamond/latin-400.css'), import('@fontsource/eb-garamond/latin-700.css'), import('@fontsource/cormorant-garamond/latin-600.css'), import('@fontsource/cormorant-garamond/latin-700.css'), import('@fontsource/cormorant-garamond/latin-600-italic.css')]),
+    table: { tray: 0x080e20, trayAlpha: 0.34, trayLine: 0xe9ecf7, frame: [[13, 0x3a2c14], [11, 0xe0bd6a], [7, 0xb08a3e], [3, 0x5e4a1e]], canvas: 0xf3eee0, blank: 0xf3eee0, section: 0x3f64a0, cheers: { masterstroke: 'Impression!', brilliant: 'Luminous!', quick: 'Quick!' } },
+    fonts: () => Promise.all([import('@fontsource/jost/latin-400.css'), import('@fontsource/jost/latin-500.css'), import('@fontsource/jost/latin-600.css'), import('@fontsource/jost/latin-700.css'), import('@fontsource/fraunces/latin-600.css'), import('@fontsource/fraunces/latin-700.css')]),
   },
   vangogh: {
     id: 'vangogh', name: 'Starry Night', artist: 'Vincent van Gogh', short: 'Van Gogh', note: 'A night sky that swirls, as Van Gogh painted it at Saint-Rémy in 1889', side: 'left',
