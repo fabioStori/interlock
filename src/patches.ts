@@ -3,6 +3,13 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v1.00', date: '13 December 2026', title: 'Smoother on small screens',
+    notes: [
+      'On short windows the column beside the table tightens, so the reference painting stays large.',
+      'The softened table behind the puzzle is painted once instead of every frame: smoother play, above all in Safari, and no blocky edges.',
+    ],
+  },
+  {
     version: 'v0.99', date: '13 December 2026', title: 'A new finish',
     notes: [
       'The canvases you choose from in a campaign are covered now: you see their shape, cut, levels, goal and prize, but not the painting.',

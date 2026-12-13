@@ -144,7 +144,7 @@ test('a held piece stays under the pointer and sweeping reveals nothing', async 
   await page.mouse.down();
   await page.mouse.move(b.x, b.y);
   const mid = await at(page, p);
-  expect(Math.hypot(mid.x - b.x, mid.y - b.y)).toBeLessThan(0.5);
+  expect(Math.hypot(mid.x - b.x, mid.y - b.y)).toBeLessThan(1.5); // WebKit rounds the pointer to whole pixels
   await page.mouse.move(a.x, a.y);
   await page.mouse.up();
   expect((await state(page)).score).toBe(0);
@@ -525,7 +525,7 @@ test('a custom game: the form, no clock, the result, and the same setup from its
   await page.waitForTimeout(1500);
   expect((await state(page)).over).toBe(false);
   for (let i = 0; i < 30 && !(await state(page)).over; i++) await slam(page, (await state(page)).loose[0]!.p);
-  await expect(page.locator('#card h2')).toHaveText('Painting finished!', { timeout: 9000 });
+  await expect(page.locator('#card h2')).toHaveText('Painting finished!', { timeout: 25000 }); // the varnish runs on game time, slow without a graphics card
   await page.waitForTimeout(500);
   await shot(page, '23-custom-done');
   await page.click('#change');

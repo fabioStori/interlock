@@ -229,7 +229,8 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await page.click('[data-door="0"]');
   await started(page);
   await slam(page);
-  await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 20000 });
+  // three levels run out on game time, which crawls where there is no graphics card
+  await page.waitForFunction(() => (window as any).__game.round.over, null, { timeout: 45000 });
   await page.waitForSelector('#overlay:not([hidden]) #go', { timeout: 10000 });
   await page.waitForTimeout(500);
   const s = await state(page);
@@ -251,7 +252,7 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await page.waitForTimeout(1500);
   await shot(page, 'c6a-menu');
   await page.click('#book');
-  await expect(page.locator('.book-count')).toContainText('Kept 1 of 59');
+  await expect(page.locator('.book-count')).toContainText('Kept 1 of 60');
   await expect(page.locator('.book li.kept')).toContainText(['Strong Glue']);
   await expect(page.locator('.book.presets li', { hasText: 'The Mosaicist' })).toContainText('Keep Block Print to open it');
   await expect(page.locator('.book.presets li', { hasText: 'The Apprentice' })).toContainText('Open from the start');
@@ -310,7 +311,7 @@ test('the shop: tools in another order by mouse and by key, polish, the counter'
   await page.waitForTimeout(400);
   await shot(page, 'c3c-polished');
   await page.click('#go');
-  await expect(page.locator('.door img')).toHaveCount(2); // a look under both cloths
+  await expect(page.locator('.door svg.covered')).toHaveCount(2); // both canvases covered: no Infrared Camera
   expect(errors).toEqual([]);
 });
 

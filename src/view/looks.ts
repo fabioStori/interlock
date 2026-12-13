@@ -167,7 +167,38 @@ function paintScene(force = false): void {
   if (!c) { host.innerHTML = ''; c = document.createElement('canvas'); host.append(c); }
   c.width = w; c.height = h;
   const marks = paintOn(c, worn.look.id, worn.palette, worn.seed);
+  soften(c);
   document.getElementById('drift')!.innerHTML = worn.look.drift(marks);
+}
+
+/** Blurs and darkens the painted page once, behind the table: a CSS filter would cost every frame on some browsers. */
+function soften(c: HTMLCanvasElement): void {
+  const ctx = c.getContext('2d');
+  if (!ctx) return;
+  // halved three times and doubled back in steps: one big stretch would show squares
+  const steps: HTMLCanvasElement[] = [c];
+  for (let i = 0; i < 3; i++) {
+    const from = steps[i]!, to = document.createElement('canvas');
+    to.width = Math.max(1, Math.round(from.width / 2)); to.height = Math.max(1, Math.round(from.height / 2));
+    const g = to.getContext('2d');
+    if (!g) return;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(from, 0, 0, to.width, to.height);
+    steps.push(to);
+  }
+  for (let i = steps.length - 1; i > 1; i--) {
+    const g = steps[i - 1]!.getContext('2d')!;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(steps[i]!, 0, 0, steps[i - 1]!.width, steps[i - 1]!.height);
+  }
+  ctx.save();
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  // a little larger than the page, so the soft edges fall outside it
+  const m = 12;
+  ctx.drawImage(steps[1]!, -m, -m, c.width + m * 2, c.height + m * 2);
+  ctx.fillStyle = 'rgba(14, 20, 40, 0.36)';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.restore();
 }
 
 /** Dresses the page, and says how the table should look. */
