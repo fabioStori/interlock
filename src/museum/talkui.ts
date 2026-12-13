@@ -1,7 +1,7 @@
 // The gallery talk's screen: the painting above, the listeners on their benches, and two lanes of notes below.
 // The tune is scheduled on the sound engine's clock, and presses are judged on that same clock, less what the speakers delay it by.
 import { context, pluckAt, sounds, unlockAudio } from '../audio/sounds';
-import { drawVisitor, type Figure } from './scene';
+import { drawVisitor, type Figure } from './figures';
 import { advance, at, calibrate, ended, hz, press, release, result, song, startTalk, type Talk, type TalkEvent, type TalkResult } from './talk';
 
 export interface Listener { kind: Figure['kind']; look: number }

@@ -467,6 +467,16 @@ export function plaqueHtml(c: Collection, art: readonly Art[], hung: Record<stri
     ${won ? `<p class="which">Collection won: its brass plaque is up.</p>${notes}` : '<p class="which">Win a campaign in this collection to put up its brass plaque.</p>'}
     <div class="row"><button class="big-btn" id="back">Back</button></div>`;
 }
+/** The collections board in the entrance hall: each collection, its paintings hung, whether it is won, and its room. */
+export function boardHtml(art: readonly Art[], hung: Record<string, unknown>, won: readonly string[]): string {
+  const rows = COLLECTIONS.filter((c) => c.tag).map((c) => {
+    const ids = paintingsIn(c.id, art).map((i) => art[i]!.id), up = ids.filter((id) => hung[id]).length, w = won.includes(c.id);
+    return `<li class="${w ? 'won' : ''}"><span class="board-name"><b>${esc(c.name)}</b><small>${esc(c.kind)}</small></span><span class="board-bar" style="--fill:${ids.length ? up / ids.length : 0}"><i></i></span><span class="board-count">${up} of ${ids.length}</span><span class="board-room">${w ? 'Room open' : 'Win its campaign to build its room'}</span></li>`;
+  }).join('');
+  const n = COLLECTIONS.filter((c) => c.tag && won.includes(c.id)).length;
+  return `<p class="kicker">Entrance hall</p><h2>The collections board</h2><p>Each collection gets a room of its own once you win a campaign in it. ${n ? `${n} ${n === 1 ? 'room is' : 'rooms are'} open.` : 'No room is open yet.'}</p>
+    <ul class="board-list">${rows}</ul><div class="row"><button class="big-btn" id="back">Back</button></div>`;
+}
 /** The great hall's wall: choosing the painting for a place, and which choices go with the paintings beside it. */
 export function hangHtml(slot: number, now: Art | null, free: readonly Art[], wall: readonly (string | null)[], art: readonly Art[], hung: Record<string, Frame>, base: string): string {
   const place = slotPlace(slot), row = ['Low', 'Middle', 'High'][place.row]!;

@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.97', date: '13 December 2026', title: 'The building, small',
+    notes: [
+      'The museum is now a building seen from the side, like a doll\'s house, and you move through it by tapping: tap a room to go in, tap what is inside to use it, and Whole building or Escape steps back out. There is no curator to walk any more.',
+      'A new museum starts small: an entrance hall and a restoration studio. The three paintings you hung last are in the entrance hall.',
+      'A collection\'s room is built once you win its campaign. The new collections board in the entrance hall shows how far each collection has come.',
+      'Visitors\' donations now build the museum. The sheet over the scaffolding says what the next room takes: the great hall comes first, then the lecture corner upstairs.',
+      'Museums from before keep their great hall and lecture corner if they were already in use.',
+      'On a slow phone the opening hour keeps its pace, and Restoration runs faster from the museum.',
+    ],
+  },
+  {
     version: 'v0.96', date: '12 December 2026', title: 'Two players count like one',
     notes: [
       'Playing with a second player now moves your museum on just as playing alone does: the pieces placed ready restoration steps, and a campaign for two can bring a letter in the mail and opens the museum\'s doors.',

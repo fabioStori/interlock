@@ -1,6 +1,6 @@
 // What is kept between visits, all in local storage.
 import type { Save } from './core/campaign';
-import { readSalon } from './museum/world';
+import { COSTS, readSalon, type Building } from './museum/world';
 import type { RoundSnap } from './core/round';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
@@ -229,6 +229,23 @@ const keepDoors = (open: boolean): void => store(MUSEUM, { ...stored<object>(MUS
 export const donations = (): number => { const n = stored<{ box?: unknown }>(MUSEUM, {}).box; return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
 /** An opening hour is over: the doors stay shut until the next campaign, and the box holds what was given. */
 export const hourDone = (given: number): void => { store(MUSEUM, { ...stored<object>(MUSEUM, {}), box: donations() + Math.max(0, Math.floor(given)) }); keepDoors(false); };
+/**
+ * The rooms built with donations. A museum from before rooms were built keeps what it used: the great hall if a painting
+ * hangs on its wall, the lecture corner if a talk was given there.
+ */
+export function built(): Set<Building> {
+  const m = stored<{ built?: unknown; salon?: unknown; talk?: unknown }>(MUSEUM, {}), out = new Set<Building>();
+  if (Array.isArray(m.built)) for (const b of m.built) if (b === 'salon' || b === 'lecture') out.add(b);
+  if (m.built === undefined) { if (readSalon(m.salon).some(Boolean)) out.add('salon'); if (m.talk) out.add('lecture'); }
+  return out;
+}
+/** Builds a room with what is in the donation box. False if it is built already or the box holds too little. */
+export function build(room: Building): boolean {
+  const has = built(), box = donations();
+  if (has.has(room) || box < COSTS[room]) return false;
+  store(MUSEUM, { ...stored<object>(MUSEUM, {}), built: [...has, room], box: box - COSTS[room] });
+  return true;
+}
 /** The gallery talk's choices: the timing allowance from the check, one lane, and the slower tempo. */
 export function talkSettings(): { offset: number; oneLane: boolean; slow: boolean } {
   const t = stored<{ talk?: { offset?: unknown; oneLane?: unknown; slow?: unknown } }>(MUSEUM, {}).talk ?? {};

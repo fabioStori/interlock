@@ -1,19 +1,131 @@
-/* The museum between campaigns: a full-screen side view under the cards. */
-#museum-world { position: fixed; inset: 0; z-index: 4; background: #1b130d; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* The museum between campaigns: a cross-section of the building under the cards, a room at a time or all of it.
+   Sizes are in units (a room is 100 tall) times --u, the pixels per unit for the screen. */
+#museum-world { position: fixed; inset: 0; z-index: 4; background: linear-gradient(#1d2a3a, #3a3346 60%, #4a3a33); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; color: #f6ead0; }
 #museum-world[hidden] { display: none; }
-.museum-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: pointer; }
-.museum-canvas:focus-visible { outline: 3px solid var(--focus, #fff); outline-offset: -3px; }
-.museum-hud { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); pointer-events: none; background: linear-gradient(#0009, #0000); }
-.museum-hud > * { pointer-events: auto; }
+.museum-hud { position: absolute; z-index: 3; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); background: linear-gradient(#0009, #0000); }
 .museum-hud button { padding: 6px 12px; font-size: calc(14px * var(--ts, 1)); }
-.museum-hud .museum-room { flex: 1; min-width: 0; color: #f6ead0; font-weight: 600; font-size: calc(16px * var(--ts, 1)); text-shadow: 0 1px 3px #000; text-align: center; background: none; border: 0; box-shadow: none; }
-.museum-room span::after { content: ' \25BE'; opacity: .7; }
-.museum-rooms { position: absolute; z-index: 2; top: calc(max(10px, env(safe-area-inset-top)) + 44px); left: 50%; translate: -50% 0; display: flex; flex-direction: column; gap: 2px; padding: 10px; min-width: 220px; max-height: calc(100% - 80px); overflow: auto; border-radius: 12px; background: #2a2010f2; box-shadow: 0 0 0 2px #b8892e, 0 10px 24px #000a; touch-action: pan-y; }
-.museum-rooms[hidden] { display: none; }
-.museum-rooms b { color: #e8c35a; font-size: calc(12px * var(--ts, 1)); letter-spacing: .06em; text-transform: uppercase; margin: 6px 4px 2px; }
-.museum-rooms b:first-child { margin-top: 0; }
-.museum-rooms button { text-align: left; color: #f6ead0; padding: 7px 10px; font-size: calc(14px * var(--ts, 1)); }
-.museum-rooms button[aria-current] { box-shadow: inset 3px 0 0 #f2c94c; }
+.museum-title { flex: 1; min-width: 0; margin: 0; text-align: center; font-size: calc(17px * var(--ts, 1)); font-weight: 700; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.museum-box { padding: 4px 10px; border-radius: 999px; background: #2a2010e6; box-shadow: 0 0 0 2px #b8892e; font-weight: 600; font-size: calc(13px * var(--ts, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bld-view { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.bld { --u: 1; width: max-content; padding: 12px; margin: 0 auto; transform-origin: 50% 40%; }
+.bld-in { position: relative; width: calc(var(--bw) * var(--u) * 1px); height: calc(var(--bh) * var(--u) * 1px); }
+.roof { position: absolute; left: 0; top: calc(var(--top) * var(--u) * 1px); width: calc(var(--fw) * var(--u) * 1px); height: calc(26 * var(--u) * 1px); background: linear-gradient(#5b2e24, #7a3c2c); clip-path: polygon(2% 100%, 7% 0, 93% 0, 98% 100%); }
+.bld.zoom { animation: bld-zoom .28s cubic-bezier(.2,.8,.3,1); }
+@keyframes bld-zoom { from { transform: scale(.94); opacity: .4; } }
+.storey { position: absolute; left: 0; top: calc(var(--top) * var(--u) * 1px); width: calc(var(--fw) * var(--u) * 1px); height: calc(106 * var(--u) * 1px); background: #2b1d14; }
+.storey.attic { background: none; }
+.storey.attic .room { height: calc(80 * var(--u) * 1px); }
+.street { position: absolute; left: 0; right: 0; top: calc(var(--top) * var(--u) * 1px); height: calc(16 * var(--u) * 1px); background: repeating-linear-gradient(90deg, #4a4540 0 calc(18 * var(--u) * 1px), #3e3a36 0 calc(20 * var(--u) * 1px)); }
+.storey > canvas.visitors { position: absolute; left: 0; top: 0; width: 100%; height: calc(100 * var(--u) * 1px); pointer-events: none; z-index: 2; }
+/* a room: its walls, a floor of boards, a lamp, and the things in it */
+.room { position: absolute; top: 0; left: calc(var(--x) * var(--u) * 1px); width: calc(var(--w) * var(--u) * 1px); height: calc(100 * var(--u) * 1px); --wall: #8c7a62; --wall2: #6e5d48;
+  background: linear-gradient(transparent 82%, #0002 82% 83%, transparent 83%), linear-gradient(var(--wall), var(--wall2)); box-shadow: inset calc(2 * var(--u) * 1px) 0 0 #0004, inset calc(-2 * var(--u) * 1px) 0 0 #0004; }
+.room::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(-6 * var(--u) * 1px); height: calc(6 * var(--u) * 1px); background: repeating-linear-gradient(90deg, #7a5532 0 calc(14 * var(--u) * 1px), #6b4a2b 0 calc(15 * var(--u) * 1px)); }
+.room-hall { --wall: #3f6a55; --wall2: #2c4a3c; }
+.room-studio { --wall: #9a7a52; --wall2: #74593a; }
+.room-salon { --wall: #8a2f2a; --wall2: #5e1f1c; }
+.room-landing { --wall: #4d4a72; --wall2: #34315a; }
+.room-lecture { --wall: #6e4a30; --wall2: #4a301f; }
+.tone-0 { --wall: #7a2f3a; --wall2: #551f28; } .tone-1 { --wall: #2f557a; --wall2: #1f3a56; } .tone-2 { --wall: #5f6a30; --wall2: #414a20; }
+.tone-3 { --wall: #63365f; --wall2: #432241; } .tone-4 { --wall: #3a6070; --wall2: #28434f; } .tone-5 { --wall: #946a2a; --wall2: #6a4a1a; }
+.room-sheet { --wall: #6a6258; --wall2: #4a443d; }
+.room-sheet .scaffold { position: absolute; inset: 6% 4% 0; background: repeating-linear-gradient(90deg, transparent 0 18%, #8a6a42 18% 20%), repeating-linear-gradient(0deg, transparent 0 30%, #8a6a42 30% 32%); opacity: .7; }
+.room-sheet .room-in::before { content: ''; position: absolute; inset: 10% 8% 4%; background: linear-gradient(100deg, #e8e0cfee, #cfc5b0ee 40%, #e8e0cfee 70%, #c9bfa9ee); border-radius: 2px; box-shadow: 0 calc(3 * var(--u) * 1px) calc(6 * var(--u) * 1px) #0006; }
+.storey.attic .room-sheet { --wall: transparent; --wall2: transparent; box-shadow: none; }
+.storey.attic .room-sheet::after { display: none; }
+.room-in { position: absolute; inset: 0; }
+/* the rooms not gone into wait behind their doors: older Safari still lets an inert room take the click */
+.room:not(.here) .room-in { pointer-events: none; }
+.lamp { position: absolute; left: 50%; top: 0; width: calc(10 * var(--u) * 1px); height: calc(9 * var(--u) * 1px); translate: -50% 0; background: radial-gradient(circle at 50% 80%, #ffe9a8 0 30%, #f2c94c 31% 45%, transparent 46%); filter: drop-shadow(0 0 calc(10 * var(--u) * 1px) #ffd77a88); }
+.room-name { position: absolute; left: 0; right: 0; top: calc(9 * var(--u) * 1px); margin: 0; text-align: center; font-size: clamp(9px, calc(6.5 * var(--u) * 1px), 22px); font-weight: 700; color: #f6ead0; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.room.here .room-name { opacity: 0; }
+.room-enter { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; cursor: pointer; transition: background .15s, box-shadow .15s; }
+.room-enter:hover, .room-enter:focus-visible { background: #fff1; box-shadow: inset 0 0 0 3px #f2c94c; }
+.room-enter:active { background: #0002; }
+.room-enter[hidden] { display: none; }
+#museum-world.inside .room:not(.here) { filter: brightness(.55) saturate(.7); }
+/* things: real buttons, which lift on hover and press down */
+.thing { position: absolute; left: calc(var(--x) * var(--u) * 1px); bottom: calc(var(--y) * var(--u) * 1px); width: calc(var(--w) * var(--u) * 1px); height: calc(var(--h) * var(--u) * 1px); padding: 0; border: 0; border-radius: calc(1.5 * var(--u) * 1px); background: none; box-shadow: none; color: inherit; cursor: pointer;
+  filter: drop-shadow(0 calc(1.5 * var(--u) * 1px) calc(1.5 * var(--u) * 1px) #0008); transition: transform .12s, filter .12s; }
+div.thing { cursor: default; }
+button.thing:hover, button.thing:focus-visible { transform: translateY(calc(-1.5 * var(--u) * 1px)); filter: drop-shadow(0 calc(4 * var(--u) * 1px) calc(4 * var(--u) * 1px) #000a) brightness(1.08); }
+button.thing:active { transform: translateY(calc(.5 * var(--u) * 1px)); filter: drop-shadow(0 calc(.5 * var(--u) * 1px) calc(.5 * var(--u) * 1px) #000a); transition-duration: .04s; }
+button.thing:focus-visible { outline: 3px solid #f2c94c; outline-offset: 3px; }
+.thing.knock { animation: knock .18s; }
+@keyframes knock { 40% { transform: translateY(calc(.8 * var(--u) * 1px)) scale(.97); } }
+.thing-tag { position: absolute; left: 50%; top: 100%; translate: -50% 0; margin-top: calc(1.5 * var(--u) * 1px); padding: 2px 7px; border-radius: 999px; background: #f6ead0; color: #2a2010; font-weight: 700; font-size: calc(12px * var(--ts, 1)); white-space: nowrap; opacity: 0; transition: opacity .12s; pointer-events: none; z-index: 4; }
+.thing-tag:empty { display: none; }
+.room.here button.thing .thing-tag { opacity: 1; }
+.room.here .t-painting .thing-tag, .room.here .t-slot .thing-tag, .room.here .t-plaque .thing-tag { opacity: 0; }
+.room.here button.thing:hover .thing-tag, .room.here button.thing:focus-visible .thing-tag { opacity: 1; }
+.t-door .thing-tag, .t-desk .thing-tag, .t-bell .thing-tag, .t-board .thing-tag, .t-table .thing-tag, .t-mailbox .thing-tag, .t-stairs .thing-tag, .t-lectern .thing-tag { top: auto; bottom: 100%; margin: 0 0 calc(1.5 * var(--u) * 1px); }
+/* each thing, drawn with gradients */
+.t-door { background: linear-gradient(90deg, #00000040 0 4%, transparent 4% 96%, #00000040 96%), linear-gradient(#6e4527, #4e2f19); border-radius: calc(15 * var(--u) * 1px) calc(15 * var(--u) * 1px) 0 0; box-shadow: inset 0 0 0 calc(2 * var(--u) * 1px) #3a2212; }
+.t-door::after { content: ''; position: absolute; right: 18%; top: 55%; width: calc(3 * var(--u) * 1px); height: calc(3 * var(--u) * 1px); border-radius: 50%; background: #e8c35a; }
+.t-bell { transform-origin: 50% 0; background: radial-gradient(ellipse at 50% 100%, #f6d77a, #c99a2e 55%, #8a6418); border-radius: 50% 50% 18% 18% / 70% 70% 20% 20%; }
+/* a ready bell rings now and then, and hangs still between, so it is easy to tap */
+#museum-world:not(.open-hour) .t-bell.ready { animation: bell-ring 3s ease-in-out infinite; }
+.t-bell:hover { animation: bell-sway .7s ease-in-out 1; }
+/* under a card or Restoration the museum holds still, so nothing behind is painted again and again */
+#museum-world[inert] * { animation-play-state: paused !important; }
+/* and when a solid room such as Restoration covers it, it is not drawn at all: a slow phone keeps its frames for the work */
+body:has(#overlay.solid:not([hidden])) #museum-world[inert] .bld-view { visibility: hidden; }
+@keyframes bell-sway { 0%, 100% { rotate: 0deg; } 25% { rotate: 8deg; } 75% { rotate: -8deg; } }
+@keyframes bell-ring { 0%, 30%, 100% { rotate: 0deg; } 8% { rotate: 8deg; } 22% { rotate: -8deg; } }
+.t-mailbox { background: linear-gradient(transparent 0 58%, #3a2a1a 58% 100%) center / calc(3 * var(--u) * 1px) 100% no-repeat, linear-gradient(#b8382f, #8a241e) top / 100% 42% no-repeat; border-radius: calc(5 * var(--u) * 1px) calc(5 * var(--u) * 1px) 0 0; }
+.t-mailbox.has::after { content: ''; position: absolute; right: calc(-2 * var(--u) * 1px); top: calc(2 * var(--u) * 1px); width: calc(2 * var(--u) * 1px); height: calc(8 * var(--u) * 1px); background: #f2c94c; box-shadow: calc(2 * var(--u) * 1px) 0 0 0 #f2c94c; }
+.t-board { background: #6e4a2a; border-radius: calc(2 * var(--u) * 1px); box-shadow: inset 0 0 0 calc(2 * var(--u) * 1px) #4a2f19; }
+.board-face { position: absolute; inset: calc(3 * var(--u) * 1px); display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(1.5 * var(--u) * 1px); background: #c8a46a; padding: calc(2 * var(--u) * 1px); border-radius: 1px; }
+.board-face i { position: relative; background: #8a6a42; border-radius: 1px; overflow: hidden; }
+.board-face i::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--fill) * 100%); background: #e8d4a8; }
+.board-face i.won { background: #f2c94c; box-shadow: 0 0 calc(2 * var(--u) * 1px) #f2c94c; }
+.board-face i.won::before { display: none; }
+.t-desk { background: linear-gradient(#7a5232 0 18%, #5e3d22 18%); border-radius: calc(1.5 * var(--u) * 1px) calc(1.5 * var(--u) * 1px) 0 0; }
+.t-desk::before { content: ''; position: absolute; left: 20%; top: calc(-5 * var(--u) * 1px); width: 34%; height: calc(5 * var(--u) * 1px); background: linear-gradient(90deg, #8a2f2a 0 48%, #f4ead2 48% 52%, #2f4a6b 52%); border-radius: 1px; }
+.t-table { background: linear-gradient(#a0703f 0 20%, transparent 20%), linear-gradient(90deg, #6a4524 0 10%, transparent 10% 90%, #6a4524 90%); }
+.t-table::before { content: ''; position: absolute; left: 22%; top: calc(-9 * var(--u) * 1px); width: 56%; height: calc(9 * var(--u) * 1px); background: linear-gradient(#d8c8a0, #b8a478); border-radius: 1px; box-shadow: inset 0 0 0 calc(1 * var(--u) * 1px) #6e5a3a; }
+.t-table.ready::before { box-shadow: inset 0 0 0 calc(1 * var(--u) * 1px) #6e5a3a, 0 0 calc(6 * var(--u) * 1px) #f2c94c; }
+.t-easel { background: linear-gradient(70deg, transparent 46%, #6e4a2a 46% 54%, transparent 54%), linear-gradient(-70deg, transparent 46%, #6e4a2a 46% 54%, transparent 54%); }
+.t-easel::before { content: ''; position: absolute; left: 10%; right: 10%; top: 12%; height: 46%; background: linear-gradient(#f4ead2, #e0d2b0); box-shadow: 0 0 0 calc(1 * var(--u) * 1px) #8a6a42; }
+.t-crates { background: repeating-linear-gradient(0deg, #8a6a42 0 calc(4 * var(--u) * 1px), #6e5232 0 calc(5 * var(--u) * 1px)); border-radius: 1px; }
+.t-bench { background: linear-gradient(#7a4f2c 0 35%, transparent 35%), linear-gradient(90deg, #5a3a1e 0 10%, transparent 10% 90%, #5a3a1e 90%); }
+/* shaped things draw their shape inside, so the whole box takes the tap and the tag is not cut off */
+.t-lectern::before, .t-stairs::before { content: ''; position: absolute; inset: 0; }
+.t-lectern::before { background: linear-gradient(#7a4f2c, #5a3a1e); clip-path: polygon(0 0, 100% 12%, 80% 22%, 70% 100%, 30% 100%, 20% 22%); }
+.t-stairs::before { background: repeating-linear-gradient(135deg, #7a5532 0 calc(5 * var(--u) * 1px), #5e3f22 0 calc(7 * var(--u) * 1px)); clip-path: polygon(0 100%, 100% 0, 100% 100%); }
+.t-plaque { background: linear-gradient(135deg, #f2d27a, #b8892e); border-radius: calc(1.5 * var(--u) * 1px); box-shadow: inset 0 0 0 calc(1 * var(--u) * 1px) #8a6418; }
+.t-blank { border: calc(1 * var(--u) * 1px) dashed #f6ead055; border-radius: 1px; }
+.t-slot:not(:has(img)) { border: calc(1 * var(--u) * 1px) dashed #f6ead088; border-radius: 1px; }
+.thing .frame { position: absolute; inset: 0; display: block; padding: calc(1.2 * var(--u) * 1px); background: #3a2414; box-shadow: inset 0 0 0 calc(.6 * var(--u) * 1px) #7a5232; }
+.thing .frame.gold { background: linear-gradient(135deg, #f2d27a, #b8892e 50%, #e8c35a); }
+.thing .frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.thing.crooked { rotate: -7deg; }
+.t-build { cursor: pointer; }
+.t-build .sign { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(1 * var(--u) * 1px); padding: calc(2 * var(--u) * 1px); background: #f4ead2; color: #3a2a18; border-radius: calc(1.5 * var(--u) * 1px); box-shadow: inset 0 0 0 calc(1 * var(--u) * 1px) #8a6a42; text-align: center; font-size: clamp(8px, calc(4.4 * var(--u) * 1px), 16px); line-height: 1.15; }
+.t-build .sign small { font-size: .8em; color: #6d5a40; }
+/* the opening hour: a button over each visitor who could use help */
+.visitor-ask { position: absolute; z-index: 4; left: calc(var(--x) * var(--u) * 1px); bottom: calc(52 * var(--u) * 1px + 6px); translate: -50% 0; padding: 3px 9px; border-radius: 12px; background: #faf4e6; color: #3a2617; font-weight: 700; font-size: calc(13px * var(--ts, 1)); box-shadow: 0 0 0 2px #f2c94c, 0 3px 0 #0006; animation: museum-pop .18s ease-out; }
+.visitor-ask:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px #f2c94c, 0 5px 0 #0006; }
+.visitor-ask:active { transform: translateY(1px); box-shadow: 0 0 0 2px #f2c94c, 0 1px 0 #0006; }
+.museum-toast { position: absolute; z-index: 3; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); translate: -50% 0; max-width: min(460px, calc(100vw - 32px)); padding: 9px 16px; border-radius: 12px; background: #f6ead0; color: #2a2010; font-weight: 600; text-align: center; box-shadow: 0 0 0 2px #b8892e, 0 6px 14px #0008; animation: museum-pop .18s ease-out; }
+.museum-toast[hidden] { display: none; }
+@keyframes museum-pop { from { transform: scale(.7) translateY(8px); opacity: 0; } }
+body.calm .bld.zoom, body.calm .museum-toast, body.calm .visitor-ask, body.calm .thing.knock, body.calm .t-bell { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .bld.zoom, .museum-toast, .visitor-ask, .thing.knock, .t-bell { animation: none !important; } }
+@media (max-width: 560px) {
+  .museum-hud { gap: 6px; }
+  .museum-hud button { padding: 6px 9px; font-size: calc(13px * var(--ts, 1)); }
+  .museum-title { font-size: calc(15px * var(--ts, 1)); }
+}
+/* the collections board, as a card */
+.board-list { list-style: none; padding: 0; margin: 10px 0; text-align: left; display: grid; gap: 6px; }
+.board-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 10px; border-radius: 8px; background: #0000000d; }
+.board-list li.won { background: #f2c94c33; box-shadow: inset 3px 0 0 #c99a2e; }
+.board-name small { margin-left: 6px; opacity: .7; }
+.board-bar { grid-column: 1; height: 7px; border-radius: 4px; background: #0002; overflow: hidden; align-self: center; }
+.board-bar i { display: block; height: 100%; width: calc(var(--fill) * 100%); background: #b5852a; }
+.board-count { grid-column: 2; grid-row: 1; font-variant-numeric: tabular-nums; font-weight: 600; }
+.board-room { grid-column: 2; grid-row: 2; font-size: .82em; opacity: .8; text-align: right; }
 .plaque-notes { text-align: left; padding-left: 1.3em; }
 .plaque-notes li { margin: 6px 0; }
 /* The patron's letters: cream paper, a hand that looks written, a wax seal to break. */
@@ -30,23 +142,7 @@
 .letter.sealed { text-align: center; }
 .seal { display: grid; place-items: center; width: 64px; height: 64px; margin: 6px auto; padding: 0; border-radius: 50%; border: 0; background: radial-gradient(circle at 35% 30%, #c8473d, #8f2a24 60%, #6e1c18); color: #f4c9b8; font: 700 18px Georgia, serif; box-shadow: inset 0 0 0 5px #a3332b, 0 3px 6px #0006; cursor: pointer; transition: transform .12s; }
 .seal:hover, .seal:focus-visible { transform: scale(1.06) rotate(-6deg); }
-.seal:focus-visible { outline: 3px solid #f2c94c; outline-offset: 3px; }.museum-go { display: flex; gap: 6px; }
-.museum-use { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 14px 8px; border-radius: 14px; background: #f6ead0; color: #2a2010; font-weight: 700; font-size: calc(15px * var(--ts, 1)); box-shadow: 0 0 0 3px #f2c94c, 0 6px 14px #0008; animation: museum-pop .18s ease-out; max-width: 240px; }
-.museum-use[hidden] { display: none; }
-.museum-use small { font-weight: 400; font-size: calc(12px * var(--ts, 1)); opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
-.museum-use kbd { position: absolute; left: -10px; top: -10px; background: #2a2010; color: #f6ead0; }
-.museum-use::after { content: ''; position: absolute; left: 50%; bottom: -8px; translate: -50% 0; border: 8px solid transparent; border-bottom: 0; border-top-color: #f6ead0; }
-@keyframes museum-pop { from { transform: scale(.7) translateY(8px); opacity: 0; } }
-body.calm .museum-use { animation: none; }
-@media (prefers-reduced-motion: reduce) { .museum-use { animation: none; } }
-@media (max-width: 560px) {
-  .museum-hud { flex-wrap: wrap; gap: 6px; }
-  .museum-hud .museum-room { order: 3; flex-basis: 100%; font-size: calc(14px * var(--ts, 1)); padding: 2px; }
-  .museum-rooms { top: calc(max(10px, env(safe-area-inset-top)) + 76px); }
-  .museum-go { margin-left: auto; }
-  .museum-hud button { padding: 6px 9px; font-size: calc(13px * var(--ts, 1)); }
-}
-
+.seal:focus-visible { outline: 3px solid #f2c94c; outline-offset: 3px; }
 /* the great hall's wall: choosing a painting for a place */
 .hang-wall figure.hung { position: relative; }
 .hang-wall figure.hung img, .hang-now figure.hung img { max-height: 120px; }
@@ -54,9 +150,8 @@ body.calm .museum-use { animation: none; }
 .hang-now { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin: 10px 0; }
 .hang-now figure.hung { position: relative; margin: 0; }
 /* the opening hour: the clock under the bar, a visitor's question and the tally at closing time */
-.museum-clock { position: absolute; z-index: 1; top: calc(max(10px, env(safe-area-inset-top)) + 46px); right: max(12px, env(safe-area-inset-right)); padding: 4px 11px; border-radius: 999px; background: #2a2010e6; color: #f6ead0; font-weight: 600; font-size: calc(13px * var(--ts, 1)); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #b8892e; pointer-events: none; }
+.museum-clock { position: absolute; z-index: 3; top: calc(max(10px, env(safe-area-inset-top)) + 46px); right: max(12px, env(safe-area-inset-right)); padding: 4px 11px; border-radius: 999px; background: #2a2010e6; color: #f6ead0; font-weight: 600; font-size: calc(13px * var(--ts, 1)); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #b8892e; pointer-events: none; }
 .museum-clock[hidden] { display: none; }
-@media (max-width: 560px) { .museum-clock { top: calc(max(10px, env(safe-area-inset-top)) + 78px); } }
 .ask-choices { display: flex; flex-direction: column; gap: 8px; max-width: 360px; margin: 12px auto 0; }
 .ask-choices .big-btn { width: 100%; }
 .tally { list-style: none; padding: 0; margin: 10px auto; max-width: 320px; text-align: left; }

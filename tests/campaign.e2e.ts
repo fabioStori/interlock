@@ -913,5 +913,5 @@ test('after a campaign, Back to the museum goes straight there', async ({ page }
   await page.click('#to-museum');
   await expect(page.locator('#museum-world')).toBeVisible();
   await expect(page.locator('#overlay')).toBeHidden();
-  await expect(page.locator('#museum-use')).toContainText('Read the letters');
+  await expect(page.locator('[data-thing="mailbox"]')).toContainText('Letters');
 });

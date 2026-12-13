@@ -10,7 +10,7 @@ const art: Hung[] = [
 ];
 const themes: Theme[] = [{ id: 'vg', name: 'Vincent van Gogh', tag: 'vg', upstairs: false }, { id: 'mo', name: 'Claude Monet', tag: 'mo', upstairs: false }, { id: 'yellow', name: 'Yellow', tag: 'yellow', upstairs: true }];
 const wishThemes = [{ name: 'Vincent van Gogh', tag: 'vg', artist: true }, { name: 'Claude Monet', tag: 'mo', artist: true }, { name: 'Yellow', tag: 'yellow', artist: false }];
-const world = buildWorld(art, new Set(art.map((a) => a.id)), themes);
+const world = buildWorld({ all: art, hung: new Set(art.map((a) => a.id)), newest: art.map((a) => a.id), themes, won: new Set(['vg', 'mo', 'yellow']), built: new Set(['salon', 'lecture']) });
 const find = (id: string) => art.find((a) => a.id === id);
 /** A repeatable stand-in for Math.random. */
 const seeded = (seed = 7) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;

@@ -1,52 +1,69 @@
 import { describe, expect, it } from 'vitest';
-import { besides, buildWorld, find, hangSize, nearest, pair, PLANK, readSalon, roomAt, slotPlace, SLOTS, standAt, thingAt, type Hung, type Theme } from '../src/museum/world';
-import { DASH, drop, fall, FAR, HOLD, jump, RUN, WALK, walk, walker, type Ledge, type Walker } from '../src/museum/walker';
+import { besides, buildWorld, COSTS, find, HALL_WALL, hangSize, pair, readSalon, roomAt, slotPlace, SLOTS, type Building, type Hung, type Theme } from '../src/museum/world';
 
 const hung: Hung[] = [{ id: 'a', title: 'A', w: 800, h: 600, tags: ['mo'] }, { id: 'b', title: 'B', w: 500, h: 900, tags: ['mo', 'blue'] }, { id: 'c', title: 'C', w: 1200, h: 400, tags: ['mo'] }, { id: 'd', title: 'D', w: 700, h: 700, tags: ['blue'] }, { id: 'e', title: 'E', w: 700, h: 500 }];
 const themes: Theme[] = [{ id: 'monet', name: 'Monet', tag: 'mo', upstairs: false }, { id: 'blue', name: 'Blue', tag: 'blue', upstairs: true }, { id: 'red', name: 'Red', tag: 'red', upstairs: true }];
 const all = (...ids: string[]) => new Set(ids);
+const built = (...b: Building[]) => new Set<Building>(b);
+const ids = (w: ReturnType<typeof buildWorld>) => w.floors.map((p) => p.rooms.map((r) => r.id));
 
-describe('the museum world', () => {
-  it('opens a room for each collection with a painting hung: artists below, the rest upstairs, blanks for paintings not won', () => {
-    const w = buildWorld(hung, all('a', 'b'), themes, all('monet'));
-    const [ground, upper] = w.floors;
-    expect(ground!.rooms.map((r) => r.id)).toEqual(['hall', 'studio', 'salon', 'room:monet']);
-    expect(upper!.rooms.map((r) => r.id)).toEqual(['landing', 'lecture', 'room:blue']);
-    const monet = ground!.things.filter((t) => t.id.endsWith(':a') || t.id.endsWith(':b') || t.id.endsWith(':c'));
+describe('the museum building', () => {
+  it('starts small: the entrance hall, the studio and scaffolding for the great hall, nothing upstairs', () => {
+    const w = buildWorld({ all: hung, hung: all('a', 'b'), themes });
+    expect(ids(w)).toEqual([['hall', 'studio', 'sheet-ground'], []]);
+    expect(find(w, 'build:salon')!.thing).toMatchObject({ kind: 'build', builds: 'salon' });
+    expect(find(w, 'build:lecture')).toBeNull();
+    expect(find(w, 'stairs-up')).toBeNull();
+    for (const id of ['door', 'bell', 'mailbox', 'board', 'desk', 'table']) expect(find(w, id)).not.toBeNull();
+    expect(roomAt(w.floors[0]!, find(w, 'table')!.thing.x).id).toBe('studio');
+    expect(roomAt(w.floors[0]!, w.start).id).toBe('hall');
+  });
+
+  it('a collection room opens only once its collection is won: artists below, the rest upstairs, blanks for paintings not hung', () => {
+    const w = buildWorld({ all: hung, hung: all('a', 'b'), themes, won: all('monet', 'blue') });
+    expect(ids(w)).toEqual([['hall', 'studio', 'room:monet', 'sheet-ground'], ['landing', 'room:blue', 'sheet-upper']]);
+    const monet = w.floors[0]!.things.filter((t) => /:(a|b|c)$/.test(t.id));
     expect(monet.map((t) => t.kind)).toEqual(['painting', 'painting', 'blank']);
-    expect(upper!.things.filter((t) => t.kind === 'painting' || t.kind === 'blank').map((t) => t.id)).toEqual(['painting:room:blue:b', 'blank:room:blue:d']);
-    expect(ground!.things.find((t) => t.kind === 'plaque')).toMatchObject({ collection: 'monet', won: true });
-    expect(upper!.things.find((t) => t.kind === 'plaque')).toMatchObject({ collection: 'blue', won: false });
-    expect(roomAt(ground!, w.start).id).toBe('hall');
+    expect(w.floors[1]!.things.filter((t) => t.kind === 'painting' || t.kind === 'blank').map((t) => t.id)).toEqual(['painting:room:blue:b', 'blank:room:blue:d']);
+    expect(w.floors[0]!.things.find((t) => t.kind === 'plaque')).toMatchObject({ collection: 'monet', won: true });
+    // hung paintings of a collection not won yet open no room
+    expect(ids(buildWorld({ all: hung, hung: all('a', 'b', 'c'), themes }))[0]).not.toContain('room:monet');
     for (const p of w.floors) expect(p.width).toBe(p.rooms.at(-1)!.x + p.rooms.at(-1)!.w);
   });
 
-  it('hangs a salon wall, low and high in turn, with no two on a row overlapping and each with its own place to stand', () => {
+  it('the great hall and lecture corner are built one after the other, and the stairs come with something upstairs', () => {
+    const one = buildWorld({ all: hung, hung: all(), themes, built: built('salon') });
+    expect(ids(one)).toEqual([['hall', 'studio', 'salon', 'sheet-ground'], ['sheet-upper']]);
+    expect(find(one, 'build:lecture')!.floor).toBe(1);
+    expect(find(one, 'stairs-up')).toBeNull();
+    const both = buildWorld({ all: hung, hung: all(), themes, built: built('salon', 'lecture') });
+    expect(ids(both)).toEqual([['hall', 'studio', 'salon', 'sheet-ground'], ['landing', 'lecture', 'sheet-upper']]);
+    expect(find(both, 'lectern')!.floor).toBe(1);
+    expect(find(both, 'build:salon')).toBeNull();
+    const up = find(both, 'stairs-up')!, down = find(both, 'stairs-down')!;
+    expect([up.floor, up.thing.to, down.floor, down.thing.to]).toEqual([0, 1, 1, 0]);
+    expect(up.thing.x).toBe(down.thing.x);
+    expect(COSTS.salon).toBeLessThan(COSTS.lecture);
+  });
+
+  it('the newest paintings hang in the hall, no more than its wall holds', () => {
+    const w = buildWorld({ all: hung, hung: all('a', 'b', 'c', 'd', 'e'), newest: ['a', 'b', 'c', 'd', 'e'], themes });
+    const wall = w.floors[0]!.things.filter((t) => t.id.startsWith('painting:hall:'));
+    expect(wall.map((t) => t.art)).toEqual(['c', 'd', 'e'].slice(-HALL_WALL));
+    for (const t of wall) expect(roomAt(w.floors[0]!, t.x).id).toBe('hall');
+  });
+
+  it('hangs a collection room low and high in turn, with no two on a row overlapping', () => {
     const many: Hung[] = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, title: '', w: 400 + i * 120, h: 600, tags: ['mo'] }));
-    const w = buildWorld(many, all('p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'), themes);
-    const ps = w.floors[0]!.things.filter((t) => t.kind === 'painting'), room = w.floors[0]!.rooms.at(-1)!;
+    const w = buildWorld({ all: many, hung: all(...many.map((p) => p.id)), themes, won: all('monet') });
+    const room = w.floors[0]!.rooms.find((r) => r.id === 'room:monet')!;
+    const ps = w.floors[0]!.things.filter((t) => t.kind === 'painting' && t.id.startsWith('painting:room:'));
     for (let i = 0; i < ps.length; i++) {
       expect(ps[i]!.y0 > 50).toBe(i % 2 === 0);
       expect(ps[i]!.x - ps[i]!.w / 2).toBeGreaterThan(room.x);
       expect(ps[i]!.x + ps[i]!.w / 2).toBeLessThan(room.x + room.w);
       if (i >= 2) expect(ps[i]!.x - ps[i]!.w / 2).toBeGreaterThan(ps[i - 2]!.x + ps[i - 2]!.w / 2);
-      expect(nearest(w.floors[0]!, ps[i]!.x)?.id).toBe(ps[i]!.id);
     }
-  });
-
-  it('paintings in no collection hang in a room of their own; with nothing hung there are only the hall, studio, great hall and landing', () => {
-    expect(buildWorld(hung, all('e'), themes).floors[0]!.rooms.at(-1)!.id).toBe('room:more');
-    const w = buildWorld(hung, all(), themes);
-    expect(w.floors.map((p) => p.rooms.map((r) => r.id))).toEqual([['hall', 'studio', 'salon'], ['landing', 'lecture']]);
-    expect(roomAt(w.floors[0]!, find(w, 'table')!.thing.x).id).toBe('studio');
-  });
-
-  it('the stairs meet: up from the hall and down from the landing, at the same place', () => {
-    const w = buildWorld(hung, all('a'), themes), up = find(w, 'stairs-up')!, down = find(w, 'stairs-down')!;
-    expect([up.floor, up.thing.to, down.floor, down.thing.to]).toEqual([0, 1, 1, 0]);
-    expect(up.thing.x).toBe(down.thing.x);
-    expect(nearest(w.floors[0]!, up.thing.x)?.id).toBe('stairs-up');
-    expect(nearest(w.floors[0]!, find(w, 'desk')!.thing.x)?.id).toBe('desk');
   });
 
   it('paintings keep their shape inside the largest frame', () => {
@@ -58,69 +75,13 @@ describe('the museum world', () => {
     }
   });
 
-  it('finds what is in reach and what is tapped, and where to stand to use it', () => {
-    const world = buildWorld(hung, all('a', 'b', 'c'), themes), w = world.floors[0]!, table = w.things.find((t) => t.id === 'table')!;
-    expect(nearest(w, table.x)?.id).toBe('table');
-    expect(nearest(w, standAt(table, 0))?.id).toBe('table');
-    expect(nearest(w, standAt(table, w.width))?.id).toBe('table');
-    expect(nearest(w, w.things.find((t) => t.id === 'bench')!.x)).toBeNull(); // a bench is only to look at
-    expect(thingAt(w, table.x, 20)?.id).toBe('table');
-    expect(thingAt(w, table.x, 80)).toBeNull();
-    const p = w.things.find((t) => t.art === 'b')!;
-    expect(thingAt(w, p.x, (p.y0 + p.y1) / 2)?.id).toBe(p.id);
-    const blank = buildWorld(hung, all('a'), themes).floors[0]!.things.find((t) => t.kind === 'blank')!;
-    expect(thingAt(buildWorld(hung, all('a'), themes).floors[0]!, blank.x, (blank.y0 + blank.y1) / 2)).toBeNull(); // a place not won yet
-  });
-});
-
-describe('the curator walking', () => {
-  it('walks with keys, speeding up, runs when they are held, and stops when they are let go', () => {
-    const me = walker(50);
-    for (let i = 0; i < 30; i++) walk(me, 1 / 60, 1, 0, 900);
-    expect(me.v).toBeCloseTo(WALK);
-    for (let i = 0; i < 60 * HOLD + 30; i++) walk(me, 1 / 60, 1, 0, 900);
-    expect(me.v).toBeCloseTo(RUN);
-    expect(me.face).toBe(1);
-    for (let i = 0; i < 30; i++) walk(me, 1 / 60, 0, 0, 900);
-    expect(me.v).toBe(0);
-    for (let i = 0; i < 30; i++) walk(me, 1 / 60, -1, 0, 900);
-    expect(me.face).toBe(-1);
-  });
-
-  it('runs to a far place tapped, arrives exactly without overshooting, and says so once', () => {
-    const me = walker(10);
-    me.target = 10 + FAR * 3;
-    let top = 0, arrivals = 0, most = 0;
-    for (let i = 0; i < 600; i++) { if (walk(me, 1 / 60, 0, 0, 1000)) arrivals++; top = Math.max(top, Math.abs(me.v)); most = Math.max(most, me.x); }
-    expect(top).toBeGreaterThan(WALK);
-    expect(top).toBeLessThanOrEqual(RUN);
-    expect(me.x).toBe(10 + FAR * 3);
-    expect(most).toBeLessThanOrEqual(10 + FAR * 3 + 0.001);
-    expect(arrivals).toBe(1);
-  });
-
-  it('dashes to a very far place', () => {
-    const me = walker(0);
-    me.target = 1500;
-    let top = 0;
-    for (let i = 0; i < 900 && me.target !== null; i++) { walk(me, 1 / 60, 0, 0, 2000); top = Math.max(top, me.v); }
-    expect(top).toBeGreaterThan(DASH);
-    expect(top).toBeLessThanOrEqual(DASH * 3);
-    expect(me.x).toBe(1500);
-  });
-
-  it('keys win over a tapped place, and the walls hold', () => {
-    const me = walker(20);
-    me.target = 200;
-    walk(me, 1 / 60, -1, 0, 300);
-    expect(me.target).toBeNull();
-    for (let i = 0; i < 200; i++) walk(me, 1 / 60, -1, 5, 300);
-    expect(me.x).toBe(5);
-    me.target = 400;
-    let arrived = false;
-    for (let i = 0; i < 600 && !arrived; i++) arrived = walk(me, 1 / 60, 0, 5, 300);
-    expect(arrived).toBe(true);
-    expect(me.x).toBe(300);
+  it('every thing sits inside one room', () => {
+    const w = buildWorld({ all: hung, hung: all('a', 'b', 'd'), newest: ['a', 'b', 'd'], themes, won: all('monet', 'blue'), built: built('salon', 'lecture') });
+    for (const p of w.floors) for (const t of p.things) {
+      const r = roomAt(p, t.x);
+      expect(t.x).toBeGreaterThanOrEqual(r.x);
+      expect(t.x).toBeLessThan(r.x + r.w);
+    }
   });
 });
 
@@ -137,7 +98,7 @@ describe('the great hall', () => {
     const rows = Array.from({ length: SLOTS }, (_, i) => slotPlace(i));
     expect(rows.filter((p) => p.row === 0)).toHaveLength(8);
     expect(rows.filter((p) => p.row === 1)).toHaveLength(7);
-    expect(rows.map((p) => p.from)).toEqual([...Array(8).fill('floor'), ...Array(7).fill('any'), ...Array(8).fill('plank')]);
+    expect(rows.filter((p) => p.row === 2)).toHaveLength(8);
     expect(slotPlace(8).x).toBe((slotPlace(0).x + slotPlace(1).x) / 2);
     expect(besides(0)).toEqual([1]);
     expect(besides(7)).toEqual([6]);
@@ -162,7 +123,7 @@ describe('the great hall', () => {
   it('hangs what is on the wall, joins neighbours that go together, and leaves out paintings no longer hung', () => {
     const wall = readSalon([]);
     wall[0] = 'a'; wall[1] = 'b'; wall[2] = 'd'; wall[15] = 'c';
-    const w = buildWorld(art, new Set(['a', 'b', 'c']), [], new Set(), wall), ground = w.floors[0]!;
+    const w = buildWorld({ all: art, hung: all('a', 'b', 'c'), salon: wall, built: built('salon') }), ground = w.floors[0]!;
     const slots = ground.things.filter((t) => t.kind === 'slot');
     expect(slots).toHaveLength(SLOTS);
     expect(slots.slice(0, 3).map((t) => t.art ?? null)).toEqual(['a', 'b', null]);
@@ -172,60 +133,7 @@ describe('the great hall', () => {
     for (const t of slots) expect(roomAt(ground, t.x).id).toBe('salon');
   });
 
-  it('reaches the low row from the floor, the high row from the plank, the middle row from either', () => {
-    const ground = buildWorld(art, new Set(), []).floors[0]!, slot = (i: number) => ground.things.find((t) => t.slot === i)!;
-    expect(nearest(ground, slot(0).x, undefined, 0)?.id).toBe('slot:0');
-    expect(nearest(ground, slot(15).x, undefined, 0)?.id).toBe('slot:0');
-    expect(nearest(ground, slot(15).x, undefined, PLANK)?.id).toBe('slot:15');
-    expect(nearest(ground, slot(8).x, undefined, 0)?.id).toBe('slot:8');
-    expect(nearest(ground, slot(8).x, undefined, PLANK)?.id).toBe('slot:8');
-    expect(nearest(ground, find(buildWorld(art, new Set(), []), 'table')!.thing.x, undefined, PLANK)).toBeNull();
-  });
-});
-
-describe('jumping on the scaffolding', () => {
-  const step: Ledge = { x0: 14, x1: 44, y: 14, up: 24 }, plank: Ledge = { x0: 34, x1: 300, y: 28, up: 39 }, ledges = [step, plank];
-  const run = (w: Walker, secs: number, dir = 0) => { let landed = false; for (let t = 0; t < secs; t += 1 / 60) { walk(w, 1 / 60, dir, 0, 400); landed = fall(w, 1 / 60, ledges) || landed; } return landed; };
-
-  it('a jump from the floor lands on the step, not the plank, and comes back down where there is no step', () => {
-    const w = walker(step.up);
-    jump(w);
-    run(w, 1);
-    expect([w.on, w.y]).toEqual([0, 14]);
-    const free = walker(100);
-    jump(free);
-    run(free, 0.2);
-    expect(free.y).toBeGreaterThan(15);
-    expect(free.y).toBeLessThan(PLANK);
-    run(free, 1);
-    expect([free.on, free.y]).toEqual([-1, 0]);
-  });
-
-  it('from the step onto the plank, along it, and off its end down to the floor', () => {
-    const w = walker(plank.up);
-    w.y = 14; w.on = 0;
-    jump(w);
-    run(w, 1);
-    expect([w.on, w.y]).toEqual([1, PLANK]);
-    run(w, 3, 1);
-    expect(w.x).toBeGreaterThan(plank.x1);
-    expect([w.on, w.y]).toEqual([-1, 0]);
-  });
-
-  it('drops down through the plank, and a jump pressed just before landing still happens', () => {
-    const w = walker(200);
-    w.y = PLANK; w.on = 1;
-    expect(drop(w)).toBe(true);
-    run(w, 1);
-    expect([w.on, w.y]).toEqual([-1, 0]);
-    expect(drop(w)).toBe(false);
-    const late = walker(200);
-    jump(late);
-    run(late, 0.5);
-    expect(late.on).toBe(null);
-    jump(late);
-    let jumped = false;
-    for (let t = 0; t < 0.5; t += 1 / 60) { fall(late, 1 / 60, ledges); if (late.on === null && late.vy > 0 && t > 0.05) jumped = true; }
-    expect(jumped).toBe(true);
+  it('is not there until it is built', () => {
+    expect(buildWorld({ all: art, hung: all('a') }).floors[0]!.things.some((t) => t.kind === 'slot')).toBe(false);
   });
 });

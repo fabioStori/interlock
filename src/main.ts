@@ -3,7 +3,7 @@ import { Application } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, hangHtml, askHtml, tallyHtml, labelHtml, lettersHtml, plaqueHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, hangHtml, askHtml, tallyHtml, labelHtml, lettersHtml, plaqueHtml, boardHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
@@ -29,7 +29,7 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, letters, keepLetters, letterFacts, salon as salonWall, keepSalon, doorsReady, hourDone, donations, talkSettings, keepTalk, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, FURTHEST, canPack, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, restoreState, keepRestore, letters, keepLetters, letterFacts, salon as salonWall, keepSalon, doorsReady, hourDone, donations, built as builtRooms, build as buildRoom, talkSettings, keepTalk, store, stored, TAUGHT, twists, wardrobe, wonIn } from './store';
 import { gain as gainRestore, doneOf, isRestored, share as restoreShare, workOf } from './core/restore';
 import { choices } from './museum/visitors';
 import { levelFor } from './museum/talk';
@@ -581,6 +581,14 @@ async function main(): Promise<void> {
       $('back').onclick = () => { closeCard(); back(); };
       $('back').focus({ preventScroll: true });
     },
+    board: (back) => {
+      card(boardHtml(art, gallery(), wonIn()), true);
+      $('back').onclick = () => { closeCard(); back(); };
+      $('back').focus({ preventScroll: true });
+    },
+    box: () => donations(),
+    built: () => builtRooms(),
+    build: (room) => buildRoom(room),
     catalogue: (back) => hall('all', () => { closeCard(); back(); }),
     mail: () => { const l = letters(); return { sealed: sealed(l).length, waiting: waiting(l).length }; },
     letters: (back) => {
@@ -815,7 +823,7 @@ async function main(): Promise<void> {
   /** What the menu's Museum button says under its name. */
   function museumNote(): string {
     const n = sealed(letters()).length;
-    return n ? `${n === 1 ? 'A letter' : `${n} letters`} in the mailbox` : restoration.ready ? `${restoration.ready} ready at the table` : 'Walk through your paintings';
+    return n ? `${n === 1 ? 'A letter' : `${n} letters`} in the mailbox` : restoration.ready ? `${restoration.ready} ready at the table` : 'Your paintings, room by room';
   }
 
   function title(): void {

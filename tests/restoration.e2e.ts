@@ -19,9 +19,8 @@ async function open(page: Page, ready = readySave, hung: Record<string, 'gold' |
 /** Restoration opens at the studio table in the museum. */
 async function table(page: Page): Promise<void> {
   await page.click('#museum-menu');
-  await page.click('[data-go="table"]');
-  await expect(page.locator('#museum-use')).toContainText('Restore', { timeout: 15_000 });
-  await page.click('#museum-use');
+  await page.click('[data-enter="studio"]');
+  await page.click('[data-thing="table"]');
 }
 
 async function started(page: Page): Promise<void> {
