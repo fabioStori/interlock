@@ -4,7 +4,11 @@
 
 // Pure data. One unit is about 3.5 cm: a room is 100 units from floor to ceiling, and a visitor about 40 tall.
 
-export type ThingKind = 'door' | 'table' | 'painting' | 'blank' | 'easel' | 'crates' | 'bench' | 'desk' | 'plaque' | 'stairs' | 'mailbox' | 'slot' | 'lectern' | 'bell' | 'board' | 'build';
+export type ThingKind = 'door' | 'table' | 'painting' | 'blank' | 'easel' | 'crates' | 'bench' | 'desk' | 'plaque' | 'stairs' | 'mailbox' | 'slot' | 'lectern' | 'bell' | 'board' | 'build'
+  | 'coat' | 'notice' | 'calendar' | 'ledger' | 'stand' | 'workbench' | 'stool';
+
+/** The ways to play, and the other places the menu used to hold: each is a thing in the building. */
+export type Mode = 'campaign' | 'ledger' | 'arcade' | 'custom' | 'learn' | 'duo' | 'daily' | 'looks' | 'patches';
 
 export interface Thing {
   id: string;
@@ -29,6 +33,8 @@ export interface Thing {
   builds?: Building;
   /** A place on the great hall's wall, by its number. */
   slot?: number;
+  /** A way to play, or another place of the menu, that this thing opens. */
+  mode?: Mode;
 }
 
 /** Rooms bought with donations. */
@@ -56,8 +62,8 @@ export const CEILING = 100;
 const PAINT_H = 30, PAINT_W = 38, ROW_H = 24, ROW_W = 30, GAP = 10, STEP = 17;
 /** The middle of the two rows, above the floor. */
 export const ROWS = [69, 39] as const;
-/** The stairs, in the hall below and on the landing above. */
-const STAIRS = 172;
+/** The entrance hall's width, and where the stairs stand in it, below and on the landing above. */
+const HALL_W = 330, STAIRS = 346;
 /** The great hall's wall: three rows, the middle one set between the others. */
 const SALON = [{ y: 15, first: 40, n: 8 }, { y: 46, first: 58, n: 7 }, { y: 74, first: 40, n: 8 }] as const;
 const SALON_W = 28, SALON_H = 19, SALON_STEP = 36;
@@ -136,29 +142,37 @@ export function buildWorld(saved: Saved): World {
   };
   const upstairs = themes.filter((t) => t.upstairs && won.has(t.id));
   const climb = built.has('lecture') || upstairs.length > 0;
-  const hall = add(ground, 'hall', 'Entrance hall', climb ? 280 : 250);
+  const hall = add(ground, 'hall', 'Entrance hall', climb ? HALL_W + 30 : HALL_W);
   ground.things.push(
-    { id: 'door', kind: 'door', x: hall.x + 22, w: 30, y0: 0, y1: 62, action: 'Leave for the menu' },
-    { id: 'mailbox', kind: 'mailbox', x: hall.x + 54, w: 12, y0: 0, y1: 48, action: 'Read the letters' },
-    // the bell hangs over the mailbox, by the door, and each has its words above it
-    { id: 'bell', kind: 'bell', x: hall.x + 54, w: 9, y0: 66, y1: 78, action: 'Ring the bell' },
-    { id: 'board', kind: 'board', x: hall.x + 118, w: 40, y0: 30, y1: 72, action: 'Read the collections board' },
-    { id: 'desk', kind: 'desk', x: hall.x + 118, w: 34, y0: 0, y1: 26, action: 'Open the catalogue' },
+    // a friend comes in at the front door to play along
+    { id: 'door', kind: 'door', x: hall.x + 22, w: 30, y0: 0, y1: 62, action: 'Two players: a friend joins your campaign', mode: 'duo' },
+    { id: 'coat', kind: 'coat', x: hall.x + 54, w: 12, y0: 0, y1: 44, action: 'Looks: how the pieces and the table look', mode: 'looks' },
+    { id: 'notice', kind: 'notice', x: hall.x + 82, w: 14, y0: 46, y1: 64, action: 'Patch notes: what is new', mode: 'patches' },
+    { id: 'mailbox', kind: 'mailbox', x: hall.x + 110, w: 12, y0: 0, y1: 48, action: 'Read the letters' },
+    // the bell hangs over the mailbox, and each has its words above it
+    { id: 'bell', kind: 'bell', x: hall.x + 110, w: 9, y0: 66, y1: 78, action: 'Ring the bell' },
+    { id: 'calendar', kind: 'calendar', x: hall.x + 140, w: 16, y0: 44, y1: 66, action: 'Daily: a new challenge every day', mode: 'daily' },
+    { id: 'board', kind: 'board', x: hall.x + 190, w: 40, y0: 30, y1: 72, action: 'Read the collections board' },
+    { id: 'desk', kind: 'desk', x: hall.x + 190, w: 34, y0: 0, y1: 26, action: 'Open the catalogue' },
   );
   // the newest paintings, on the hall's short wall
   const fresh = [...new Set(newest.filter((id) => hung.has(id)))].slice(-HALL_WALL);
   fresh.forEach((id, i) => {
     const a = all.find((x) => x.id === id);
     if (!a) return;
-    const s = hangSize(a, 26, 22), x = hall.x + 172 + i * 28;
+    const s = hangSize(a, 26, 22), x = hall.x + 246 + i * 28;
     ground.things.push({ id: `painting:hall:${id}`, kind: 'painting', x, w: s.w, y0: 52 - s.h / 2, y1: 52 + s.h / 2, action: 'Read the label', art: id });
   });
-  if (climb) ground.things.push({ id: 'stairs-up', kind: 'stairs', x: hall.x + 256, w: 28, y0: 0, y1: 60, action: 'Go upstairs', to: 1 });
-  const studio = add(ground, 'studio', 'The studio', 170);
+  if (climb) ground.things.push({ id: 'stairs-up', kind: 'stairs', x: hall.x + STAIRS, w: 28, y0: 0, y1: 60, action: 'Go upstairs', to: 1 });
+  // the studio: where paintings are made, in every way there is to play
+  const studio = add(ground, 'studio', 'The studio', 300);
   ground.things.push(
-    { id: 'easel', kind: 'easel', x: studio.x + 32, w: 22, y0: 0, y1: 58, action: '' },
-    { id: 'table', kind: 'table', x: studio.x + 92, w: 50, y0: 0, y1: 30, action: 'Restore' },
-    { id: 'crates', kind: 'crates', x: studio.x + 145, w: 24, y0: 0, y1: 22, action: '' },
+    { id: 'easel', kind: 'easel', x: studio.x + 30, w: 24, y0: 0, y1: 60, action: 'The campaign', mode: 'campaign' },
+    { id: 'ledger', kind: 'ledger', x: studio.x + 68, w: 26, y0: 44, y1: 72, action: 'The campaign route, and your paintbox', mode: 'ledger' },
+    { id: 'stand', kind: 'stand', x: studio.x + 100, w: 18, y0: 0, y1: 44, action: 'Arcade: quick rounds, more pieces each time', mode: 'arcade' },
+    { id: 'table', kind: 'table', x: studio.x + 160, w: 50, y0: 0, y1: 30, action: 'Restore' },
+    { id: 'workbench', kind: 'workbench', x: studio.x + 226, w: 40, y0: 0, y1: 26, action: 'Custom: one painting, your own rules', mode: 'custom' },
+    { id: 'stool', kind: 'stool', x: studio.x + 274, w: 16, y0: 0, y1: 22, action: 'Tutorial: learn to play', mode: 'learn' },
   );
   if (built.has('salon')) {
     // the great hall: a salon wall from the wainscot to the cornice
@@ -174,7 +188,7 @@ export function buildWorld(saved: Saved): World {
   if (climb) {
     const landing = add(upper, 'landing', 'The upper landing', hall.w);
     upper.things.push(
-      { id: 'stairs-down', kind: 'stairs', x: landing.x + 256, w: 28, y0: 0, y1: 40, action: 'Go downstairs', to: 0 },
+      { id: 'stairs-down', kind: 'stairs', x: landing.x + STAIRS, w: 28, y0: 0, y1: 40, action: 'Go downstairs', to: 0 },
       { id: 'bench-up', kind: 'bench', x: landing.x + 110, w: 30, y0: 0, y1: 12, action: '' },
     );
     if (built.has('lecture')) {

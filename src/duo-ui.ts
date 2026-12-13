@@ -120,7 +120,7 @@ export class DuoUi {
         <button class="mode" id="host-net"><b>Two devices: host</b><span>Opens a game, with a code for the other device</span></button>
         <button class="mode" id="join-net"><b>Two devices: join</b><span>Type the code shown on the host’s screen</span></button></div>
       <details class="how"><summary>Keys for the second player</summary>${keysHtml()}</details>
-      <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" data-guide>Guide</button></div>`);
+      <div class="row"><button class="quiet" id="home">Museum</button><button class="quiet" data-guide>Guide</button></div>`);
     bindKeys($('card'));
     const read = () => {
       const got = { me: cleanName(($('me') as HTMLInputElement).value, DEFAULT_NAMES[0]), friend: cleanName(($('friend') as HTMLInputElement).value, DEFAULT_NAMES[1]) };
@@ -694,7 +694,7 @@ export class DuoUi {
       : `${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign for two ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.`;
     if (o.won) sounds.target();
     this.host.card(`<h2>${o.won ? 'The gallery is complete!' : `${num(Math.max(1, goal - o.score))} short`}</h2>${routeHtml(c)}<p>${text}</p>${advice ? tipHtml(advice) : ''}${told}${wall}${counts}
-      <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">New campaign for two</button></div>`);
+      <div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">New campaign for two</button></div>`);
     $('home').onclick = () => this.leave();
     $('go').onclick = () => {
       if (!s.guest) { this.start(null); return; }
@@ -911,7 +911,7 @@ export class DuoUi {
   private broken(): void {
     this.host.stop();
     this.end();
-    this.host.card('<h2>Something went wrong</h2><p>The painting could not be set up on this device.</p><div class="row"><button class="big-btn" id="home">Main menu</button></div>');
+    this.host.card('<h2>Something went wrong</h2><p>The painting could not be set up on this device.</p><div class="row"><button class="big-btn" id="home">Museum</button></div>');
     $('home').onclick = () => this.host.title();
   }
 
@@ -924,7 +924,7 @@ export class DuoUi {
     this.host.stop();
     this.end();
     document.body.classList.add('title');
-    this.host.card(`<h2>${esc(other)} left</h2><p>Or the connection dropped.</p><p>${hosting ? 'The campaign is saved on this device. Choose <b>Two players</b> and continue it to pick it up again.' : 'The campaign is kept on the host’s device.'}</p><div class="row"><button class="big-btn" id="home">Main menu</button></div>`);
+    this.host.card(`<h2>${esc(other)} left</h2><p>Or the connection dropped.</p><p>${hosting ? 'The campaign is saved on this device. Choose <b>Two players</b> and continue it to pick it up again.' : 'The campaign is kept on the host’s device.'}</p><div class="row"><button class="big-btn" id="home">Museum</button></div>`);
     $('home').onclick = () => this.host.title();
   };
 
@@ -984,7 +984,7 @@ export class DuoUi {
       try { link = await (tab() ? tabJoin(code) : netJoin(code)); } catch {
         if (t !== this.token) return;
         if (Date.now() < until) { setTimeout(() => { if (t === this.token) void attempt(); }, 2000); return; }
-        this.host.card(`<h2>${esc(other)} could not be reached</h2><p>The campaign is kept on ${esc(other)}’s device. When ${esc(other)} opens a game for two again, join with the new code to go on.</p><div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Try again</button></div>`);
+        this.host.card(`<h2>${esc(other)} could not be reached</h2><p>The campaign is kept on ${esc(other)}’s device. When ${esc(other)} opens a game for two again, join with the new code to go on.</p><div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">Try again</button></div>`);
         $('home').onclick = () => this.host.title();
         $('go').onclick = () => { this.code = code; this.joinCard(me, code); };
         return;
@@ -998,7 +998,7 @@ export class DuoUi {
     void attempt();
   }
 
-  /** Back to the main menu; the campaign stays saved on the host. */
+  /** Back to the museum; the campaign stays saved on the host. */
   leave(): void { this.host.title(); }
 
   /** Closes everything of the campaign for two. Safe to call at any time. */

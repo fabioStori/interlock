@@ -26,7 +26,7 @@ const saveOne = async (page: Page) => {
 };
 /** Every button of the menu inside the screen, none on top of another. */
 const laidOut = (page: Page) => page.evaluate(() => {
-  const bs = [...document.querySelectorAll<HTMLElement>('#card button')].filter((b) => b.offsetParent).map((b) => ({ id: b.id || b.textContent, r: b.getBoundingClientRect() }));
+  const bs = [...document.querySelectorAll<HTMLElement>('#card button, .museum-hud button')].filter((b) => b.offsetParent).map((b) => ({ id: b.id || b.textContent, r: b.getBoundingClientRect() }));
   const out = bs.filter(({ r }) => r.left < 0 || r.right > innerWidth + 1).map((b) => b.id);
   const over: string[] = [];
   for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
@@ -36,7 +36,7 @@ const laidOut = (page: Page) => page.evaluate(() => {
   return { out, over };
 });
 
-test('the main menu takes the colours of the look worn', async ({ page }) => {
+test('the museum takes the colours of the look worn', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('interlock.looks', JSON.stringify({ bosses: 9, look: 'vermeer' })));
   const errors = await open(page);
   expect(await page.evaluate(() => document.body.dataset.worn)).toBe('vermeer');
@@ -49,13 +49,15 @@ test('the main menu takes the colours of the look worn', async ({ page }) => {
 });
 
 for (const [name, size] of [['desk', DESK], ['phone', PHONE], ['side', SIDE]] as const) {
-  test(`the main menu on a ${name}: each mode a button, a saved campaign continued or begun again in one place`, async ({ page }) => {
+  test(`the museum on a ${name}: every way to play a thing in it, a saved campaign continued at the easel`, async ({ page }) => {
     await page.setViewportSize(size);
     const errors = await open(page);
+    for (const id of ['#campaign', '#ledger', '#arcade', '#daily', '#duo', '#custom', '#learn', '#hall', '#looks', '#patches', '#prefs', '.museum-hud [data-guide]']) await expect(page.locator(id)).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);
     expect(await laidOut(page)).toEqual({ out: [], over: [] });
     await page.screenshot({ path: `test-results/m-${name}-fresh.png`, fullPage: true });
     await saveOne(page);
-    await expect(page.locator('#campaign')).toContainText('Painting 1 of 10');
+    await expect(page.locator('#campaign')).toContainText('Continue · 1 of 10');
     expect(await laidOut(page)).toEqual({ out: [], over: [] });
     await page.screenshot({ path: `test-results/m-${name}-saved.png`, fullPage: true });
     expect(errors).toEqual([]);

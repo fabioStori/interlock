@@ -1,4 +1,4 @@
-// The tutorial is learned by playing: these play it by hand and never press the coach's buttons, on a computer and on a
+﻿// The tutorial is learned by playing: these play it by hand and never press the coach's buttons, on a computer and on a
 // phone, and check at every move that the coach says nothing that isn't on the screen.
 import { expect, test, type Page } from '@playwright/test';
 
@@ -103,7 +103,7 @@ async function playThrough(page: Page, each: (s: string, first: boolean) => Prom
 test.describe('on a computer', () => {
   test('a first visit plays the whole tutorial by hand, with no coach button pressed', async ({ page }) => {
     const errors = await open(page);
-    await page.click('#go');
+    await page.click('#arcade');
     await started(page);
     const seen = await playThrough(page);
     inOrder(seen);
@@ -113,7 +113,7 @@ test.describe('on a computer', () => {
 
   test('three placements in a row go straight on: no step waits for reading', async ({ page }) => {
     const errors = await open(page);
-    await page.click('#go');
+    await page.click('#arcade');
     await started(page);
     for (let i = 0; i < 3; i++) {
       const loose = await page.evaluate(() => (window as any).__game.round.loose().map((c: any) => c.members[0]));
@@ -151,7 +151,7 @@ test.describe('on a computer', () => {
 
   test('wrong drops and parks on every step of the first painting: the line stays true and play goes on', async ({ page }) => {
     const errors = await open(page);
-    await page.click('#go');
+    await page.click('#arcade');
     await started(page);
     for (let i = 0; i < 40 && (await step(page)).startsWith('1-'); i++) {
       const s = await step(page), loose: number[] = await page.evaluate(() => (window as any).__game.round.loose().map((c: any) => c.members[0]));
@@ -173,7 +173,7 @@ test.describe('on a computer', () => {
   test('doing nothing brings the hand back, and never more words', async ({ page }) => {
     test.setTimeout(60000);
     const errors = await open(page);
-    await page.click('#go');
+    await page.click('#arcade');
     await started(page);
     const said = await page.locator('#coach-text').innerHTML();
     await page.waitForTimeout(3000); // the first hand has played
@@ -185,7 +185,7 @@ test.describe('on a computer', () => {
 
   test('a double tap on Show me, pause and resume, and a reload: never stuck', async ({ page }) => {
     const errors = await open(page);
-    await page.click('#go');
+    await page.click('#arcade');
     await started(page);
     await page.dblclick('#coach-next');
     await page.waitForTimeout(1200);
@@ -201,7 +201,7 @@ test.describe('on a computer', () => {
     await page.reload();
     await page.waitForFunction(() => '__game' in window);
     expect(await page.evaluate(() => document.body.classList.contains('coached'))).toBe(false);
-    await page.click('#go'); // not yet taught: the tutorial again, from its start
+    await page.click('#arcade'); // not yet taught: the tutorial again, from its start
     await started(page);
     expect(await step(page)).toBe('1-place');
     const seen = await playThrough(page);
@@ -222,12 +222,12 @@ test.describe('on a computer', () => {
       await expect(page.locator('#hand')).toBeHidden();
       expect(await page.evaluate(() => [document.body.classList.contains('coached'), document.body.dataset.step ?? ''])).toEqual([false, '']);
       await page.click('#go');
-      await expect(page.locator('#card h1')).toBeVisible();
+      await expect(page.locator('#museum-world')).toBeVisible();
     }
     expect(errors).toEqual([]);
   });
 
-  test('Try it in the guide plays a painting of the tutorial again, from the main menu only', async ({ page }) => {
+  test('Try it in the guide plays a painting of the tutorial again, from the museum only', async ({ page }) => {
     const errors = await open(page, true);
     await page.click('[data-guide]');
     const panel = await page.evaluate(() => document.querySelector('#guide [data-try="1"]')!.closest('[role=tabpanel]')!.id.replace(/^page-/, ''));
@@ -249,7 +249,7 @@ test.describe('on a phone', () => {
 
   test('the whole tutorial by hand: each line fits two lines, the card covers no target, turning the phone changes nothing', async ({ page }) => {
     const errors = await open(page);
-    await page.click('#go');
+    await page.click('#arcade');
     await started(page);
     let turned = false;
     const seen = await playThrough(page, async (s, first) => {

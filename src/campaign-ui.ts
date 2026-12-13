@@ -362,7 +362,6 @@ export class CampaignUi {
         for (const x of buttons) x.setAttribute('aria-pressed', String(chosen.includes(x.dataset.keep!)));
       };
       $('home').onclick = () => host.title();
-      $('to-museum').onclick = () => host.museum();
       $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31), true);
     } else {
       host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice, told));

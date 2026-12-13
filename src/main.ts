@@ -168,6 +168,7 @@ async function main(): Promise<void> {
     tutor?.finish();
     tutor = null;
     document.body.classList.remove('title');
+    museum.close(); // a round begun from anywhere (the guide's Try it, a link) leaves the museum
     $('card').onclick = null;
     ({ round, run } = b);
     shownScore = round.score;
@@ -655,12 +656,31 @@ async function main(): Promise<void> {
       $('back').onclick = () => { closeCard(); back(); };
       $('back').focus({ preventScroll: true });
     },
-    leave: () => title(),
+    play: (m) => {
+      museum.close();
+      if (m === 'campaign') startCampaign();
+      else if (m === 'ledger') ledger();
+      else if (m === 'arcade') taught('arcade', stored(ARCADE_SKIP, false) ? newRun : arcadeIntro);
+      else if (m === 'custom') { unlockAudio(); own.form(); }
+      else if (m === 'duo') { unlockAudio(); duo.setup(); }
+      else if (m === 'daily') { unlockAudio(); own.dailyForm(); }
+      else if (m === 'learn') tutorMenu();
+      else if (m === 'looks') looks();
+      else patches();
+    },
+    note: (m) => {
+      if (m === 'campaign') { const save = camp.saved(); return save ? `Continue · ${save.nextUp + 1} of ${STANDARD.length}` : 'Start a campaign'; }
+      if (m === 'arcade') { const best = stored(BEST, 0); return best ? `Arcade · best ${num(best)}` : 'Arcade'; }
+      if (m === 'daily') { const p = dailyLog(dayKey(new Date())); return p.streak ? `Daily · ${plural(p.streak, 'day')} in a row` : p.best ? `Daily · best ${num(p.best)}` : 'Daily'; }
+      return { ledger: 'Route', custom: 'Custom', learn: 'Tutorial', duo: 'Two players', looks: 'Looks', patches: 'News' }[m];
+    },
+    guide: () => openGuide(),
+    prefs: () => { museum.close(); prefs(); },
   });
 
   const host: Host = {
     view, art, base, card, banner, begin, stop, shop, drawLevels, title, once,
-    museum: () => { title(); openMuseum(); },
+    museum: () => title(),
     show: (r, m) => { mode = m; run = r; drawCards(); fit(); },
   };
   const camp = new CampaignUi(host), own = new CustomUi(host);
@@ -780,7 +800,7 @@ async function main(): Promise<void> {
   }
   function ready(): void {
     store(TAUGHT, true);
-    card(readyHtml({ title: 'To the main menu', campaign: 'Start the campaign', arcade: 'Start playing' }[onward], onward !== 'title'));
+    card(readyHtml({ title: 'To the museum', campaign: 'Start the campaign', arcade: 'Start playing' }[onward], onward !== 'title'));
     $('go').onclick = { title, campaign: newCampaign, arcade: () => (stored(ARCADE_SKIP, false) ? newRun() : arcadeIntro()) }[onward];
     if (onward !== 'title') $('home').onclick = title;
     $('go').focus();
@@ -814,67 +834,59 @@ async function main(): Promise<void> {
     $('start').focus();
   }
   function newCampaign(): void { unlockAudio(); mode = 'campaign'; camp.fresh(randomSeed(), true); }
-  /** The museum, from the menu or after a campaign. The first letter is waiting the first time. */
-  function openMuseum(): void {
-    keepLetters(welcome(letters()));
-    closeCard();
-    museum.open();
+  /** The easel: the saved campaign goes on, or a new one begins, after the tutorial for anyone new. */
+  function startCampaign(): void {
+    if (camp.saved()) { unlockAudio(); camp.resume(); } else taught('campaign', newCampaign);
   }
-  /** What the menu's Museum button says under its name. */
-  function museumNote(): string {
-    const n = sealed(letters()).length;
-    return n ? `${n === 1 ? 'A letter' : `${n} letters`} in the mailbox` : restoration.ready ? `${restoration.ready} ready at the table` : 'Your paintings, room by room';
+  /** The campaign's route on the studio wall: where the campaign stands, the paintbox's next steps, and a new start. */
+  function ledger(): void {
+    const save = camp.saved(), owned = paintbox();
+    const steps = pastCampaigns().length || canPack() || topStep() ? nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id)), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn(), topStep(), ladderClimbed()) : '';
+    const where = save ? `Painting ${save.nextUp + 1} of ${STANDARD.length}, ${save.step !== null ? stepName(save.step) : difficultyOf(save.rules).name}` : `${STANDARD.length} paintings, 3 bosses, saved as you go`;
+    card(`<h2>The campaign</h2><section class="camp-panel" aria-label="Campaign">${routeHtml(save)}<p>${where}</p>${steps}</section>
+      <div class="row"><button class="quiet" id="home">Back</button>${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="big-btn" id="ledger-go">${save ? 'Continue' : 'Start a campaign'}</button></div>`);
+    $('home').onclick = title;
+    $('ledger-go').onclick = startCampaign;
+    if (save) $('fresh').onclick = () => { if ($('fresh').dataset.sure) newCampaign(); else { $('fresh').dataset.sure = '1'; $('fresh').textContent = 'Give up the saved one? Press again'; } };
+    document.getElementById('book')?.addEventListener('click', () => {
+      card(bookHtml(owned, openPresets(keptOpen(), owned).map((s) => s.id), budget(progress())));
+      $('home').onclick = ledger;
+      $('home').focus({ preventScroll: true });
+    });
+    $('ledger-go').focus({ preventScroll: true });
+  }
+  /** The notices by the door: the patch notes, a copy of the play log to send, and the credits. */
+  function patches(): void {
+    card(patchesHtml());
+    $('home').insertAdjacentHTML('beforebegin', '<button class="quiet" id="log">Copy my log</button><a class="quiet-link" href="./licenses.txt" target="_blank" rel="noopener">Credits</a>');
+    $('log').onclick = async () => {
+      const log = JSON.stringify(playRecord(VERSION));
+      $('log').textContent = await navigator.clipboard.writeText(log).then(() => 'Copied. Paste it in a message', () => 'This browser blocked copying');
+    };
+    $('home').onclick = title;
+    $('home').focus({ preventScroll: true });
+  }
+  function prefs(): void {
+    card(`<h2>Settings</h2>${settingsHtml()}<details class="how"><summary>Keys for the second player, in a game for two</summary>${keysHtml()}</details><div class="row"><button class="big-btn" id="home">Back</button></div>`);
+    bindSettings($('card'));
+    bindKeys($('card'));
+    $('home').onclick = title;
+    $('card').querySelector('input')?.focus();
   }
 
+  /** The start of the game: the museum, where every way to play is a thing to click. The first letter waits the first time. */
   function title(): void {
-    const best = stored(BEST, 0), furthest = stored(FURTHEST, 0), save = camp.saved(), played = dailyLog(dayKey(new Date()));
-    museum.close();
     duo.end();
     halt();
     mode = 'arcade';
     document.body.classList.add('title');
     $('banner').hidden = true;
-    const fan = ['sunflowers', 'great-wave', 'water-pitcher', 'toledo', 'irises'].map((id, i) => `<img src="${base}puzzles/${id}.jpg" alt="" style="--i:${i - 2}">`).join('');
-    const camp1 = save ? `Painting ${save.nextUp + 1} of ${STANDARD.length}, ${save.step !== null ? stepName(save.step) : difficultyOf(save.rules).name}` : `${STANDARD.length} paintings, 3 bosses, saved as you go`;
-    const owned = paintbox(), steps = pastCampaigns().length || canPack() || topStep() ? nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id)), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn(), topStep(), ladderClimbed()) : '';
-    card(`<div class="menu"><h1>Interlock</h1><p class="tag">Old masters, fast hands. Rebuild paintings against the clock.</p><div class="fan">${fan}</div>
-      <section class="camp-panel" aria-label="Campaign"><h3>Campaign</h3>${routeHtml(save)}
-        ${steps}<div class="camp-go"><button class="mode main" id="campaign"><b>${save ? 'Continue' : 'Start a campaign'}</b><span>${camp1}</span></button>${save ? '<button class="mode" id="fresh"><b>New campaign</b><span>Begins again at painting 1</span></button>' : ''}</div></section>
-      <div class="modes"><button class="mode" id="duo"><b>Two players</b><span>A campaign for two, on one computer or two devices</span></button>
-        <button class="mode" id="daily"><b>Daily</b><span>${played.met ? 'Goal reached today' : played.best ? `Best today ${num(played.best)}` : 'A new challenge every day'}${played.streak ? `, ${plural(played.streak, 'day')} in a row` : ''}</span></button>
-        <button class="mode" id="go"><b>Arcade</b><span>${best ? `Quick rounds, more pieces each time. Best run ${num(best)}${furthest ? `, round ${furthest}` : ''}` : 'Quick rounds, more pieces each time. One miss ends it'}</span></button>
-        <button class="mode" id="custom"><b>Custom</b><span>One painting, your own rules</span></button></div>
-      <div class="row extras"><button id="learn">Tutorial</button><button data-guide>Guide</button><button id="hall">Gallery</button><button id="museum-menu"><b>Museum</b><span>${museumNote()}</span></button><button id="looks">Looks</button><button id="prefs">Settings</button></div>
-      <p class="foot"><button class="link" id="patches">Patch notes, ${VERSION}</button> <button class="link" id="log">Copy my log</button> <a href="./licenses.txt" target="_blank" rel="noopener">Credits</a></p></div>`);
-    $('log').onclick = async () => {
-      const log = JSON.stringify(playRecord(VERSION));
-      $('log').textContent = await navigator.clipboard.writeText(log).then(() => 'Copied. Paste it in a message', () => 'This browser blocked copying');
-    };
-    $('campaign').onclick = save ? () => { unlockAudio(); camp.resume(); } : () => taught('campaign', newCampaign);
-    if (save) $('fresh').onclick = () => { if ($('fresh').dataset.sure) newCampaign(); else { $('fresh').dataset.sure = '1'; $('fresh').innerHTML = '<b>Give up the saved one?</b><span>Press again to begin a new one</span>'; } };
-    $('go').onclick = () => taught('arcade', stored(ARCADE_SKIP, false) ? newRun : arcadeIntro);
-    $('custom').onclick = () => { unlockAudio(); own.form(); };
-    $('duo').onclick = () => { unlockAudio(); duo.setup(); };
-    $('learn').onclick = tutorMenu;
-    $('museum-menu').onclick = openMuseum;
-    $('daily').onclick = () => { unlockAudio(); own.dailyForm(); };
-    $('hall').onclick = () => hall();
-    document.getElementById('book')?.addEventListener('click', () => {
-      const owned = paintbox();
-      card(bookHtml(owned, openPresets(keptOpen(), owned).map((s) => s.id), budget(progress())));
-      $('home').onclick = title;
-      $('home').focus({ preventScroll: true });
-    });
-    $('looks').onclick = () => looks();
-    $('patches').onclick = () => { card(patchesHtml()); $('home').onclick = title; $('home').focus({ preventScroll: true }); };
-    $('prefs').onclick = () => {
-      card(`<h2>Settings</h2>${settingsHtml()}<details class="how"><summary>Keys for the second player, in a game for two</summary>${keysHtml()}</details><div class="row"><button class="big-btn" id="home">Back</button></div>`);
-      bindSettings($('card'));
-      bindKeys($('card'));
-      $('home').onclick = title;
-      $('card').querySelector('input')?.focus();
-    };
-    $('campaign').focus();
+    closeCard();
+    // nothing of the last card stays behind to answer to its buttons' names
+    $('card').innerHTML = '';
+    keepLetters(welcome(letters()));
+    museum.close();
+    museum.open();
     music.play('title');
     music.hush(false);
   }
@@ -1021,7 +1033,7 @@ async function main(): Promise<void> {
     const advice = adviceFor(r, run);
     card(`<h2>${num(r.spec.target - r.score)} short</h2><p>${esc($('round-name').textContent ?? '')}: ${num(r.score)} of ${num(r.spec.target)}. ${r.complete ? 'The painting was finished short of the goal.' : 'The clock ran out.'}</p>
       <p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo} · Mistakes ${r.mistakes}</p><p>Run total ${num(runScore)}. ${saveBest()}</p>${advice ? tipHtml(advice) : ''}
-      <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Go again <kbd>Enter</kbd></button></div>`);
+      <div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">Go again <kbd>Enter</kbd></button></div>`);
     $('go').onclick = newRun;
     $('home').onclick = title;
     $('go').focus();
@@ -1101,7 +1113,7 @@ async function main(): Promise<void> {
     guideStopped = playing && !paused;
     if (guideStopped) { paused = true; view.release(); updateRestoreStrip(); }
     const here: Record<Mode, Page> = { arcade: 'arcade', campaign: 'campaign', custom: 'custom', practice: 'basics', duo: 'duo' };
-    guide.classList.toggle('can-try', !playing && !!document.querySelector('#card .menu')); // Try it: from the main menu only
+    guide.classList.toggle('can-try', !playing && document.body.classList.contains('title') && $('overlay').hidden === true); // Try it: from the museum only
     turnTo(guide, document.querySelector('#card .form') ? 'custom' : document.body.classList.contains('title') && mode !== 'campaign' ? 'basics' : here[mode]);
     guide.showModal();
     music.hush(true);

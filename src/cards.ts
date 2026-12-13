@@ -115,7 +115,7 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
     ${startsHtml(pick.start, begin)}
     <h3>Paintings <small>each boss beaten in a themed campaign tells you a little more about its subject</small></h3>
     ${kinds.map((k) => `<div class="themes" role="group" aria-label="${k}">${k === 'All' ? '' : `<h4>By ${k.toLowerCase()}</h4>`}<div class="stocks">${COLLECTIONS.filter((x) => x.kind === k).map(chip).join('')}${k === 'All' ? exhibit : ''}</div></div>`).join('')}
-    <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pick.start === 'custom' ? 'Pack your paintbox' : 'Start'}</button></div>`;
+    <div class="row foot-row"><button class="quiet" id="home">Museum</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pick.start === 'custom' ? 'Pack your paintbox' : 'Start'}</button></div>`;
 }
 const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together on a clock 10% shorter, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock, 20% shorter; goals 35% lower']];
 /** What the ways to begin need to know: the presets open, the tools kept, those opened since last time, and the points for Custom (false: nothing to pack yet; left out: no Custom, as for two players). */
@@ -224,7 +224,7 @@ export function packHtml(p: Pack, owned: readonly string[], progress: Progress, 
     <h3>Start with</h3>
     <div class="stocks">${step('coins', 'coin', `$${4 + p.coins * COINS_PER_POINT}`, `1 point for $${COINS_PER_POINT} more`, p.coins > 0, p.coins < MOST_COINS && left > 0)}</div>
     <p class="sources"><b>Your points:</b> ${[`${POINTS} to begin`, ...from.map((s) => `${s.name} ${s.count}, +${s.points}`)].join(' · ')}${all >= MOST_POINTS ? `. That is the most, ${MOST_POINTS}.` : `. Next point: ${next.map((s) => `${s.next} more ${s.next === 1 ? s.one : s.name}`).join(', or ')}.`}</p>
-    <div class="row foot-row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="none">Take nothing</button><button class="big-btn" id="go">Start</button></div>`;
+    <div class="row foot-row"><button class="quiet" id="home">Museum</button><button class="quiet" id="none">Take nothing</button><button class="big-btn" id="go">Start</button></div>`;
 }
 
 /** The collection and the difficulty, in a line. */
@@ -292,11 +292,11 @@ export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId |
   const wall = `<div class="wall">${met.map((h) => { const a = c.art.find((x) => x.id === h.id)!; return `<figure class="hung ${h.gold ? 'gold' : 'patched'}"><img src="${base}${a.file}" alt="${esc(a.title)}"></figure>`; }).join('')}</div>`;
   const closing = c.rooms.length ? `<p class="callout"><b>The Exhibition is hung.</b> ${esc(list(c.rooms.map((id) => collection(id).name)))}: three collections, and their three bosses beaten. This is the end of the road. Every campaign stays open, and the paintbox and the gallery still have more to keep.</p>` : '';
   if (o.won) return `<h2>${c.rooms.length ? 'The Exhibition is hung!' : 'The gallery is complete!'}</h2>${routeHtml(c)}${closing}<p>${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.</p>
-    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks) : ''}<div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="to-museum">Back to the museum</button><button class="big-btn" id="go">New campaign</button></div>`;
+    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks) : ''}<div class="row"><button class="quiet" id="home">Back to the museum</button><button class="big-btn" id="go">New campaign</button></div>`;
   return `<h2>${num(Math.max(1, goal - o.score))} short</h2>${routeHtml(c)}
     <p>${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.</p>
     ${advice ? tipHtml(advice) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks, lost) : dl(lost)}
-    ${wall}<div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="to-museum">Back to the museum</button><button class="big-btn" id="go">Try again</button></div>`;
+    ${wall}<div class="row"><button class="quiet" id="home">Back to the museum</button><button class="big-btn" id="go">Try again</button></div>`;
 }
 
 /** Which tools go into the paintbox for good. */
@@ -394,7 +394,7 @@ export function arcadeIntroHtml(best: number, furthest: number, skip: boolean): 
     <dt>Between rounds</dt><dd><b>Pick one of four</b>: a tool, always on, or a supply, used once. Picking one you already have takes it a level higher.</dd>
     <dt>The end</dt><dd><b>Run out of time, or finish the painting short of the goal, and the run is over.</b> There are no saves, and no last round: see how far you get.</dd></dl>
     <label class="check"><input type="checkbox" id="straight"${skip ? ' checked' : ''}> Go straight to the first round next time</label>
-    <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="start">Start</button></div>`;
+    <div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="start">Start</button></div>`;
 }
 
 // ---- custom
@@ -420,7 +420,7 @@ export function customHtml(c: Custom, art: readonly Art[]): string {
     <fieldset class="form"><legend>Tools, always on</legend>${Array.from({ length: CURIO_SLOTS }, (_, i) => `<select name="curio" aria-label="Tool ${i + 1}">${curios(c.curios[i])}</select>`).join('')}</fieldset>
     <div class="form two"><fieldset class="form"><legend>Supplies, one use</legend>${Array.from({ length: BOOSTER_SLOTS }, (_, i) => `<select name="booster" aria-label="Supply ${i + 1}">${boosters(c.boosters[i])}</select>`).join('')}</fieldset>
       ${write('seed', 'Seed <small>empty: a new deal each time</small>', c.seed, 'Random')}</div>
-    <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="plain">Reset</button><button class="quiet" id="copy">Copy link</button><button class="big-btn" id="go">Play</button></div>`;
+    <div class="row"><button class="quiet" id="home">Museum</button><button class="quiet" id="plain">Reset</button><button class="quiet" id="copy">Copy link</button><button class="big-btn" id="go">Play</button></div>`;
 }
 
 export function customResultHtml(r: Round, a: Art, img: string, met: boolean): string {
@@ -428,7 +428,7 @@ export function customResultHtml(r: Round, a: Art, img: string, met: boolean): s
   return `<h2>${met ? (goal ? 'Goal reached!' : 'Painting finished!') : goal ? `${num(r.spec.target - r.score)} short` : 'Out of time'}</h2><figure class="hung ${gold ? 'gold' : 'patched'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>
     <p><b>${num(r.score)}</b>${goal ? ` of ${num(r.spec.target)}` : ' points'}${left ? `. ${plural(left, 'piece')} left grey` : ''}${r.settled ? '. The goal was reached, so the rest of the painting placed itself' : ''}</p>
     <p>Best placement ${num(r.bestSlam)} · Longest flow ${r.bestCombo} · Mistakes ${r.mistakes}</p>
-    <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="change">Change</button><button class="big-btn" id="go">Again</button></div>`;
+    <div class="row"><button class="quiet" id="home">Museum</button><button class="quiet" id="change">Change</button><button class="big-btn" id="go">Again</button></div>`;
 }
 
 // ---- gallery and looks
@@ -447,14 +447,14 @@ export function dailyHtml(c: Custom, a: Art, log: DailyLog, date: string): strin
     ${boss ? `<dt>Boss</dt><dd><b>${esc(boss.name)}.</b> ${esc(boss.text)}</dd>` : ''}
     <dt>Tools</dt><dd>${listed(c.curios)}</dd><dt>Supplies</dt><dd>${listed(c.boosters)}</dd>
     <dt>So far</dt><dd>${log.best ? `Best today <b>${num(log.best)}</b>${log.met ? ', goal reached' : ''}. ` : 'Not played yet today. '}${log.streak ? `Goal reached ${plural(log.streak, 'day')} in a row.${log.missed ? ' Yesterday was missed, and is forgiven if you reach the goal today: one missed day a week is.' : ''}` : ''}</dd></dl>
-    <div class="row"><button class="quiet" id="home">Main menu</button><button class="big-btn" id="go">Play</button></div>`;
+    <div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">Play</button></div>`;
 }
 export function dailyResultHtml(r: Round, a: Art, img: string, met: boolean, log: DailyLog, date: string, best: boolean, hung = ''): string {
   const left = r.patched.length;
   return `<h2>${met ? 'Goal reached!' : `${num(r.spec.target - r.score)} short`}</h2><p class="which">Daily challenge, ${esc(date)}</p><figure class="hung ${left ? 'patched' : 'gold'}"><img src="${img}" alt=""><figcaption>${esc(a.title)}, ${esc(a.artist)}, ${esc(a.date)}</figcaption></figure>${wallLabel(a, !left)}
     <p><b>${num(r.score)}</b> of ${num(r.spec.target)}${best ? ', your best today' : log.best > r.score ? `. Your best today is ${num(log.best)}` : ''}</p>
     ${hung ? `<p>${hung}</p>` : ''}<p>${log.streak ? `Goal reached <b>${plural(log.streak, 'day')} in a row</b>${log.mended === log.day && log.met ? ', the missed day forgiven' : ''}. A new challenge comes tomorrow.` : 'Reach the goal to start a row of days.'}</p>
-    <div class="row"><button class="quiet" id="home">Main menu</button><button class="quiet" id="copy">Copy result</button><button class="big-btn" id="go">Again</button></div>`;
+    <div class="row"><button class="quiet" id="home">Museum</button><button class="quiet" id="copy">Copy result</button><button class="big-btn" id="go">Again</button></div>`;
 }
 
 /** A hung painting, seen close, with what its label tells. */

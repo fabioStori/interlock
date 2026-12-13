@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.98', date: '13 December 2026', title: 'The museum is the start',
+    notes: [
+      'The game now opens in your museum. There is no main menu any more: every way to play is something in the museum to tap.',
+      'In the studio: the easel starts or continues the campaign, the route board beside it shows its ten paintings, your next steps and the paintbox, the sketching stand is Arcade, the workbench is Custom and the stool is the tutorial.',
+      'In the entrance hall: the front door is for two players, the coat stand holds your looks, the notices are the patch notes, your log and the credits, the calendar is the daily challenge, and the catalogue desk opens the gallery.',
+      'Guide and Settings are in the top corner. Every Main menu button is now Museum, and leads back there.',
+      'Tapping a thing from the whole building uses it straight away.',
+      'The museum has a camera instead of scroll bars: drag to look around, and let go over the next room to go into it. Spread two fingers, scroll up or pinch on a trackpad to go into the room under them; pinch or scroll down to step back out. The rooms no longer show scroll bars of their own.',
+    ],
+  },
+  {
     version: 'v0.97', date: '13 December 2026', title: 'The building, small',
     notes: [
       'The museum is now a building seen from the side, like a doll\'s house, and you move through it by tapping: tap a room to go in, tap what is inside to use it, and Whole building or Escape steps back out. There is no curator to walk any more.',

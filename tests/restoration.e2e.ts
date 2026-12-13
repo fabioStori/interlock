@@ -13,13 +13,12 @@ async function open(page: Page, ready = readySave, hung: Record<string, 'gold' |
   }, { restore: ready, hung });
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
-  await expect(page.locator('#museum-menu')).toBeVisible();
+  await expect(page.locator('#museum-world')).toBeVisible();
 }
 
 /** Restoration opens at the studio table in the museum. */
 async function table(page: Page): Promise<void> {
-  await page.click('#museum-menu');
-  await page.click('[data-enter="studio"]');
+  await page.click('[data-enter="studio"]', { position: { x: 6, y: 6 } });
   await page.click('[data-thing="table"]');
 }
 

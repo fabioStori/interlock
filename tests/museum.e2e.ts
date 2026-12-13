@@ -15,14 +15,14 @@ async function open(page: Page, { ready = 1, hung = { irises: 'gold', sunflowers
   }, { ready, hung, museum, won });
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
-  await page.click('#museum-menu');
   await expect(page.locator('#museum-world')).toBeVisible();
 }
 
 const phone = (browser: import('@playwright/test').Browser) => browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true });
 const thing = (page: Page, id: string) => page.locator(`[data-thing="${id}"]`);
 async function into(page: Page, room: string, name: string): Promise<void> {
-  await page.click(`[data-enter="${room}"]`);
+  if (await page.locator('#museum-world.inside').count()) await page.click('#museum-whole'); // from the whole building, as a player would
+  await page.click(`[data-enter="${room}"]`, { position: { x: 6, y: 6 } }); // the corner: things stand over the middle
   await expect(page.locator('.museum-title')).toHaveText(name);
 }
 const wallOf = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('interlock.museum2') ?? '{}') as { salon?: (string | null)[] }).salon ?? []);
@@ -54,9 +54,8 @@ test('goes into the studio, restores at the table, and steps back out with Escap
   await expect(page.locator('.museum-title')).toHaveText('The studio');
   await page.keyboard.press('Escape');
   await expect(page.locator('.museum-title')).toHaveText('Your museum');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#museum-world')).toBeHidden();
-  await expect(page.locator('#museum-menu')).toBeVisible();
+  await page.keyboard.press('Escape'); // the museum is the start: nothing to leave to
+  await expect(page.locator('#museum-world')).toBeVisible();
 });
 
 test('on a phone: the hall paintings show their labels, the board tells the collections, and the page never scrolls sideways', async ({ browser }) => {
@@ -85,9 +84,8 @@ test('on a phone: the hall paintings show their labels, the board tells the coll
 test('Restoration opens only at the table now', async ({ page }) => {
   await page.setViewportSize(DESK);
   await open(page, { ready: 2 });
-  await page.click('#museum-leave');
   await expect(page.locator('#restore-menu')).toHaveCount(0);
-  await page.click('#hall');
+  await page.click('#hall'); // the gallery catalogue, at the desk
   await page.locator('[data-label="irises"]').click();
   await expect(page.locator('#restore-label')).toHaveCount(0);
   await expect(page.locator('#card')).toContainText('at the studio table in the Museum');
@@ -127,16 +125,36 @@ test('the mailbox holds a sealed letter; one whose request is met is answered fo
   await context.close();
 });
 
-test('the first letter is waiting the first time, and the menu says so', async ({ page }) => {
+test('the first letter is waiting the first time, and the mailbox says so', async ({ page }) => {
   await page.setViewportSize(DESK);
   await open(page);
+  await expect(thing(page, 'mailbox')).toContainText('1 new');
   await into(page, 'hall', 'Entrance hall');
   await thing(page, 'mailbox').click();
   await expect(page.locator('#card .letter.sealed h3')).toHaveText('The house opens');
   await page.click('#back');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#museum-menu')).toContainText('A letter in the mailbox');
+});
+
+test('the museum is the start: each way to play is a thing in it, and a card left comes back to it', async ({ browser }) => {
+  for (const onPhone of [false, true]) {
+    const context = onPhone ? await phone(browser) : await browser.newContext({ viewport: DESK });
+    const page = await context.newPage();
+    await open(page);
+    await expect(page.locator('#card h1')).toHaveCount(0);
+    await expect(page.locator('#campaign')).toContainText('Start a campaign');
+    for (const [id, tag] of [['#arcade', 'Arcade'], ['#daily', 'Daily'], ['#duo', 'Two players'], ['#custom', 'Custom'], ['#learn', 'Tutorial'], ['#patches', 'News']]) await expect(page.locator(id)).toContainText(tag);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(onPhone ? PHONE.width : DESK.width);
+    await page.click('#patches');
+    await expect(page.locator('#card h2')).toHaveText('Patch notes');
+    await expect(page.locator('#museum-world')).toHaveCount(0);
+    await page.click('#home');
+    await expect(page.locator('#museum-world')).toBeVisible();
+    await page.click('#ledger');
+    await expect(page.locator('#card h2')).toHaveText('The campaign');
+    await page.click('#home');
+    await expect(page.locator('#museum-world')).toBeVisible();
+    await context.close();
+  }
 });
 
 test('the donation box builds the great hall, and a painting hangs on its high row', async ({ page }) => {

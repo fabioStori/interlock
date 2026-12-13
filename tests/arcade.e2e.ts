@@ -47,7 +47,7 @@ test('title, then slams score, quick ones chain, and mistakes cost', async ({ pa
   const errors = await open(page, '?seed=7', true);
   await page.waitForTimeout(600);
   await shot(page, '1-title');
-  await page.click('#go');
+  await page.click('#arcade');
   await page.click('#skip'); // a first visit opens the tutorial
   await expect(page.locator('#card h2')).toHaveText('The rules in short');
   await expect(page.locator('#card')).toContainText('places itself'); // what happens once the goal is reached, and levels
@@ -278,7 +278,7 @@ const next = async (page: Page) => {
 
 test('the tutorial runs on a first visit, follows what the player does, and leads into round 1', async ({ page }) => {
   const errors = await open(page, '');
-  await page.click('#go');
+  await page.click('#arcade');
   await started(page);
   const coach = page.locator('#coach'), hint = () => page.evaluate(() => [...(window as any).__game.view.hint] as number[]);
   await expect(coach).toContainText('Painting 1 of 3: First strokes');
@@ -322,7 +322,7 @@ test('the tutorial runs on a first visit, follows what the player does, and lead
   await expect(coach).toBeHidden();
   await page.reload();
   await page.waitForFunction(() => '__game' in window);
-  await page.click('#go'); // the second visit goes straight to round 1
+  await page.click('#arcade'); // the second visit goes straight to round 1
   await started(page);
   await expect(page.locator('#round-name')).toHaveText('Round 1');
   expect(errors).toEqual([]);
@@ -331,7 +331,7 @@ test('the tutorial runs on a first visit, follows what the player does, and lead
 test('finishing a painting in the tutorial deals another and keeps teaching', async ({ page }) => {
   test.slow(); // dozens of placements, seconds each where the canvas is drawn in software
   const errors = await open(page, '');
-  await page.click('#go');
+  await page.click('#arcade');
   await started(page);
   for (let i = 0; i < 30 && !(await state(page)).complete; i++) await slam(page, (await state(page)).loose[0]!.p);
   await page.waitForFunction(() => { const g = (window as any).__game; return !g.round.complete && g.round.running; });
@@ -460,7 +460,7 @@ test('Show me alone walks through the whole tutorial: three paintings, the shop 
   await expect(page.locator('#card h2')).toHaveText('The rules in short');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.lessons') ?? '[]'))).toEqual(expect.arrayContaining(['splash', 'swatch']));
   await page.click('#go'); // from the title's Tutorial, it leads back there
-  await expect(page.locator('#card h1')).toBeVisible();
+  await expect(page.locator('#museum-world')).toBeVisible();
   // Played once, the Tutorial button offers any of its paintings.
   await page.click('#learn');
   await expect(page.locator('[data-part]')).toHaveCount(3);
@@ -491,15 +491,15 @@ test('in the tutorial’s last painting, time running out offers another go', as
 
 test('End tutorial says what it does, and shows the rules before play', async ({ page }) => {
   const errors = await open(page, '');
-  await page.click('#go');
+  await page.click('#arcade');
   await started(page);
   await expect(page.locator('#skip')).toHaveText('End tutorial');
   await page.click('#skip');
   await expect(page.locator('#coach')).toBeHidden();
   await expect(page.locator('#card h2')).toHaveText('The rules in short');
   await page.click('#home');
-  await expect(page.locator('#card h1')).toBeVisible();
-  await page.click('#go'); // taught by now
+  await expect(page.locator('#museum-world')).toBeVisible();
+  await page.click('#arcade'); // taught by now
   await started(page);
   await expect(page.locator('#round-name')).toHaveText('Round 1');
   expect(errors).toEqual([]);
@@ -641,10 +641,10 @@ test('at The Musicians parts of the reference show an earlier version, and the p
   expect(errors).toEqual([]);
 });
 
-test('the patch notes open from the main menu and lead back to it', async ({ page }) => {
+test('the patch notes open from the notices by the museum door and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
-  const version = await page.evaluate(() => document.getElementById('patches')!.textContent!.match(/v0\.\d+|next/)![0]); // 'next' on a branch, until it is numbered
   await page.click('#patches');
+  const version = (await page.locator('#card').textContent())!.match(/Interlock (v0\.\d+|next)/)![1]; // 'next' on a branch, until it is numbered
   expect(await page.locator('#card h2').textContent()).toBe('Patch notes');
   expect(await page.locator('.patch.now b').textContent()).toBe(version);
   expect(await page.locator('.patch b').last().textContent()).toBe('v0.1');
