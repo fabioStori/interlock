@@ -44,7 +44,7 @@ describe('restoration', () => {
       expect(plan).toContain('clean');
       expect(plan.length === 3 || plan.length === 4).toBe(true);
     }
-    // restored before v1.01: a kept plan without the varnish, done, stays restored
+    // restored before v0.101: a kept plan without the varnish, done, stays restored
     const old = readRestore({ pieces: 0, ready: 0, paintings: { irises: { done: 2, plan: ['clean', 'find'] }, toledo: { done: 3, plan: ['set', 'clean', 'find'] }, sunflowers: { done: 2 } } });
     for (const id of ['irises', 'toledo', 'sunflowers']) { expect(isRestored(old, id)).toBe(true); expect(nextStep(old, id)).toBeNull(); }
     expect(planOf(old.paintings.sunflowers, 'sunflowers')).toEqual(STEPS);

@@ -20,7 +20,7 @@ const EXTRAS: readonly Step[] = ['set', 'tack', 'retouch'];
 /**
  * A painting's treatments: kept once begun, else drawn from the pool by its seed (a third need only cleaning and the
  * details, the rest one more), and a coat of varnish last. Begun before v0.94: the old two. A plan kept from before the
- * varnish came (v1.01) stays as it was, so nothing restored then is undone.
+ * varnish came (v0.101) stays as it was, so nothing restored then is undone.
  */
 export function planOf(p: Restoration | undefined, id: string): readonly Step[] {
   if (p?.plan) return p.plan;

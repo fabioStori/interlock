@@ -3,7 +3,7 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
-    version: 'v1.01', date: '13 December 2026', title: 'The house fills up',
+    version: 'v0.101', date: '13 December 2026', title: 'The house fills up',
     notes: [
       'Furnish, in the cellar, the entrance hall, the studio, the great hall and the lecture corner: buy decor with the donation box, a rug, a bust, a palm, a stove, a globe and more, and it stands in the room.',
       'Do a room up to level 2 and level 3: wallpaper and wall lights, then a gilt cornice and rail; the cellar gets lime-wash, then a brick floor and lanterns. Each level brings one more visitor to every opening hour.',
@@ -17,7 +17,7 @@ export const PATCHES: Patch[] = [
     ],
   },
   {
-    version: 'v1.00', date: '13 December 2026', title: 'Smoother on small screens',
+    version: 'v0.100', date: '13 December 2026', title: 'Smoother on small screens',
     notes: [
       'On short windows the column beside the table tightens, so the reference painting stays large.',
       'The softened table behind the puzzle is painted once instead of every frame: smoother play, above all in Safari, and no blocky edges.',
