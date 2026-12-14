@@ -63,9 +63,9 @@ for (const [w, h, label, mobile] of [[390, 844, 'phone', true], [360, 640, 'smal
     await look('duo table');
     await page.click('#pause');
     await look('duo pause');
-    // two devices: the host's code
-    await open(page, '?duo=tab');
-    await page.click('#duo');
+    // two devices: a friend joins the saved campaign from its doors, and the host shows a code
+    await open(page, '?duo=tab&seed=11&target=90000&auto=campaign');
+    await page.click('#friend-joins');
     await look('duo setup');
     await page.click('#host-net');
     await page.waitForSelector('#card .code');

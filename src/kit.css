@@ -173,6 +173,7 @@ button { font-family: var(--font); font-weight: 600; }
 .choose .door { background: none; box-shadow: none; color: var(--on-ground); padding: 0; border-radius: 0; flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 6px 8px; }
 @media (hover: hover) { .choose .door:hover { filter: none; transform: translateY(-3px); } }
 .choose .door:active { transform: translateY(1px); }
+.choose .duo-plan { color: var(--ink); } /* the cream box keeps dark words over the dark ground */
 .choose .door > :is(.covered, img) { flex: 0 0 100%; width: 100%; height: clamp(150px, 34vh, 340px); margin: 0 0 8px; object-fit: contain; }
 .choose .door > svg.covered { filter: drop-shadow(0 12px 18px #0009); transition: filter .15s, transform .15s; }
 .choose .door:is(:hover, :focus-visible) > svg.covered { box-shadow: none; filter: drop-shadow(0 0 3px #f0d27a) drop-shadow(0 0 16px #ffd56a99) drop-shadow(0 12px 18px #0009); }
@@ -200,27 +201,56 @@ button { font-family: var(--font); font-weight: 600; }
   .choose { gap: 10px; }
 }
 
-/* the campaign's choice and a result sit over the museum: a deeper veil, softened on larger screens */
-#overlay:not(.solid):has(#card > :is(.choose, .result)) { background: #0b1430c8; }
-body:not(.phone) #overlay:not(.solid):has(#card > :is(.choose, .result)) { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+/* the campaign's choice sits over the museum: a deeper veil, softened on larger screens */
+#overlay:not(.solid):has(#card > .choose) { background: #0b1430c8; }
+body:not(.phone) #overlay:not(.solid):has(#card > .choose) { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
-/* ---- a painting's result: the painting on the wall, a small card beside it */
-#card:has(> .result) { width: min(1120px, calc(100vw - 32px)); background: none; box-shadow: none; padding: 10px 0; color: var(--on-ground); }
-.result { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 26px 44px; align-items: center; text-align: center; }
-.result .result-art .hung { margin: 0 auto; }
-.result .result-art .hung img { max-height: min(460px, 58vh); }
-.result .result-art figcaption { color: #fff7ec; text-shadow: 0 1px 4px #0009; font-size: calc(14px * var(--ts, 1)); }
-.result .result-art .label { color: var(--ink); }
-.result-card { background: var(--paper); color: var(--ink); border-radius: 18px; box-shadow: var(--kit-shadow); padding: 20px 24px 18px; }
+/* ---- a painting's result: the painting hung on a gallery wall under its picture light, a small card beside it.
+   The wall is painted once per screen size (src/view/gallery-wall.ts) and shows only behind a result. */
+#gallery-wall { display: none; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+#overlay:not(.solid):has(> #card > .result) { background: #2b3f35; }
+#overlay:not(.solid):has(> #card > .result) > #gallery-wall { display: block; animation: wall-in .4s ease-out; }
+@keyframes wall-in { from { opacity: 0; } }
+#card:has(> .result) { width: min(1120px, calc(100vw - 32px)); background: none; box-shadow: none; padding: 10px 0; color: #f6f2e8; overflow-x: hidden; }
+.result { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 350px); gap: 22px clamp(28px, 6vw, 96px); align-items: center; text-align: center; }
+.result-art { padding-top: 56px; min-width: 0; }
+.result .result-art .hung { position: relative; margin: 0 auto; }
+.result .result-art .hung img { max-height: min(440px, 54vh); border: 16px solid #c99a3e; border-image: var(--gilt-paint, var(--gilt)) 40 / 16px round; outline: 1px solid #3a2a10; box-shadow: 0 2px 3px #0007, 0 18px 34px #000b; }
+.result .result-art .hung.patched img { border-image: none; border-color: #8b8680; outline-color: #4a4642; }
+/* the picture light: a brass hood on its arm, and the warm light it pours down the canvas */
+.result .result-art .hung::before { content: ''; position: absolute; left: 50%; bottom: 100%; width: clamp(90px, 34%, 200px); height: 38px; translate: -50% 0; pointer-events: none;
+  background: linear-gradient(#f6dc96, #c99a3e 55%, #7a5418) top / 100% 12px no-repeat, linear-gradient(90deg, #5e4012, #c49a4a 50%, #5e4012) 50% 100% / 6px 26px no-repeat;
+  clip-path: polygon(8% 0, 92% 0, 100% 12px, calc(50% + 3px) 12px, calc(50% + 3px) 100%, calc(50% - 3px) 100%, calc(50% - 3px) 12px, 0 12px); }
+.result .result-art .hung::after { content: ''; position: absolute; left: -10%; right: -10%; top: -84px; height: calc(72% + 84px); pointer-events: none;
+  background: radial-gradient(ellipse 48% 78% at 50% 58px, #fff3c87a, #ffe6a636 38%, #ffe3a00f 62%, #ffe3a000 80%); mix-blend-mode: screen; }
+.result .result-art figcaption { margin-top: 14px; color: #f6f2e8; text-shadow: 0 1px 3px #0009; line-height: 1.3; }
+.result .result-art figcaption b { display: block; font-family: var(--display, var(--font)); font-weight: 600; font-size: calc(18px * var(--ts, 1)); }
+.result .result-art figcaption span { display: block; font-size: calc(14px * var(--ts, 1)); font-weight: 500; color: #c9d6cc; }
+.result .result-art .label { margin: 14px auto 0; max-width: min(54ch, 100%); font-size: calc(13.5px * var(--ts, 1)); }
+#card .result-art > p { color: #f6f2e8; text-shadow: 0 1px 3px #0009; }
+.result-card { background: var(--paper); color: var(--ink); border-radius: 16px; box-shadow: 0 1px 0 #fff8 inset, 0 16px 36px #08120d99; padding: 20px 24px 20px; }
 .result-card .kit-label.won { color: #3f7a45; }
 .result-card .kit-label.won::before { content: '✓ '; }
-#card .result-card h2 { font-size: calc(26px * var(--ts, 1)); margin: 4px 0 2px; }
-.result-card .big-score { display: block; font-family: var(--display, var(--font)); font-weight: 700; font-variant-numeric: tabular-nums lining-nums; font-size: calc(52px * var(--ts, 1)); line-height: 1.05; color: var(--accent); }
+.result-card .kit-label.missed { color: var(--alarm); }
+#card .result-card h2 { font-size: calc(22px * var(--ts, 1)); margin: 6px 0 0; }
+.result-card .big-score { display: block; margin: 2px 0 2px; font-family: var(--display, var(--font)); font-weight: 700; font-variant-numeric: tabular-nums lining-nums; font-size: calc(52px * var(--ts, 1)); line-height: 1.05; color: var(--accent); }
 #card .result-card p { margin: 6px auto; font-size: calc(14px * var(--ts, 1)); }
-.result-card .route { margin: 10px 0; }
+#card .result-card .score-line { margin: 4px auto 0; color: var(--soft); font-size: calc(13px * var(--ts, 1)); }
+.score-bar { position: relative; height: 10px; margin: 10px 4px 4px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.score-bar i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 72%, #000), var(--accent) 70%, color-mix(in srgb, var(--accent) 62%, #fff)); box-shadow: inset 0 2px 0 #fff4; }
+.score-ends { display: flex; justify-content: space-between; margin: 0 4px 12px; font-size: calc(13px * var(--ts, 1)); color: var(--soft); }
+.result-tags { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin: 0 0 6px; }
+.result-tags .named .tile { --size: 20px; margin-right: 3px; }
+.result-tags > span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 4px 6px; border-radius: 99px; background: #fffaf0; color: var(--ink); box-shadow: inset 0 0 0 1px #d9cfba; font-size: calc(13px * var(--ts, 1)); font-weight: 500; text-align: left; }
+.result-tags > span:first-child:not(.hung-tag) { font-family: var(--display, var(--font)); font-weight: 700; }
+.result-tags .hung-tag::before { content: ''; flex: none; width: 9px; height: 7px; border: 3px solid #c99a3e; border-image: var(--gilt) 1; background: #8fb3c9; }
+.result-card .route { margin: 10px 0 6px; }
 .result-card .route li { width: 24px; height: 24px; font-size: calc(11px * var(--ts, 1)); }
-.result-card .payout { font-size: calc(14px * var(--ts, 1)); margin: 6px 0; gap: 2px 22px; }
-.result-card .row { margin: 12px 0 0; }
+#card .result-card .why { color: var(--soft); font-size: calc(13px * var(--ts, 1)); }
+.result-card .payout { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: min(100%, 270px); margin: 8px auto; padding: 7px 14px; gap: 1px 18px; border-radius: 10px; background: var(--inset); font-size: calc(14px * var(--ts, 1)); }
+#card .result-card .prize { font-size: calc(13.5px * var(--ts, 1)); }
+.result-card .row { margin: 14px 0 0; }
+@media (prefers-reduced-motion: reduce) { #overlay > #gallery-wall { animation: none !important; } }
 
 /* ---- the guide: a sketchbook */
 #guide { background: #f3ead6; color: #1f2c4f; border-radius: 8px 18px 18px 8px; box-shadow: 0 24px 60px #050a1c99, inset 0 0 50px #c9a55a2a; font-family: var(--font); font-weight: 400; }
@@ -268,15 +298,19 @@ body.phone #card .camp-head .villain { font-size: calc(13px * var(--ts, 1)); pad
 body.phone #card .camp-head .villain::before { width: 24px; height: 24px; font-size: 12px; }
 body.phone #card .camp-head :is(.rules, .act) { font-size: calc(13px * var(--ts, 1)); }
 body.phone .choose .doors { gap: 10px; }
+body.phone .choose .doors:not(.three) > :is(.door, .door-col) { width: calc(50% - 5px); }
 body.phone .choose .door { padding: 0; }
 body.phone .choose .door > :is(.covered, img) { width: 100%; height: clamp(100px, 20vh, 170px); margin-bottom: 4px; }
 body.phone .choose .door > b { font-size: calc(18px * var(--ts, 1)); }
 body.phone .choose .door > :is(span, small, .prize) { font-size: calc(12px * var(--ts, 1)); padding: 3px 9px 4px; }
-body.phone #card:has(> .result) { width: calc(100vw - 16px); padding: 8px 0; }
-body.phone .result { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-body.phone .result .result-art .hung img { max-height: 30vh; }
-body.phone .result-card { padding: 14px 14px 12px; }
-body.phone .result-card .big-score { font-size: calc(42px * var(--ts, 1)); }
+body.phone #card:has(> .result) { width: calc(100vw - 24px); padding: 8px 0 12px; }
+body.phone .result { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+body.phone .result-art { display: contents; } /* on a phone the painting, then the card, then its story */
+body.phone .result .result-art .hung { margin-top: 46px; }
+body.phone .result-art > :not(.hung) { order: 2; }
+body.phone .result .result-art .hung img { max-width: 88%; max-height: 32vh; border-width: 12px; border-image-width: 12px; }
+body.phone .result-card { padding: 16px 16px 16px; }
+body.phone .result-card .big-score { font-size: calc(44px * var(--ts, 1)); }
 body.phone .choose .door .prize { flex-direction: column; gap: 1px; border-radius: 14px; text-align: center; }
 .covered .fold { pointer-events: none; }
 

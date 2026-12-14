@@ -37,7 +37,7 @@ for (const [w, h, label, mobile] of [[390, 844, 'phone', true], [360, 640, 'smal
     for (const [id, where] of [['#prefs', 'settings'], ['#hall', 'gallery'], ['#looks', 'looks'], ['#patches', 'patches'], ['#duo', 'duo'], ['#daily', 'daily'], ['#custom', 'custom'], ['#learn', 'tutorials'], ['[data-guide]', 'guide']] as const) {
       await page.goto('/');
       await page.waitForFunction(() => '__game' in window);
-      await page.click(id, { timeout: 5000 });
+      await page.click(id, { timeout: 15000 }); // WebKit without a graphics card can take seconds over a tap in the museum
       await look(where);
     }
     await page.goto('/?seed=12&painting=4');

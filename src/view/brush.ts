@@ -30,6 +30,8 @@ export class Brush {
   readonly h: number;
   readonly u: number;
   readonly r: () => number;
+  /** The thinnest a bristle goes, in the canvas's own units. */
+  minLine = 0.6;
   constructor(g: CanvasRenderingContext2D, w: number, h: number, seed: number) {
     this.g = g; this.w = w; this.h = h; this.u = Math.sqrt(w * h) / 1000; this.r = rng(seed);
   }
@@ -59,7 +61,7 @@ export class Brush {
     const { g } = this, c = Math.cos(angle), s = Math.sin(angle), nx = -s, ny = c;
     const x0 = x - (c * len) / 2, y0 = y - (s * len) / 2, x1 = x + (c * len) / 2, y1 = y + (s * len) / 2;
     g.lineCap = 'round';
-    g.lineWidth = Math.max(0.6, (width / bristles) * 1.9);
+    g.lineWidth = Math.max(this.minLine, (width / bristles) * 1.9);
     for (let k = 0; k < bristles; k++) {
       const o = (bristles === 1 ? 0 : k / (bristles - 1) - 0.5) * width, t0 = this.r() * 0.18, t1 = 1 - this.r() * 0.22;
       const ax = x0 + (x1 - x0) * t0 + nx * o, ay = y0 + (y1 - y0) * t0 + ny * o, bx = x0 + (x1 - x0) * t1 + nx * o, by = y0 + (y1 - y0) * t1 + ny * o;
@@ -75,7 +77,7 @@ export class Brush {
     const { g } = this, n = pts.length;
     const normals = pts.map((_, i) => { const a = pts[Math.max(0, i - 1)]!, b = pts[Math.min(n - 1, i + 1)]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l] as const; });
     g.lineCap = 'round'; g.lineJoin = 'round';
-    g.lineWidth = Math.max(0.6, (width / bristles) * 1.9);
+    g.lineWidth = Math.max(this.minLine, (width / bristles) * 1.9);
     for (let k = 0; k < bristles; k++) {
       const o = (bristles === 1 ? 0 : k / (bristles - 1) - 0.5) * width, from = Math.floor(this.r() * n * 0.15), to = n - Math.floor(this.r() * n * 0.2);
       if (to - from < 2) continue;

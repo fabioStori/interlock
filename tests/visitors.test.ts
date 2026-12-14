@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorld, type Hung, type Theme } from '../src/museum/world';
-import { answer, choices, closeNow, crowd, guide, LENGTH, meets, over, startHour, stopsIn, straighten, tickHour, wishFor, type Hour } from '../src/museum/visitors';
+import { answer, choices, closeNow, crowd, guide, LENGTH, meets, over, startHour, stopsIn, straighten, stroll, strollers, tickHour, wishFor, type Hour } from '../src/museum/visitors';
 
 const art: Hung[] = [
   { id: 'iris', title: 'Irises', w: 800, h: 600, artist: 'Vincent van Gogh', date: '1889', tags: ['vg'] },
@@ -36,10 +36,10 @@ describe('the opening hour', () => {
     expect(wishFor(art[2]!, [], () => 0.9)).toMatchObject({ kind: 'painter', short: 'Monet?' });
   });
 
-  it('stops at every painting on show, on both floors, the great hall included', () => {
+  it('stops at every painting on show, on every storey, the great hall included', () => {
     const stops = stopsIn(world);
     expect(new Set(stops.map((s) => s.art))).toEqual(new Set(art.map((a) => a.id)));
-    expect(stops.some((s) => s.floor === 1)).toBe(true);
+    expect(new Set(stops.map((s) => s.floor)).size).toBeGreaterThan(1);
   });
 
   it('lets everyone in, walks them round and out again, each leaving something in the box', () => {
@@ -47,7 +47,7 @@ describe('the opening hour', () => {
     run(h);
     expect(over(h)).toBe(true);
     expect(h.tally.visitors).toBe(6);
-    expect(h.visitors.every((v) => v.gone && v.floor === 0)).toBe(true);
+    expect(h.visitors.every((v) => v.gone && v.floor === world.ground)).toBe(true);
     expect(h.tally.donations).toBeGreaterThanOrEqual(6);
     expect(h.t).toBeGreaterThanOrEqual(LENGTH);
   });
@@ -107,5 +107,20 @@ describe('the opening hour', () => {
     expect(c).toHaveLength(3);
     expect(new Set(c).size).toBe(3);
     expect(c).toContain('Claude Monet');
+  });
+});
+
+describe('between opening hours', () => {
+  it('a few people stroll from painting to painting, storey to storey, and never leave or give', () => {
+    let seed = 7;
+    const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const vs = strollers(world, 3, rng);
+    expect(vs).toHaveLength(3);
+    const floors = new Set<number>(), stops = stopsIn(world);
+    for (let t = 0; t < 600; t += 0.05) { stroll(vs, 0.05, world, rng); for (const v of vs) floors.add(v.floor); }
+    expect(vs.every((v) => !v.gone && !v.leaving && !v.wish && !v.question)).toBe(true);
+    expect(floors.size).toBeGreaterThan(1);
+    for (const v of vs) { expect(v.floor).toBeGreaterThanOrEqual(0); expect(v.floor).toBeLessThan(world.floors.length); }
+    expect(stops.length).toBeGreaterThan(0);
   });
 });

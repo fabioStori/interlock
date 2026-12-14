@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneOf, emptyRestore, finish, gain, gridFor, nextStep, pickDetails, readRestore, seedOf, share, unrestored, MAX_READY, PIECES_PER_STEP } from '../src/core/restore';
+import { doneOf, emptyRestore, finish, gain, gridFor, isRestored, nextStep, pickDetails, planOf, readRestore, seedOf, share, unrestored, MAX_READY, PIECES_PER_STEP, STEPS } from '../src/core/restore';
 
 describe('restoration', () => {
   it('earns a step per 40 pieces and keeps the remainder', () => {
@@ -25,14 +25,31 @@ describe('restoration', () => {
 
   it('keeps found places through the final restoration step', () => {
     const cells = { cols: 5, rows: 3, cells: [2, 7, 14] };
-    let state = gain(emptyRestore(), 120);
+    let state = gain(emptyRestore(), 160);
     state = finish(state, 'irises');
     state = finish(state, 'irises', cells);
+    expect(nextStep(state, 'irises')).toBe('varnish');
     state = finish(state, 'irises');
-    expect(state.paintings.irises).toEqual({ done: 2, details: cells, plan: ['clean', 'find'] });
-    expect(doneOf(state, 'irises')).toBe(2);
+    state = finish(state, 'irises');
+    expect(state.paintings.irises).toEqual({ done: 3, details: cells, plan: ['clean', 'find', 'varnish'] });
+    expect(doneOf(state, 'irises')).toBe(3);
     expect(nextStep(state, 'irises')).toBeNull();
     expect(unrestored(state, ['irises', 'toledo'])).toEqual(['toledo']);
+  });
+
+  it('varnishes last on every new plan, and keeps plans begun before the varnish came', () => {
+    for (const id of ['irises', 'toledo', 'sunflowers', 'wheat-field', 'the-kiss', 'a', 'b', 'c']) {
+      const plan = planOf(undefined, id);
+      expect(plan[plan.length - 1]).toBe('varnish');
+      expect(plan).toContain('clean');
+      expect(plan.length === 3 || plan.length === 4).toBe(true);
+    }
+    // restored before v1.01: a kept plan without the varnish, done, stays restored
+    const old = readRestore({ pieces: 0, ready: 0, paintings: { irises: { done: 2, plan: ['clean', 'find'] }, toledo: { done: 3, plan: ['set', 'clean', 'find'] }, sunflowers: { done: 2 } } });
+    for (const id of ['irises', 'toledo', 'sunflowers']) { expect(isRestored(old, id)).toBe(true); expect(nextStep(old, id)).toBeNull(); }
+    expect(planOf(old.paintings.sunflowers, 'sunflowers')).toEqual(STEPS);
+    // a stored plan with the varnish reads back whole
+    expect(readRestore({ paintings: { irises: { done: 5, plan: ['set', 'tack', 'clean', 'retouch', 'find', 'varnish'] } } }).paintings.irises).toEqual({ done: 5, plan: ['set', 'tack', 'clean', 'retouch', 'find', 'varnish'] });
   });
 
   it('sanitises malformed saved state', () => {

@@ -3,6 +3,20 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v1.01', date: '13 December 2026', title: 'The house fills up',
+    notes: [
+      'Furnish, in the cellar, the entrance hall, the studio, the great hall and the lecture corner: buy decor with the donation box, a rug, a bust, a palm, a stove, a globe and more, and it stands in the room.',
+      'Do a room up to level 2 and level 3: wallpaper and wall lights, then a gilt cornice and rail; the cellar gets lime-wash, then a brick floor and lanterns. Each level brings one more visitor to every opening hour.',
+      'A third room to build, the attic under the roof, for 30 from the box. Henry’s crate stands in it.',
+      'Agnes Hale’s letters go on, in four chapters: a critic comes to the opening hours and gives the museum stars, Henry’s crate is opened and his last painting restored, and at the end Agnes comes to see it herself.',
+      'The tally after an opening hour shows the critic’s stars and the next one to earn; the mailbox shows each chapter.',
+      'Restoration has a last step, Varnish the painting: lay a fresh coat in long strokes under a raking light, and watch the shine run across it. Paintings restored before keep their plan.',
+      'A friend joins your campaign: from the front door, the doors, the shop or the pause card, a second player joins the campaign you are playing, on this computer or another device, and either can leave between paintings while the campaign goes on alone. Old campaigns for two can be finished one last time.',
+      'At the largest text size: the score and goal fit on a phone, the Custom choices are no longer clipped, the side column fits beside a long boss name, and Settings scroll when they run long. The result card no longer spills over the edge on a phone.',
+      'On the doors for two, the challenge is in dark words again, and on a small phone the two canvases fit side by side.',
+    ],
+  },
+  {
     version: 'v1.00', date: '13 December 2026', title: 'Smoother on small screens',
     notes: [
       'On short windows the column beside the table tightens, so the reference painting stays large.',

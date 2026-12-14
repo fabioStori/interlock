@@ -16,9 +16,9 @@ async function open(page: Page, ready = readySave, hung: Record<string, 'gold' |
   await expect(page.locator('#museum-world')).toBeVisible();
 }
 
-/** Restoration opens at the studio table in the museum. */
+/** Restoration opens at the bench in the museum's cellar. */
 async function table(page: Page): Promise<void> {
-  await page.click('[data-enter="studio"]', { position: { x: 6, y: 6 } });
+  await page.click('[data-enter="cellar"]', { position: { x: 6, y: 6 } });
   await page.click('[data-thing="table"]');
 }
 
@@ -28,12 +28,13 @@ async function started(page: Page): Promise<void> {
 }
 
 async function detailCells(page: Page): Promise<number[]> {
-  return page.evaluate(async () => {
+  const { gridFor, pickDetails } = await import('../src/core/restore');
+  const found = await page.evaluate(async () => {
     const art = await (await fetch('/puzzles/puzzles.json')).json() as { id: string; file: string }[];
     const painting = art.find((a) => a.id === 'irises')!;
     const img = new Image(); img.src = `/${painting.file}`; await img.decode();
-    const { gridFor, pickDetails } = await import('/src/core/restore.ts');
-    const grid = gridFor(img.naturalWidth, img.naturalHeight, 5), canvas = document.createElement('canvas');
+    const across = 5, wide = img.naturalWidth >= img.naturalHeight, short = Math.max(2, Math.round((across * Math.min(img.naturalWidth, img.naturalHeight)) / Math.max(img.naturalWidth, img.naturalHeight)));
+    const grid = wide ? { cols: across, rows: short } : { cols: short, rows: across }, canvas = document.createElement('canvas');
     canvas.width = grid.cols * 16; canvas.height = grid.rows * 16;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -46,21 +47,28 @@ async function detailCells(page: Page): Promise<number[]> {
       }
       return sum2 / 256 - (sum / 256) ** 2 + edge / 512;
     });
-    return pickDetails(scores, grid.cols, 3);
+    return { scores, w: img.naturalWidth, h: img.naturalHeight };
   });
+  return pickDetails(found.scores, gridFor(found.w, found.h, 5).cols, 3);
 }
 
-test('restores a painting through cleaning and details', async ({ page }) => {
-  test.setTimeout(120_000);
+/** Lays strokes with the button until the step is done: the button finds the band with the least varnish. */
+async function varnish(page: Page): Promise<void> {
+  await expect(page.locator('.restore-step h2')).toHaveText('Varnish the painting');
+  for (let i = 0; i < 150 && !(await page.locator('.restore-stamp').count()); i++) { await page.click('#varnish-stroke', { timeout: 1500 }).catch(() => {}); await page.waitForTimeout(400); }
+}
+
+test('restores a painting through cleaning, details and varnish', async ({ page }) => {
+  test.setTimeout(360_000);
   await page.setViewportSize(DESK);
   await open(page);
   await table(page);
   await page.locator('[data-restore-painting="irises"]').click();
   await expect(page.locator('.restore-report')).toContainText('Condition report');
-  await expect(page.locator('.report-steps li')).toHaveCount(2);
+  await expect(page.locator('.report-steps li')).toHaveCount(3);
   await page.click('#report-begin');
   await page.click('#clean-auto');
-  await expect(page.locator('.restore-stamp')).toHaveText('Cleaned', { timeout: 60_000 });
+  await expect(page.locator('.restore-stamp')).toHaveText('Cleaned', { timeout: 150_000 });
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!).ready)).toBe(2);
 
   await page.click('#restore-next');
@@ -69,18 +77,22 @@ test('restores a painting through cleaning and details', async ({ page }) => {
   await page.locator(`[data-find-cell="${wrong}"]`).click();
   await expect(page.locator('.restore-step')).toContainText('1 of 3');
   for (const cell of cells) await page.locator(`[data-find-cell="${cell}"]`).click();
+  await expect(page.locator('.restore-stamp')).toHaveText('Details found');
+  await page.click('#restore-next');
+  await varnish(page);
   await expect(page.locator('.restore-stamp')).toHaveText('Restored');
+  await expect(page.locator('.restore-notes')).toContainText('Strokes of the brush');
   await expect(page.locator('#restore-next')).toHaveCount(0);
   await expect(page.locator('.restore-reward')).toContainText('Museum:');
   await page.click('#restore-reward-gallery');
   await expect(page.locator('#back')).toBeVisible();
-  await expect(page.locator('#card')).toContainText('Details found');
+  await expect(page.locator('#card')).toContainText('Varnished');
   await page.click('#back');
   await expect(page.locator('#overlay')).toBeHidden();
   await expect(page.locator('#museum-world')).toBeVisible();
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!));
-  expect(state.ready).toBe(1);
-  expect(state.paintings.irises.done).toBe(2);
+  expect(state.ready).toBe(0);
+  expect(state.paintings.irises.done).toBe(3);
   expect(state.paintings.irises.details.cells).toHaveLength(3);
 });
 
@@ -213,4 +225,36 @@ for (const [name, size] of [['desk', DESK], ['phone', PHONE]] as const) test(`se
   await expect(page.locator('.restore-notes')).toContainText('of 12');
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!));
   expect(state.paintings.sunflowers).toMatchObject({ done: 2, plan: ['set', 'tack', 'clean'] });
+});
+
+for (const [name, size] of [['desk', DESK], ['phone', PHONE]] as const) test(`varnishing in long strokes on ${name}: a gap stays dull until brushed over`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(size);
+  await open(page, { pieces: 0, ready: 1, paintings: { sunflowers: { done: 1, plan: ['clean', 'varnish'] } } }, { sunflowers: 'gold' });
+  await table(page);
+  await page.locator('[data-restore-painting="sunflowers"]').click();
+  await page.click('#report-begin');
+  await expect(page.locator('.restore-step h2')).toHaveText('Varnish the painting');
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && document.getElementById('restore-back')!.getBoundingClientRect().left >= 0);
+  expect(fits).toBe(true);
+  // one long stroke by hand across the top: some coat, not done
+  await page.locator('.varnish-board').scrollIntoViewIfNeeded();
+  const box = (await page.locator('.varnish-board').boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + box.height * 0.1);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(box.x + (box.width - 4) * (i / 12), box.y + box.height * 0.1);
+  await page.mouse.up();
+  await expect.poll(async () => Number((await page.locator('#varnish-percent').textContent())!.replace('%', '')), { timeout: 10_000 }).toBeGreaterThan(0);
+  expect(await page.locator('.restore-stamp').count()).toBe(0);
+  // leaving keeps the step ready
+  await page.click('#restore-back');
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.restore')))!)).toMatchObject({ ready: 1 });
+  await page.locator('[data-restore-painting="sunflowers"]').click();
+  await page.click('#report-begin');
+  // the keyboard lays the rest
+  await page.locator('.varnish-board').focus();
+  for (let i = 0; i < 30 && !(await page.locator('.restore-stamp').count()); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(400); }
+  await expect(page.locator('.restore-stamp')).toHaveText('Restored');
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!));
+  expect(state).toMatchObject({ ready: 0, paintings: { sunflowers: { done: 2, plan: ['clean', 'varnish'] } } });
 });

@@ -13,7 +13,7 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     await page.screenshot({ path: `test-results/loader-${name}-${info.project.name}.png` });
     release();
     await expect(page.locator('#card.loading')).toHaveCount(0, { timeout: 30000 });
-    await expect(page.locator('#card')).not.toBeEmpty();
+    await expect(page.locator('#museum-world')).toBeVisible(); // the museum is the start
   });
 }
 test('loader says so when the game cannot start', async ({ page }) => {

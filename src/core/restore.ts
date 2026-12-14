@@ -1,30 +1,32 @@
 // Restoration: pieces placed in one-player games ready steps of work on a hung painting.
 // Each painting has its own treatments, from a pool, told on its condition report, in a restorer's order: setting and
-// tacking first, then cleaning, retouching, and finding the details last.
+// tacking first, then cleaning, retouching, finding the details, and a fresh coat of varnish last.
 // They change only how it hangs in the gallery. Mend the canvas was a step until v0.85; saves with it done read as restored.
 
 /** Every treatment there is, in the order they are done. */
-export const TREATMENTS = ['set', 'tack', 'clean', 'retouch', 'find'] as const;
+export const TREATMENTS = ['set', 'tack', 'clean', 'retouch', 'find', 'varnish'] as const;
 export type Step = (typeof TREATMENTS)[number];
 /** The treatments of paintings begun before v0.94, kept so nothing restored then is undone. */
 export const STEPS: readonly Step[] = ['clean', 'find'];
-export const STEP_NAMES: Record<Step, string> = { set: 'Set the lifting paint', tack: 'Tack the canvas', clean: 'Clean the varnish', retouch: 'Retouch the losses', find: 'Find the details' };
+export const STEP_NAMES: Record<Step, string> = { set: 'Set the lifting paint', tack: 'Tack the canvas', clean: 'Clean the varnish', retouch: 'Retouch the losses', find: 'Find the details', varnish: 'Varnish the painting' };
 /** What the gallery label says once a step is done. */
-export const STEP_MARKS: Record<Step, string> = { set: 'Paint set', tack: 'Tacked', clean: 'Cleaned', retouch: 'Retouched', find: 'Details found' };
+export const STEP_MARKS: Record<Step, string> = { set: 'Paint set', tack: 'Tacked', clean: 'Cleaned', retouch: 'Retouched', find: 'Details found', varnish: 'Varnished' };
 /** What a condition report notes for each treatment. */
-export const STEP_WHY: Record<Step, string> = { set: 'Flakes of paint are lifting and could fall.', tack: 'The canvas has come loose from its stretcher and ripples.', clean: 'The varnish has yellowed and gathered dark crusts.', retouch: 'Small losses where the paint has fallen away.', find: 'Its details are still to be found for the catalogue card.' };
+export const STEP_WHY: Record<Step, string> = { set: 'Flakes of paint are lifting and could fall.', tack: 'The canvas has come loose from its stretcher and ripples.', clean: 'The varnish has yellowed and gathered dark crusts.', retouch: 'Small losses where the paint has fallen away.', find: 'Its details are still to be found for the catalogue card.', varnish: 'Once clean it needs a fresh coat of varnish, to bring the colours up and keep the dust off.' };
 /** The most treatments a painting can need. */
 const MOST = TREATMENTS.length;
 /** What a painting may need besides cleaning and finding its details. */
 const EXTRAS: readonly Step[] = ['set', 'tack', 'retouch'];
-/** A painting's treatments: kept once begun, else drawn from the pool by its seed (a third need only the two, the rest one more). Begun before v0.94: the old two. */
+/**
+ * A painting's treatments: kept once begun, else drawn from the pool by its seed (a third need only cleaning and the
+ * details, the rest one more), and a coat of varnish last. Begun before v0.94: the old two. A plan kept from before the
+ * varnish came (v1.01) stays as it was, so nothing restored then is undone.
+ */
 export function planOf(p: Restoration | undefined, id: string): readonly Step[] {
   if (p?.plan) return p.plan;
   if (p) return STEPS;
-  const seed = seedOf(id);
-  if (seed % 3 === 0) return STEPS;
-  const extra = EXTRAS[(seed >>> 3) % EXTRAS.length]!;
-  return TREATMENTS.filter((t) => t === extra || STEPS.includes(t));
+  const seed = seedOf(id), extra = seed % 3 === 0 ? null : EXTRAS[(seed >>> 3) % EXTRAS.length]!;
+  return TREATMENTS.filter((t) => t === extra || t === 'varnish' || STEPS.includes(t));
 }
 /** Whether a painting has every step done. */
 export const isRestored = (s: RestoreState, id: string): boolean => doneOf(s, id) >= planOf(s.paintings[id], id).length;

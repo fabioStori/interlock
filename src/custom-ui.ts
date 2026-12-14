@@ -12,6 +12,7 @@ import { extrasFor } from './twists-ui';
 import { rulesHtml } from './lessons';
 import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
+import { stageWall } from './view/gallery-wall';
 import { CUSTOM, dailyLog, gallery, hang, keepDaily, store, stored, twists } from './store';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 
@@ -123,6 +124,7 @@ export class CustomUi {
       host.view.after(0.3, () => {
         if (day) return this.dailyOver(day, met, best, hung);
         host.card(customResultHtml(r, this.art!, snapshot(this.picture!, r), met));
+        stageWall();
         $('home').onclick = () => host.title();
         $('change').onclick = () => this.form(this.setup);
         $('go').onclick = () => this.play(this.setup);
@@ -145,6 +147,7 @@ export class CustomUi {
   private dailyOver(day: string, met: boolean, best: boolean, hung = ''): void {
     const { host } = this, r = this.round!, date = dateName(day);
     host.card(dailyResultHtml(r, this.art!, snapshot(this.picture!, r), met, dailyLog(day), date, best, hung));
+    stageWall();
     $('home').onclick = () => host.title();
     $('copy').onclick = () => void this.copy(`Interlock daily challenge, ${date}: ${num(r.score)} of ${num(r.spec.target)}${met ? ', goal reached' : ''}\n${location.origin}${location.pathname}?mode=daily`);
     $('go').onclick = () => this.playDaily(day);

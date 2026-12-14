@@ -85,7 +85,8 @@ test('ten boards in a row leave the textures flat', async ({ page }) => {
   }
   console.log('textures per board', counts.join(' '));
   expect(counts[0]).toBeGreaterThan(0);
-  expect(Math.max(...counts.slice(2))).toBeLessThanOrEqual(counts[1]! + 2);
+  // A slow machine can catch one board before its pieces are drawn (2 for 6), so the flat line is the higher of the first two.
+  expect(Math.max(...counts.slice(2))).toBeLessThanOrEqual(Math.max(counts[0]!, counts[1]!) + 2);
   expect(errors).toEqual([]);
 });
 

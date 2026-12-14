@@ -9,6 +9,7 @@ import { findDetails } from './restore-find';
 import { LOSSES, retouchLosses } from './restore-retouch';
 import { FLAKES, setFlakes } from './restore-set';
 import { tackCanvas } from './restore-tack';
+import { varnishPainting } from './restore-varnish';
 import { quality } from './view/quality';
 
 export interface RestorationHost {
@@ -128,6 +129,7 @@ export class RestorationUi {
     else if (step === 'retouch') this.retouch(a, img);
     else if (step === 'set') this.setPaint(a, img);
     else if (step === 'tack') this.tack(a, img);
+    else if (step === 'varnish') this.varnish(a, img);
     else this.find(a, img);
   }
 
@@ -200,6 +202,15 @@ export class RestorationUi {
     this.stopAttempt = () => doing.stop();
     this.bindBack();
     document.getElementById('tack-hammer')?.focus({ preventScroll: true });
+  }
+
+  private varnish(a: Art, img: HTMLImageElement): void {
+    const first = firstTip('restore-varnish');
+    this.host.card(`<section class="restore-step varnish-step"><h2>Varnish the painting</h2><p>Lay a fresh coat with the wide brush, in long strokes right across the painting. The lamp is low at the side: where the varnish lies it shines, where it is missing the paint looks dull.</p><canvas class="varnish-board" tabindex="0" aria-label="${safe(a.title)}, to varnish"></canvas><div class="restore-progress"><span>Coat</span><div class="restore-meter"><i id="varnish-meter"></i></div><b id="varnish-percent">0%</b></div><div class="row"><button class="big-btn" id="varnish-stroke">Brush a stroke</button></div><p id="varnish-status" class="small" role="status">${first ? 'Draw the brush across the painting and lift it at the far edge. Let the strokes overlap a little, so no dull line is left between them.' : 'Long strokes, overlapping a little. Space or Brush a stroke lays the next one.'}</p><div class="row">${this.backButton()}</div></section>`, this.solid);
+    const doing = varnishPainting(document.querySelector<HTMLElement>('.varnish-step')!, img, { done: (notes) => this.finishStep(a, 'varnish', { notes }) });
+    this.stopAttempt = () => doing.stop();
+    this.bindBack();
+    document.querySelector<HTMLCanvasElement>('.varnish-board')?.focus({ preventScroll: true });
   }
 
   private detailScores(img: HTMLImageElement, cols: number, rows: number): number[] {

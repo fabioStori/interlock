@@ -94,6 +94,8 @@ body.right #hud { left: auto; right: 14px; }
 #tools button { flex: 1; padding: 5px 0; font-size: calc(12px * var(--ts, 1)); background: var(--quiet); color: var(--quiet-text); }
 #settings-panel { position: fixed; left: 14px; bottom: 48px; width: var(--hud); z-index: 6; background: var(--panel); color: var(--text); border: var(--panel-line, 0); border-radius: calc(var(--radius) * 1.2); padding: 10px 14px 12px; box-shadow: 0 6px 18px #0007; }
 body.right #settings-panel { left: auto; right: 14px; }
+/* taller than a short window with the largest words: it scrolls rather than run off the top */
+#settings-panel { max-height: calc(100dvh - 62px); overflow-y: auto; overscroll-behavior: contain; }
 #settings-panel h3 { margin: 0 0 4px; color: var(--head); font-size: calc(17px * var(--ts, 1)); }
 .settings { display: grid; gap: 10px; max-width: 380px; margin: 10px auto; text-align: left; font-size: calc(14px * var(--ts, 1)); }
 .slider { display: grid; grid-template-columns: 5.6em minmax(0, 1fr) 3.2em; gap: 8px; align-items: center; }
@@ -221,7 +223,7 @@ dl.plain dd { margin: 0; }
 .form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 14px; margin: 8px 0; text-align: left; }
 .form label { opacity: 1; font-size: calc(13px * var(--ts, 1)); min-width: 0; }
 .form label small { opacity: .75; }
-.form :is(select, input) { display: block; width: 100%; min-width: 0; font: inherit; font-size: calc(14px * var(--ts, 1)); font-weight: 400; color: var(--text); background: var(--inset); border: 2px solid #8889; border-radius: 6px; padding: 6px 8px; height: 35px; user-select: text; }
+.form :is(select, input) { display: block; width: 100%; min-width: 0; font: inherit; font-size: calc(14px * var(--ts, 1)); font-weight: 400; color: var(--text); background: var(--inset); border: 2px solid #8889; border-radius: 6px; padding: 6px 8px; height: calc(35px * var(--ts, 1)); user-select: text; }
 .form :is(option, optgroup) { background: var(--panel); color: var(--text); }
 .form :is(select, input):focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 fieldset.form { border: 0; padding: 0; min-width: 0; grid-template-columns: repeat(5, 1fr); gap: 6px; }
@@ -269,6 +271,8 @@ fieldset.form legend { font-size: calc(13px * var(--ts, 1)); padding: 0; margin-
 .wall .hung.empty { height: 92px; border: 3px dashed var(--slot2); display: grid; place-items: center; font-size: calc(30px * var(--ts, 1)); opacity: .6; }
 .mini { width: 128px; height: 80px; border-radius: 6px; object-fit: cover; display: block; flex: none; background: #0002; }
 .unlock { display: flex; align-items: center; gap: 16px; justify-content: center; background: var(--inset); border-radius: var(--radius); padding: 10px 16px; margin: 10px auto; width: fit-content; text-align: left; }
+/* in the narrow card beside a result, a new look stands its picture over its words */
+.result-card .unlock { flex-direction: column; text-align: center; gap: 8px; width: auto; max-width: 100%; }
 .unlock span { display: block; font-weight: 400; }
 .patches { text-align: left; max-width: 660px; margin: 0 auto 6px; }
 .patch { background: var(--inset); border-radius: var(--radius); padding: 10px 16px 8px; margin: 10px 0; }
@@ -315,6 +319,13 @@ body.calm .word { animation: fade 1s forwards !important; }
   .fan img { width: 124px; height: 92px; }
   .door .covered { height: 110px; }
 }
+
+/* the largest words: the column tightens as on a short window, so its buttons stay on screen beside a long boss plate */
+body.big-text #hud { gap: 6px; }
+body.big-text #formula-note { display: none; }
+body.big-text #ticket { padding: 6px 12px 7px; }
+body.big-text #plate { padding: 4px 12px 5px; }
+body.big-text :is(#chain, #restore-strip) { padding: 6px 12px 7px; }
 
 /* Tutorial and guide */
 #coach { position: fixed; left: calc((var(--l) + 100vw - var(--r)) / 2); bottom: 12px; translate: -50% 0; width: min(580px, 100vw - var(--l) - var(--r) - 30px); min-height: 86px; font-size: calc(15px * var(--ts, 1)); display: flex; align-items: center; gap: 16px; background: var(--paper); color: var(--ink); border: var(--line, 0); border-radius: 12px; padding: 9px 14px 9px 16px; font-weight: 400; box-shadow: var(--edge); z-index: 6; }

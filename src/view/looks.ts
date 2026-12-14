@@ -230,3 +230,10 @@ export function miniOf(id: LookId, palette: Palette = LOOKS[id].palette, seed = 
 }
 /** A strip of the colours, for choosing them. */
 export const swatches = (colors: Palette): string => `<span class="swatches">${colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
+
+/** The look's painting, sharp and undimmed, on a canvas of its own: the world the museum stands in. Null before a look is worn. */
+export function paintSharp(c: HTMLCanvasElement): { palette: Palette; key: string } | null {
+  if (!worn) return null;
+  paintOn(c, worn.look.id, worn.palette, worn.seed);
+  return { palette: worn.palette, key: `${worn.look.id}|${worn.palette.join()}|${worn.seed}` };
+}

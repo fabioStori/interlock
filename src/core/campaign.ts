@@ -74,8 +74,12 @@ export interface Save {
   rooms?: string[];
   /** The bosses it meets, so a change to the list of bosses leaves a campaign under way alone. */
   bosses?: string[];
-  /** The campaign for two. */
+  /** The old campaign for two, which only two played. */
   duo?: boolean;
+  /** A friend's challenge in each act, once a friend has joined. */
+  pair?: string[];
+  /** Saved while a friend played along. */
+  together?: boolean;
   /** Its challenge in each act, for two; for one, the bosses again. Saves from before the acts have none. */
   acts?: string[];
   /** How it began. */
@@ -158,8 +162,10 @@ export class Campaign {
   private used: number[] = [];
   private rerolls = 0;
   private bosses: Boss[];
-  /** The campaign for two. */
-  readonly duo: boolean;
+  /** The old campaign for two, begun by two and only ever played by two. */
+  readonly forTwo: boolean;
+  /** Two play it now: the campaign for two, or a friend who joined this campaign. */
+  duo: boolean;
   /** For two, the challenge of each act. */
   acts: Challenge[] = [];
   /** For two, played at one computer, where nothing can be hidden from either player. */
@@ -169,6 +175,7 @@ export class Campaign {
   constructor(seed: number, art: readonly Art[], pack?: Pack, rules: Rules = USUAL, collection = 'all', duo = false, oneScreen = false) {
     this.seed = seed;
     this.duo = duo;
+    this.forTwo = duo;
     this.oneScreen = oneScreen;
     this.art = art;
     this.rules = rules;
@@ -202,7 +209,7 @@ export class Campaign {
   }
   boss(i = this.index): Boss | null {
     const at = Math.min(i, STANDARD.length - 1), n = STANDARD.slice(0, at + 1).filter((p) => p.boss).length;
-    const b = this.bosses[n - 1]!;
+    const b = this.actBoss(n - 1)!;
     return STANDARD[at]!.boss ? this.asSeen(this.rules.encore && !this.duo ? encored(b) : b) : null;
   }
   /** At one computer, a boss for two that names a part no one can play there shows its other face. */
@@ -228,7 +235,9 @@ export class Campaign {
     return b ? gentle(b, this.early(i) ? EARLY_STRENGTH : this.strength(i)) : undefined;
   }
   /** The boss an ordinary painting practises for. */
-  ahead(i = this.index): Boss | null { const b = this.boss(i) ? undefined : this.bosses[this.early(i) ? 1 : this.act(i)]; return b ? this.asSeen(b) : null; }
+  ahead(i = this.index): Boss | null { const b = this.boss(i) ? undefined : this.actBoss(this.early(i) ? 1 : this.act(i)); return b ? this.asSeen(b) : null; }
+  /** Act `k`'s boss: a friend who joined meets the boss of the act's challenge, as two always did. */
+  private actBoss(k: number): Boss | undefined { return (this.duo && !this.forTwo && this.acts[k] ? bossOf(CHALLENGES[this.acts[k]!].boss) : null) ?? this.bosses[k]; }
   /** For two, what a painting asks of the pair. */
   duoAt(i = this.index, swap = false): DuoAt {
     const act = this.acts[this.act(i)] ?? 'halves';
@@ -412,6 +421,25 @@ export class Campaign {
   }
 
   /** Begins the campaign as a start: its tools come first, the paintbox fills the slots left, and its supplies go on top. */
+  /** A friend joins at the next painting: each act draws its challenge for two, once, and keeps it. Not mid-painting. */
+  together(oneScreen: boolean): void {
+    if (this.phase === 'level' || this.phase === 'done') return;
+    this.duo = true;
+    this.oneScreen = oneScreen;
+    if (!this.acts.length) this.acts = drawActs(makeRng(mix(this.seed, 7)), oneScreen);
+  }
+  /** The friend left: the campaign goes on for one. A painting under way keeps its progress, with the goal for one. */
+  alone(): void {
+    if (this.forTwo || !this.duo) return;
+    const c = this.canvas, mid = this.phase === 'level' && c, two = this.plan().goal, levels = this.levelsAt();
+    this.duo = false;
+    this.oneScreen = false;
+    if (!mid) return;
+    c.goal = Math.max(100, Math.round((c.goal * this.plan().goal) / Math.max(1, two) / 100) * 100);
+    if (this.levelsAt() !== levels) this.resume = null;
+  }
+  /** Sets the challenges a friend meets, without changing the bosses for one (tests and links). */
+  pairUp(acts: readonly Challenge[]): void { this.acts = [...acts]; }
   useStart(id: StartId): void {
     const s = startOf(id);
     if (!s || this.start) return;
@@ -425,7 +453,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.duo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, bosses: this.bosses.map((b) => b.id), ...(this.forTwo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id), ...(this.acts.length ? { pair: this.acts } : {}), ...(this.duo ? { together: true } : {}) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -457,6 +485,7 @@ export class Campaign {
       const shelves = (copy.shelves ?? []).filter((x) => SHELVES[x]), shelf = copy.shelf && SHELVES[copy.shelf] ? copy.shelf : null;
       // Bosses at paintings 4 and 7 grew a size with the acts: a level left there starts its painting again on the new canvas.
       if (!s.duo && !s.acts && s.phase === 'level' && s.canvas?.shape === 'rect' && STANDARD[s.index]!.boss && s.index < STANDARD.length - 1) copy.resume = null;
+      if (!s.duo && Array.isArray(s.pair) && s.pair.length === ACT_ENDS.length && s.pair.every(isChallenge)) { c.acts = s.pair as Challenge[]; c.duo = s.together === true; }
       if (copy.levels === 1 || copy.levels === 2) c.levelCount = copy.levels;
       if (typeof copy.step === 'number' && copy.step >= 0 && copy.step <= TOP_STEP) c.step = Math.round(copy.step);
       if (copy.packed === true) c.packed = true;

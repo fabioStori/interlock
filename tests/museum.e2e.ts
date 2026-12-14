@@ -22,36 +22,38 @@ const phone = (browser: import('@playwright/test').Browser) => browser.newContex
 const thing = (page: Page, id: string) => page.locator(`[data-thing="${id}"]`);
 async function into(page: Page, room: string, name: string): Promise<void> {
   if (await page.locator('#museum-world.inside').count()) await page.click('#museum-whole'); // from the whole building, as a player would
+  await page.focus(`[data-enter="${room}"]`); // a storey above or below the screen comes into view, as with the keyboard or a drag
   await page.click(`[data-enter="${room}"]`, { position: { x: 6, y: 6 } }); // the corner: things stand over the middle
   await expect(page.locator('.museum-title')).toHaveText(name);
+  await expect(page.locator('.bld')).not.toHaveClass(/glide/); // the camera has settled before anything in the room is clicked
 }
 const wallOf = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('interlock.museum2') ?? '{}') as { salon?: (string | null)[] }).salon ?? []);
 
-test('a new museum is small: the hall and studio, scaffolding for the great hall, and nothing upstairs', async ({ page }) => {
+test('a new museum is small: the cellar, the hall and the studio, and the great hall under a sheet on top', async ({ page }) => {
   await page.setViewportSize(DESK);
   await open(page);
   await expect(page.locator('.museum-title')).toHaveText('Your museum');
-  await expect(page.locator('.room:not(.room-sheet)')).toHaveCount(2);
-  await expect(page.locator('[data-enter="sheet-ground"]')).toHaveCount(1);
-  await expect(page.locator('.storey[data-floor="1"] .room')).toHaveCount(0);
+  await expect(page.locator('.storey')).toHaveCount(4);
+  await expect(page.locator('.storey:not(.room-sheet)')).toHaveCount(3);
+  await expect(page.locator('[data-enter="sheet"]')).toHaveCount(1);
   await expect(page.locator('.museum-box')).toHaveText('Box 0');
-  await into(page, 'sheet-ground', 'The great hall, to build');
+  await into(page, 'sheet', 'The great hall, to build');
   await thing(page, 'build:salon').click();
   await expect(page.locator('.museum-toast')).toContainText('holds 0 of the 20');
   await page.click('#museum-whole');
   await expect(page.locator('.museum-title')).toHaveText('Your museum');
 });
 
-test('goes into the studio, restores at the table, and steps back out with Escape', async ({ page }) => {
+test('goes down to the cellar, restores at the bench, and steps back out with Escape', async ({ page }) => {
   await page.setViewportSize(DESK);
   await open(page);
-  await into(page, 'studio', 'The studio');
+  await into(page, 'cellar', 'Restoration');
   await expect(thing(page, 'table')).toContainText('1 ready');
   await thing(page, 'table').click();
   await expect(page.locator('.restore-room')).toBeVisible();
   await page.click('#restore-back');
   await expect(page.locator('#overlay')).toBeHidden();
-  await expect(page.locator('.museum-title')).toHaveText('The studio');
+  await expect(page.locator('.museum-title')).toHaveText('Restoration');
   await page.keyboard.press('Escape');
   await expect(page.locator('.museum-title')).toHaveText('Your museum');
   await page.keyboard.press('Escape'); // the museum is the start: nothing to leave to
@@ -88,15 +90,12 @@ test('Restoration opens only at the table now', async ({ page }) => {
   await page.click('#hall'); // the gallery catalogue, at the desk
   await page.locator('[data-label="irises"]').click();
   await expect(page.locator('#restore-label')).toHaveCount(0);
-  await expect(page.locator('#card')).toContainText('at the studio table in the Museum');
+  await expect(page.locator('#card')).toContainText('at the bench in the museum’s cellar');
 });
 
-test('a won collection has its room, upstairs by the stairs, with a plaque', async ({ page }) => {
+test('a won collection has its room, a storey of its own, with a plaque', async ({ page }) => {
   await page.setViewportSize(DESK);
   await open(page, { won: ['blue'], hung: { irises: 'gold', sunflowers: 'patched', 'great-wave': 'gold' } });
-  await into(page, 'hall', 'Entrance hall');
-  await thing(page, 'stairs-up').click();
-  await expect(page.locator('.museum-title')).toHaveText('The upper landing');
   await into(page, 'room:blue', 'Blue');
   await page.locator('[data-thing="plaque:blue"]').click();
   await expect(page.locator('#card h2')).toHaveText('Blue');
@@ -142,7 +141,7 @@ test('the museum is the start: each way to play is a thing in it, and a card lef
     await open(page);
     await expect(page.locator('#card h1')).toHaveCount(0);
     await expect(page.locator('#campaign')).toContainText('Start a campaign');
-    for (const [id, tag] of [['#arcade', 'Arcade'], ['#daily', 'Daily'], ['#duo', 'Two players'], ['#custom', 'Custom'], ['#learn', 'Tutorial'], ['#patches', 'News']]) await expect(page.locator(id)).toContainText(tag);
+    for (const [id, tag] of [['#arcade', 'Arcade'], ['#daily', 'Daily'], ['#duo', 'A friend joins'], ['#custom', 'Custom'], ['#learn', 'Tutorial'], ['#patches', 'News']]) await expect(page.locator(id)).toContainText(tag);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(onPhone ? PHONE.width : DESK.width);
     await page.click('#patches');
     await expect(page.locator('#card h2')).toHaveText('Patch notes');
@@ -160,7 +159,7 @@ test('the museum is the start: each way to play is a thing in it, and a card lef
 test('the donation box builds the great hall, and a painting hangs on its high row', async ({ page }) => {
   await page.setViewportSize(DESK);
   await open(page, { museum: { box: 25 } });
-  await into(page, 'sheet-ground', 'The great hall, to build');
+  await into(page, 'sheet', 'The great hall, to build');
   await thing(page, 'build:salon').click();
   await expect(page.locator('.museum-title')).toHaveText('The great hall');
   await expect(page.locator('.museum-box')).toHaveText('Box 5');
@@ -171,8 +170,8 @@ test('the donation box builds the great hall, and a painting hangs on its high r
   await expect(page.locator('#overlay')).toBeHidden();
   expect((await wallOf(page))[15]).toBe('irises');
   await expect(thing(page, 'slot:15')).toHaveAttribute('aria-label', /Change the painting: Irises/);
-  // the lecture corner is next, upstairs
-  await expect(page.locator('[data-enter="sheet-upper"]')).toHaveCount(1);
+  // the lecture corner is next, under the sheet on top
+  await expect(page.locator('[data-thing="build:lecture"]')).toHaveCount(1);
 });
 
 test('on a phone, a painting beside one by the same painter is joined to it, and can be taken down again', async ({ browser }) => {
@@ -250,4 +249,34 @@ test('the lectern in the lecture corner gives a rehearsal talk: the choices are 
     await expect(page.locator('.museum-title')).toHaveText('The lecture corner');
     await context.close();
   }
+});
+
+test('Furnish in a room: decor bought from the box stands in it, and the room is done up a level', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await open(page, { museum: { box: 60 } });
+  await into(page, 'hall', 'Entrance hall');
+  await page.click('#museum-furnish');
+  await expect(page.locator('#card h2')).toHaveText('Entrance hall');
+  await page.click('[data-decor="hall-bust"]');
+  await expect(page.locator('[data-decor="hall-bust"]')).toContainText('In the room');
+  await expect(page.locator('[data-decor="hall-bust"]')).toBeDisabled();
+  await page.click('[data-level="2"]');
+  await expect(page.locator('[data-level="3"]')).toBeDisabled(); // 60 − 20 − 30 leaves 10, short of the third level
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.museum2') ?? '{}'));
+  expect(saved).toMatchObject({ box: 10, decor: ['hall-bust'], levels: { hall: 2 } });
+  await page.click('#back');
+  await expect(page.locator('#overlay')).toBeHidden();
+  await expect(page.locator('.museum-box')).toHaveText('Box 10');
+});
+
+test('Henry’s crate in the attic opens once: his painting comes out and the crate stays open', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await open(page, { museum: { box: 0, built: ['salon', 'lecture', 'attic'] } });
+  await into(page, 'attic', 'The attic');
+  await thing(page, 'crate').click();
+  await expect(page.locator('#card h2')).toHaveText('Henry’s crate');
+  await page.click('#back');
+  await expect(page.locator('#overlay')).toBeHidden();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.museum2') ?? '{}').crate)).toBeTruthy();
+  await expect(thing(page, 'crate')).toHaveCount(0); // open, it is part of the room, not a thing to click
 });

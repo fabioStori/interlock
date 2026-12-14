@@ -23,7 +23,7 @@ for (const [w, h, label, mobile] of [[1280, 720, 'desktop', false], [390, 844, '
     expect(file.suggestedFilename()).toMatch(/^interlock-play-\d{4}-\d{2}-\d{2}\.json$/);
     const record = JSON.parse(readFileSync((await file.path())!, 'utf8'));
     expect(record.game).toBe('Interlock');
-    expect(record.version).toMatch(/^v0\.\d+$/);
+    expect(record.version).toMatch(/^v\d+\.\d+$/);
     expect(record.campaigns).toHaveLength(1);
     expect(record.campaigns[0].score).toBe(41000);
     expect(record.paintings[0].score).toBe(7200);

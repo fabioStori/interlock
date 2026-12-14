@@ -1,12 +1,13 @@
-// The campaign for two: finding each other, the doors, the paintings, the results and the shop, on both devices.
-// The host keeps the campaign and decides; the guest is shown it, and asks for what its player chooses.
+// A friend joins a campaign: finding each other, the doors, the paintings, the results and the shop, on both devices.
+// The host keeps the campaign, its own one, and decides; the guest is shown it, and asks for what its player chooses.
+// The old campaigns for two, saved apart, are offered once to finish.
 import { marksOn } from './settings';
 import { sounds } from './audio/sounds';
 import { sitting, type Host, type ShopAsk } from './campaign-ui';
-import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standingHtml, startsHtml, tipHtml, wallLabel } from './cards';
+import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel } from './cards';
 import { Campaign, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
-import { DIFFICULTIES, difficultyOf, isDifficulty, PRESETS, type DifficultyId } from './core/difficulty';
+import { difficultyOf, stepName } from './core/difficulty';
 import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, creditLine, type DuoAt, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, swappable } from './core/duo';
 import { lessonHtml, lessonsAt, nameTag, newRules, tagged, type Fresh } from './duo-lessons';
 import { booster, curio, SHELVES, type Boss, type ShelfId } from './core/items';
@@ -19,15 +20,17 @@ import { bindKeys, keysHtml } from './keys';
 import { levelOver, paintingOver, snapshot, step } from './levels';
 import { cleanCode, netHost, netJoin, newCode, qrSvg, tabHost, tabJoin, type Link, type Room } from './net';
 import * as ask from './params';
-import { bossDown, hang, keepPast, letterAfterCampaign, openPresets, paintbox, store, stored, winIn } from './store';
+import { bossDown, hang, keepPast, letterAfterCampaign, readSave, store, stored, winIn, writeSave } from './store';
 import { dayKey } from './core/daily';
-import { isStart, startOf, type StartId } from './core/starts';
+import { startOf } from './core/starts';
 import { commissioned, commissionHtml, commissionResult, extrasFor } from './twists-ui';
 import { themeOf } from './view/finale';
+import { stageWall } from './view/gallery-wall';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 
 const $ = (id: string) => document.getElementById(id)!;
-const SAVE = 'interlock.duo', NAMES = 'interlock.duo.names', LEVEL = 'interlock.duo.level', START = 'interlock.duo.start';
+/** SAVE: an old campaign for two, kept only until it is finished. SWAP: the painting of the campaign whose parts the pair swapped. */
+const SAVE = 'interlock.duo', NAMES = 'interlock.duo.names', SWAP = 'interlock.duo.swap';
 /** Seconds in which the other player can undo a buy. */
 const DUO_ON: ReadonlySet<TwistId> = new Set(DUO_TWISTS);
 const ASKS = new Set<string>(['buy', 'shelf', 'take', 'sell', 'polish', 'counter', 'reroll', 'move', 'undo', 'ready']);
@@ -43,7 +46,7 @@ const tab = () => ask.text('duo') === 'tab';
 /** `swap`: the painting whose parts the pair swapped before it began. */
 interface DuoSave { camp: Save; swap?: number }
 /** What the campaign for two needs of the page, beyond what a campaign does. */
-export interface DuoHost extends Host { drawCards: () => void; pause: (on: boolean) => void }
+export interface DuoHost extends Host { drawCards: () => void; pause: (on: boolean) => void; /** The saved campaign, alone, or a new one. */ campaign: () => void }
 
 /** A tool's or supply's name, for the Undo button. */
 const itemName = (kind: 'curio' | 'booster', id: string): string => (kind === 'curio' ? curio(id) : booster(id))?.name ?? 'an item';
@@ -86,6 +89,10 @@ export class DuoUi {
   private welcomed = false;
   /** The painting whose parts were swapped, or -1. */
   private swapAt = -1;
+  /** An old campaign for two is being finished, saved apart. */
+  private legacy = false;
+  /** The guest: a painting was met together this time, for the letters and the doors. */
+  private metHere = false;
 
   constructor(host: DuoHost) { this.host = host; }
 
@@ -101,57 +108,58 @@ export class DuoUi {
     return { me: cleanName(n.me, DEFAULT_NAMES[0]), friend: cleanName(n.friend, DEFAULT_NAMES[1]) };
   }
 
-  /** Names, a saved campaign, and how the two play: on one computer, or on two devices. */
-  setup(): void {
+  /** The campaign saved on this device, if a friend can join it now: between paintings. */
+  private mine(): Campaign | null {
+    try { const c = Campaign.fromJSON(readSave(), this.host.art); return c && !c.forTwo ? c : null; } catch { return null; }
+  }
+
+  /** The front door: a friend joins the saved campaign, on this computer or another device; or this device joins a friend's. `old`: an old campaign for two, being finished. */
+  setup(old: { save: DuoSave; c: Campaign } | null = null): void {
     this.end();
     document.body.classList.add('title');
-    const n = this.names(), saved = this.saved(), levels = DIFFICULTIES.filter((d) => d.id !== 'own');
-    let level = this.level();
-    this.host.card(`<h2>Two players</h2>
-      <p>A campaign of ${STANDARD.length} paintings for two, with one goal for the pair. Each painting asks something of you: corners of your own, one sorting while the other fits, a lamp and a pair of hands. The parts swap every painting, and either of you can swap them before a painting starts.</p>
+    const n = this.names(), saved = old ? null : this.saved(), c = old ? null : this.mine(), at = (k: Campaign) => `painting ${k.nextUp + 1} of ${STANDARD.length}`;
+    if (saved) { this.offer(saved); return; }
+    const between = !!old || (!!c && (c.phase === 'choice' || c.phase === 'shop'));
+    const why = old ? `<p>Finishing your campaign for two: ${at(old.c)}. It is not kept once it ends.</p>`
+      : !c ? '<p>A friend joins your campaign. Begin one first: your friend can join it before any painting.</p>'
+      : !between ? `<p>Your campaign is in the middle of ${at(c)}. Finish it alone, and your friend can join at the next doors or shop.</p>`
+      : `<p>Your campaign, at ${at(c)}, goes on with a friend: one goal for the pair, and each painting asks something of the two of you, such as corners of your own, or one sorting while the other fits. One purse in the shop. Either of you can stop between paintings, and the campaign goes on alone.</p>`;
+    const modes = between ? `
+        <button class="mode main" id="one-pc"><b>On this computer</b><span>One plays with the mouse, the other with W A S D and J K L</span></button>
+        <button class="mode" id="host-net"><b>On another device</b><span>Shows a code for your friend’s device</span></button>`
+      : `<button class="mode main" id="mine"><b>${c ? `Go on with ${at(c)}` : 'Begin a campaign'}</b><span>Alone for now</span></button>`;
+    this.host.card(`<h2>A friend joins</h2>${why}
       <div class="duo-names"><label>Your name <input id="me" maxlength="16" value="${esc(n.me)}" autocomplete="off" spellcheck="false"></label>
-        <label>Second player <small>one computer only</small> <input id="friend" maxlength="16" value="${esc(n.friend)}" autocomplete="off" spellcheck="false"></label></div>
-      ${saved ? `<label class="check"><input type="checkbox" id="saved" checked> Continue the saved campaign: painting ${saved.c.nextUp + 1} of ${STANDARD.length}</label>` : ''}
-      <div class="duo-levels" ${saved ? 'hidden' : ''}><h3>Difficulty <small>for a new campaign; on two devices, the host’s</small></h3>
-        <div class="stocks four">${levels.map((d) => `<button class="stock level" data-level="${d.id}" aria-pressed="${d.id === level}"><span><b>${d.name}</b><small>${d.text}</small></span></button>`).join('')}</div>
-        <h3>How you begin <small>tools and a rule for the whole campaign, shared by both; on two devices, the host’s</small></h3>${startsHtml(this.startPick(), { open: openPresets().map((s) => s.id), owned: paintbox() })}</div>
-      <div class="row modes duo-modes">
-        <button class="mode main" id="one-pc"><b>One computer</b><span>One plays with the mouse, the other with W A S D and J K L</span></button>
-        <button class="mode" id="host-net"><b>Two devices: host</b><span>Opens a game, with a code for the other device</span></button>
-        <button class="mode" id="join-net"><b>Two devices: join</b><span>Type the code shown on the host’s screen</span></button></div>
-      <details class="how"><summary>Keys for the second player</summary>${keysHtml()}</details>
+        ${between ? `<label>Second player <small>this computer only</small> <input id="friend" maxlength="16" value="${esc(n.friend)}" autocomplete="off" spellcheck="false"></label>` : ''}</div>
+      <div class="row modes duo-modes">${modes}
+        <button class="mode" id="join-net"><b>Join a friend</b><span>Type the code shown on your friend’s screen</span></button></div>
+      ${between ? `<details class="how"><summary>Keys for the second player</summary>${keysHtml()}</details>` : ''}
       <div class="row"><button class="quiet" id="home">Museum</button><button class="quiet" data-guide>Guide</button></div>`);
-    bindKeys($('card'));
+    if (between) bindKeys($('card'));
     const read = () => {
-      const got = { me: cleanName(($('me') as HTMLInputElement).value, DEFAULT_NAMES[0]), friend: cleanName(($('friend') as HTMLInputElement).value, DEFAULT_NAMES[1]) };
+      const f = document.getElementById('friend') as HTMLInputElement | null;
+      const got = { me: cleanName(($('me') as HTMLInputElement).value, DEFAULT_NAMES[0]), friend: f ? cleanName(f.value, DEFAULT_NAMES[1]) : this.names().friend };
       store(NAMES, got);
       return got;
     };
-    const resume = () => (saved && (document.getElementById('saved') as HTMLInputElement | null)?.checked ? saved.save : null);
-    const box = document.getElementById('saved') as HTMLInputElement | null, row = $('card').querySelector<HTMLElement>('.duo-levels')!;
-    if (box) box.onchange = () => { row.hidden = box.checked; };
-    for (const b of row.querySelectorAll<HTMLElement>('[data-level]')) b.onclick = () => {
-      level = b.dataset.level as Exclude<DifficultyId, 'own'>;
-      store(LEVEL, level);
-      for (const o of row.querySelectorAll('[data-level]')) o.setAttribute('aria-pressed', String(o === b));
-      sounds.pick();
-    };
-    for (const b of row.querySelectorAll<HTMLElement>('[data-start]')) b.onclick = () => {
-      store(START, isStart(b.dataset.start) ? b.dataset.start : null);
-      for (const o of row.querySelectorAll('[data-start]')) o.setAttribute('aria-pressed', String(o === b));
-      sounds.pick();
-    };
-    $('one-pc').onclick = () => { const g = read(); this.oneComputer(g.me, g.friend, resume()); };
-    $('host-net').onclick = () => { const g = read(); void this.hostNet(g.me, resume()); };
+    if (between) {
+      $('one-pc').onclick = () => { const g = read(); this.oneComputer(g.me, g.friend, old?.save ?? null); };
+      $('host-net').onclick = () => { const g = read(); void this.hostNet(g.me, old?.save ?? null); };
+    } else $('mine').onclick = () => { read(); this.host.campaign(); };
     $('join-net').onclick = () => { const g = read(); this.joinCard(g.me); };
     $('home').onclick = () => this.host.title();
-    $('one-pc').focus();
+    $(between ? 'one-pc' : 'mine').focus();
   }
 
-  /** The difficulty chosen for a new campaign. */
-  private level(): Exclude<DifficultyId, 'own'> { const v = stored<unknown>(LEVEL, 'studio'); return isDifficulty(v) && v !== 'own' ? v : 'studio'; }
-  /** The preset chosen for a new campaign, if it is open to the host. */
-  private startPick(): StartId | null { const v = stored<unknown>(START, null); return isStart(v) && openPresets().some((s) => s.id === v) ? v : null; }
+  /** An old campaign for two, saved apart: offered once to finish, then let go. */
+  private offer(saved: { save: DuoSave; c: Campaign }): void {
+    this.host.card(`<h2>Your campaign for two</h2>
+      <p>A campaign for two is saved here, at painting ${saved.c.nextUp + 1} of ${STANDARD.length}. Two players now play your own campaign, a friend joining it; this one can be finished first, and is not kept after.</p>
+      <div class="row"><button class="quiet" id="drop">Let it go</button><button class="big-btn" id="go">Finish it</button></div>`);
+    $('drop').onclick = () => { store(SAVE, null); this.setup(); };
+    $('go').onclick = () => this.setup(saved);
+    $('go').focus();
+  }
 
   /** Both at one computer: the mouse is the first player, the keys the second. */
   oneComputer(me = this.names().me, friend = this.names().friend, resume: DuoSave | null = null): void {
@@ -186,7 +194,7 @@ export class DuoUi {
     if (this.session) return; // the guest is already here
     const code = room.code, link = `${location.origin}${location.pathname}?join=${code}${tab() ? '&duo=tab' : ''}`;
     this.host.card(`<h2>Two devices</h2>
-      <p>On the other device, open the game, choose <b>Two players</b>, then <b>Two devices: join</b>, and type this code:</p>
+      <p>On your friend’s device, open the game, go to the museum’s front door, choose <b>A friend joins</b>, then <b>Join a friend</b>, and type this code:</p>
       <p class="code" aria-label="Code ${code.split('').join(' ')}">${code}</p>
       <div class="qr" aria-hidden="true"></div>
       <p>Or open this link there: <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link)}</a></p>
@@ -259,18 +267,22 @@ export class DuoUi {
 
   // ---- the campaign, kept by the host
 
-  private start(resume: DuoSave | null): void {
+  /** The host: the saved campaign, played together from here; `old`, an old campaign for two to finish. */
+  private start(old: DuoSave | null): void {
     let c: Campaign | null = null;
-    try { c = resume ? Campaign.fromJSON(resume.camp, this.host.art) : null; } catch { c = null; }
-    this.swapAt = c?.duo && typeof resume?.swap === 'number' ? resume.swap : -1;
-    if (!c?.duo) {
-      c = new Campaign(seed(), this.host.art, undefined, { ...PRESETS[this.level()] }, 'all', true, this.one);
+    try { c = old ? Campaign.fromJSON(old.camp, this.host.art) : null; } catch { c = null; }
+    this.legacy = !!c?.forTwo;
+    if (!this.legacy) c = ask.text('auto') === 'duo' ? null : this.mine();
+    if (!c) { // `?auto=duo`: a campaign begins at once
+      c = new Campaign(seed(), this.host.art);
       const acts = ask.actsAsked();
-      if (acts) c.useActs(acts);
-      const begin = this.startPick();
-      if (begin) c.useStart(begin);
+      if (acts) c.pairUp(acts);
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
     }
+    c.together(this.one);
+    if (!c.duo) { this.end(); this.host.campaign(); return; } // mid-painting: finished alone first
+    const sw = stored<{ seed?: unknown; index?: unknown } | null>(SWAP, null);
+    this.swapAt = this.legacy ? (typeof old?.swap === 'number' ? old.swap : -1) : sw && sw.seed === c.seed && typeof sw.index === 'number' ? sw.index : -1;
     this.c = c;
     this.undos = [];
     this.ready = [false, false];
@@ -280,7 +292,25 @@ export class DuoUi {
   private save(): void {
     const s = this.session, c = this.c;
     if (!s || s.guest || !c) return;
-    store(SAVE, c.phase === 'done' ? null : { camp: clone(c.toJSON()), ...(this.swapAt === c.index ? { swap: c.index } : {}) });
+    if (this.legacy) { store(SAVE, c.phase === 'done' ? null : { camp: clone(c.toJSON()), ...(this.swapAt === c.index ? { swap: c.index } : {}) }); return; }
+    writeSave(c.phase === 'done' ? null : clone(c.toJSON()));
+    store(SWAP, this.swapAt === c.index && c.phase !== 'done' ? { seed: c.seed, index: c.index } : null);
+  }
+  /** The host: the friend goes, and the campaign goes on alone from here. */
+  private alone(): void {
+    const c = this.c;
+    if (!c || this.legacy) return;
+    c.alone();
+    this.save();
+    this.end();
+    this.host.campaign();
+  }
+  /** Play on alone, beside Save and quit: on the host, between paintings. */
+  private aloneButton(): void {
+    const s = this.session, quit = document.getElementById('quit');
+    if (!s || s.guest || this.legacy || !quit || document.getElementById('alone')) return;
+    quit.insertAdjacentHTML('afterend', '<button class="quiet" id="alone" title="Your friend goes; the campaign goes on with you alone">Play on alone</button>');
+    $('alone').onclick = () => this.alone();
   }
   /** The campaign as it stands, to send. */
   private snap(): Save { return clone(this.c!.toJSON()); }
@@ -329,6 +359,7 @@ export class DuoUi {
     const quit = $('quit');
     quit.textContent = s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit';
     quit.onclick = () => this.leave();
+    this.aloneButton();
     this.bindSwap();
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-door]')) b.onclick = () => {
       const i = Number(b.dataset.door);
@@ -652,7 +683,7 @@ export class DuoUi {
     const got = this.outcome, r = this.round;
     if (!got || !this.animDone || !r || !this.art) return;
     this.outcome = null;
-    if (got.o.met) hang(this.art.id, got.o.gold ? 'gold' : 'patched');
+    if (got.o.met) { hang(this.art.id, got.o.gold ? 'gold' : 'patched'); this.metHere = true; }
     this.host.view.after(0.3, () => this.result(got.o, got.goal));
   }
 
@@ -665,6 +696,7 @@ export class DuoUi {
     if (o.met && boss) bossDown(); // a boss beaten counts on each device, for the paintbox points and the looks
     if (o.lost || o.won) { this.over(o, goal, told, advice); return; }
     this.host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, r), null, o.met && boss ? boss.name : null, advice, told));
+    stageWall();
     this.host.show(c.run, 'duo');
     $('go').onclick = () => this.shop();
     $('go').focus();
@@ -679,29 +711,24 @@ export class DuoUi {
   /** The seed of the campaign last counted here, so a card shown again does not count it twice. */
   private counted = -1;
   private over(o: Outcome, goal: number, told: string, advice: string | null): void {
-    const c = this.c!, s = this.session!, met = c.gallery.filter((h) => h.met !== false), gold = met.filter((h) => h.gold).length, theme = collection(c.collection);
+    const c = this.c!, met = c.gallery.filter((h) => h.met !== false), gold = met.filter((h) => h.gold).length, theme = collection(c.collection);
     let first = false;
     if (this.counted !== c.seed) {
       this.counted = c.seed;
       letterAfterCampaign();
-      keepPast({ day: dayKey(new Date()), collection: theme.id, begun: c.start ?? 'bare', rules: `${difficultyOf(c.rules).name}, for two`, reached: met.length, won: !!o.won, score: c.score, tools: [...c.run.curios] });
+      keepPast({ day: dayKey(new Date()), collection: theme.id, begun: c.start ?? 'bare', rules: `${c.step !== null && !c.forTwo ? stepName(c.step) : difficultyOf(c.rules).name}, ${c.forTwo ? 'for two' : 'with a friend'}`, reached: met.length, won: !!o.won, score: c.score, tools: [...c.run.curios] });
       first = !!o.won && !!theme.tag && winIn(theme.id);
     }
     const counts = `<p class="which">Counted on this device just as a campaign alone: the paintings hung go to your gallery, the pieces placed to your restoration steps, the bosses beaten to your paintbox points${o.won && theme.tag ? ', and the collection won to the Exhibition' : ''}. The mail may bring a letter, and the museum opens its doors. It is listed among your past campaigns.</p>${first ? `<div class="unlock big"><div><b>Collection won: ${esc(theme.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}`;
     const wall = `<div class="wall">${met.map((h) => { const a = c.art.find((x) => x.id === h.id); return a ? `<figure class="hung ${h.gold ? 'gold' : 'patched'}"><img src="${this.host.base}${a.file}" alt="${esc(a.title)}"></figure>` : ''; }).join('')}</div>`;
     const text = o.won
       ? `${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.`
-      : `${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign for two ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.`;
+      : `${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.`;
     if (o.won) sounds.target();
     this.host.card(`<h2>${o.won ? 'The gallery is complete!' : `${num(Math.max(1, goal - o.score))} short`}</h2>${routeHtml(c)}<p>${text}</p>${advice ? tipHtml(advice) : ''}${told}${wall}${counts}
-      <div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">New campaign for two</button></div>`);
+      <div class="row"><button class="big-btn" id="home">Museum</button></div>`);
     $('home').onclick = () => this.leave();
-    $('go').onclick = () => {
-      if (!s.guest) { this.start(null); return; }
-      s.send({ t: 'ask', what: 'again', value: '' });
-      $('go').textContent = `Asked ${s.names[0]}`;
-    };
-    $('go').focus();
+    $('home').focus();
   }
 
   // ---- the shop: one purse, as much as you like, and Undo for a slip
@@ -747,6 +774,7 @@ export class DuoUi {
     if (!s) return;
     const quit = document.getElementById('quit');
     if (quit) quit.textContent = s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit';
+    this.aloneButton();
     document.getElementById('undo')?.addEventListener('click', () => this.shopAsk('undo', ''));
   }
 
@@ -891,7 +919,6 @@ export class DuoUi {
     if (m.what === 'read') { if (/^\d+$/.test(m.value)) this.otherRead(Number(m.value), null); }
     else if (m.what === 'swap') { if (m.value === String(c.index)) this.swapParts(); }
     else if (m.what === 'door') { if (c.phase === 'choice' && /^\d$/.test(m.value)) this.pick(Number(m.value)); }
-    else if (m.what === 'again') { if (c.phase === 'done') this.start(null); }
     else if (ASKS.has(m.what)) this.shopAct(1, m.what, m.value);
   };
 
@@ -917,13 +944,16 @@ export class DuoUi {
   private gone = (): void => {
     const s = this.session;
     if (!s) return;
-    if (!s.saidBye && s.link && this.c && this.c.phase !== 'done' && this.code) { if (s.guest) this.rejoin(); else this.wait(); return; }
-    const other = s.names[1 - s.me] ?? 'The other player', hosting = !s.guest && !!this.c && this.c.phase !== 'done';
+    if (this.c?.phase === 'done') { if (!this.outcome) this.end(); return; } // the last card stays up
+    if (!s.saidBye && s.link && this.c && this.code) { if (s.guest) this.rejoin(); else this.wait(); return; }
+    const other = s.names[1 - s.me] ?? 'The other player', hosting = !s.guest && !!this.c, legacy = this.legacy;
     this.host.stop();
     this.end();
     document.body.classList.add('title');
-    this.host.card(`<h2>${esc(other)} left</h2><p>Or the connection dropped.</p><p>${hosting ? 'The campaign is saved on this device. Choose <b>Two players</b> and continue it to pick it up again.' : 'The campaign is kept on the host’s device.'}</p><div class="row"><button class="big-btn" id="home">Museum</button></div>`);
+    const goOn = hosting && !legacy;
+    this.host.card(`<h2>${esc(other)} left</h2><p>Or the connection dropped.</p><p>${goOn ? 'Your campaign is saved, and goes on alone from here. A friend can join again at the museum’s front door.' : hosting ? 'The campaign for two is saved on this device; finish it from the museum’s front door.' : 'The campaign is kept on your friend’s device.'}</p><div class="row"><button class="${goOn ? 'quiet' : 'big-btn'}" id="home">Museum</button>${goOn ? '<button class="big-btn" id="go">Go on alone</button>' : ''}</div>`);
     $('home').onclick = () => this.host.title();
+    if (goOn) { $('go').onclick = () => this.host.campaign(); $('go').focus(); }
   };
 
   /** The host: the guest dropped out. The painting is paused, and the room stays open under the same code. */
@@ -982,7 +1012,7 @@ export class DuoUi {
       try { link = await (tab() ? tabJoin(code) : netJoin(code)); } catch {
         if (t !== this.token) return;
         if (Date.now() < until) { setTimeout(() => { if (t === this.token) void attempt(); }, 2000); return; }
-        this.host.card(`<h2>${esc(other)} could not be reached</h2><p>The campaign is kept on ${esc(other)}’s device. When ${esc(other)} opens a game for two again, join with the new code to go on.</p><div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">Try again</button></div>`);
+        this.host.card(`<h2>${esc(other)} could not be reached</h2><p>The campaign is kept on ${esc(other)}’s device. When ${esc(other)} opens the front door for a friend again, join with the new code to go on.</p><div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">Try again</button></div>`);
         $('home').onclick = () => this.host.title();
         $('go').onclick = () => { this.code = code; this.joinCard(me, code); };
         return;
@@ -999,11 +1029,15 @@ export class DuoUi {
   /** Back to the museum; the campaign stays saved on the host. */
   leave(): void { this.host.title(); }
 
-  /** Closes everything of the campaign for two. Safe to call at any time. */
+  /** Closes everything of the game together. Safe to call at any time. */
   end(): void {
     this.token++;
     this.undos = [];
     const s = this.session;
+    // the guest's museum: a painting met together opens the doors and may bring a letter, as a campaign does
+    if (s?.guest && this.metHere && this.counted !== this.c?.seed) letterAfterCampaign();
+    this.metHere = false;
+    this.legacy = false;
     this.session = null;
     s?.close(); // says goodbye first, then the room shuts
     this.room?.close();

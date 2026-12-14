@@ -17,6 +17,7 @@ import { Round, type LevelEnd } from './core/round';
 import { BOOSTER_SLOTS, CURIO_SLOTS, SITTING, SITTING_PRICE, type Run } from './core/run';
 import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
+import { stageWall } from './view/gallery-wall';
 import * as ask from './params';
 import { bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave, letterAfterCampaign } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
@@ -72,6 +73,8 @@ export interface Host {
   museum: () => void;
   /** Runs one thing at a time, so a double click cannot start two. */
   once: (job: () => Promise<void>) => void;
+  /** A friend joins the saved campaign, from its doors or its shop. */
+  join?: () => void;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -86,7 +89,27 @@ export class CampaignUi {
 
   constructor(host: Host) { this.host = host; }
 
-  saved(): Campaign | null { return Campaign.fromJSON(readSave(), this.host.art); }
+  /** The saved campaign, played alone: a friend who played along has left. */
+  saved(): Campaign | null { const c = Campaign.fromJSON(readSave(), this.host.art); c?.alone(); return c; }
+  /** Asked on the pause card: a friend joins at the next doors or shop. */
+  friendNext = false;
+  /** A friend joins now, between paintings: the campaign is saved and handed over. */
+  private friend(): boolean {
+    const c = this.c;
+    if (!this.friendNext || !c || !this.host.join || (c.phase !== 'choice' && c.phase !== 'shop')) return false;
+    this.friendNext = false;
+    this.save();
+    this.c = null;
+    this.host.join();
+    return true;
+  }
+  /** The button for a friend to join, beside Save and quit. */
+  private friendButton(): void {
+    const quit = document.getElementById('quit');
+    if (!this.host.join || !quit || document.getElementById('friend-joins')) return;
+    quit.insertAdjacentHTML('afterend', '<button class="quiet" id="friend-joins" title="A second player joins this campaign, on this computer or another device">A friend joins</button>');
+    $('friend-joins').onclick = () => { this.friendNext = true; this.friend(); };
+  }
 
   /** With `intro`, the rules of a campaign are told first, and nothing is saved until it starts. */
   fresh(seed: number, intro = false): void {
@@ -216,6 +239,7 @@ export class CampaignUi {
 
   private choose(): void {
     const c = this.c!;
+    if (this.friend()) return;
     const pair = c.ideas(twists()).has('commission') && !c.boss() ? commissioned(c.choices(twists()), c.art, c.seed ^ (c.index * 0x2c1b), (x) => c.layout(x)) : c.choices(twists());
     for (const x of pair) void loadImage(this.host.base + c.art[x.art]!.file); // both are ready when one is picked
     document.body.classList.add('title'); // only the scene shows behind the doors
@@ -225,6 +249,7 @@ export class CampaignUi {
     const how = rulesAt(c, twists());
     if (how.length) $('card').querySelector('.doors')?.insertAdjacentHTML('afterend', `<details class="how lessons"><summary>How it works, in pictures</summary>${how.map((t) => lessonHtml(t, atOf(c))).join('')}</details>`);
     $('quit').onclick = this.quit;
+    this.friendButton();
     // The Infrared Camera at level 3: each canvas's prize is chosen before the canvas is
     for (const b of $('card').querySelectorAll<HTMLElement>('[data-prize]')) b.onclick = () => {
       const [i, k] = b.dataset.prize!.split(':').map(Number) as [number, number], x = pair[i]!;
@@ -376,6 +401,7 @@ export class CampaignUi {
       $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31), true);
     } else {
       host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice, told));
+      stageWall();
       host.show(c.run, 'campaign');
       $('go').onclick = () => this.shop();
     }
@@ -404,6 +430,7 @@ export class CampaignUi {
 
   private shop(): void {
     const c = this.c!;
+    if (this.friend()) return;
     sounds.cash();
     this.host.shop({
       campaign: true, title: 'Shop', rows: '', button: 'Next painting',
@@ -416,7 +443,7 @@ export class CampaignUi {
       ],
       serve: () => c.run.buySitting(),
       gift: () => c.gift, rerollCost: () => c.rerollCost, open: (id) => c.open(id), reroll: () => { c.reroll(); }, take: (id) => c.take(id),
-      changed: () => this.save(), quit: this.quit,
+      changed: () => this.save(), quit: this.quit, drawn: () => this.friendButton(),
       leave: () => { c.leaveShop(); this.go(); },
     });
   }

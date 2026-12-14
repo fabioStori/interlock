@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { Campaign, type Art } from '../src/core/campaign';
+import { PRESETS } from '../src/core/difficulty';
 
 test.describe.configure({ timeout: 150000 });
 const watch = (page: Page) => {
@@ -102,16 +105,17 @@ test('two players at one computer: the plan, the second hand, a painting, the pl
   expect(await page.locator('#lesson-ok').count()).toBe(0);
   expect(await page.locator('.duo-plan .kicker').textContent()).toBe('Halves');
   expect(await page.locator('#card .act').textContent()).toBe('Act 1 of 3, ahead of The Corners Turn.');
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!));
-  expect(saved.camp.duo).toBe(true);
-  expect(saved.camp.index).toBe(1);
+  // The campaign is the one saved for one player, with the friend's challenges.
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!));
+  expect([saved.together, saved.duo, saved.index, saved.pair]).toEqual([true, undefined, 1, ['halves', 'relay', 'sweep']]);
+  expect(await page.evaluate(() => localStorage.getItem('interlock.duo'))).toBeNull();
   expect(errors).toEqual([]);
 });
 
 test('two devices: the host opens a game, the guest joins with the code, and both play the same painting', async ({ context }) => {
   const a = await context.newPage(), b = await context.newPage();
-  const errorsA = await open(a, '?duo=tab&seed=11&target=90000');
-  await a.click('#duo');
+  const errorsA = await open(a, '?duo=tab&seed=11&target=90000&auto=campaign');
+  await a.click('#friend-joins'); // from the campaign's doors
   await a.fill('#me', 'Ana');
   await a.click('#host-net');
   await a.waitForSelector('#card .code');
@@ -168,7 +172,7 @@ test('two devices: the host opens a game, the guest joins with the code, and bot
   await b.close();
   await a.waitForSelector('#card h2:has-text("Waiting for Ben")', { timeout: 15000 });
   expect(await a.locator('#card .code').textContent()).toBe(code);
-  expect(await a.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!).camp.duo)).toBe(true);
+  expect(await a.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!).together)).toBe(true);
   await a.waitForTimeout(1500);
   expect((await table(a)).left).toBe(before.left); // the clock waits too
   await shot(a, 'duo-waiting');
@@ -200,15 +204,18 @@ test('two devices: the host opens a game, the guest joins with the code, and bot
   await c.waitForSelector('#card #quit');
   await c.click('#quit');
   await a.waitForSelector('#card h2:has-text("Ben left")', { timeout: 15000 });
-  expect(await a.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo')!).camp.duo)).toBe(true);
+  expect(await a.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!).together)).toBe(true);
+  await shot(a, 'duo-left');
+  await a.click('#go'); // Go on alone: the same campaign, for one player again
+  await a.waitForFunction(() => (window as any).__game.camp.c?.duo === false && !(window as any).__game.duo.session);
   expect(errorsA).toEqual([]);
   expect(errorsB).toEqual([]);
   expect(errorsC).toEqual([]);
 });
 
-test('the main menu offers two players, and the second hand keys can be changed in Settings', async ({ page }) => {
+test('the museum offers a friend joining, and the second hand keys can be changed in Settings', async ({ page }) => {
   const errors = await open(page);
-  expect(await page.locator('#duo').textContent()).toContain('Two players');
+  expect(await page.locator('#duo').textContent()).toContain('A friend joins');
   await page.click('#prefs');
   await page.click('#card .how summary');
   await page.click('[data-bind="grab"]');
@@ -220,15 +227,34 @@ test('the main menu offers two players, and the second hand keys can be changed 
   expect(errors).toEqual([]);
 });
 
-test('two players choose a difficulty for a new campaign, and the pause names the music playing', async ({ page }) => {
+test('a friend joins the campaign at one computer and leaves between paintings; the pause names the music playing', async ({ page }) => {
   const errors = await open(page);
-  await page.click('#duo');
-  await page.waitForSelector('.duo-levels [data-level]');
-  expect(await page.locator('.duo-levels [data-level]').count()).toBe(3);
-  expect(await page.locator('[data-level="studio"]').getAttribute('aria-pressed')).toBe('true');
-  await page.click('[data-level="master"]');
-  expect(await page.locator('[data-level="master"]').getAttribute('aria-pressed')).toBe('true');
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo.level')))!)).toBe('master');
+  await page.click('#duo'); // no campaign yet: one is begun first
+  await page.waitForSelector('#card h2:has-text("A friend joins")');
+  await expect(page.locator('#mine')).toContainText('Begin a campaign');
+  await expect(page.locator('#one-pc')).toHaveCount(0);
+  await expect(page.locator('#join-net')).toHaveCount(1);
+  await open(page, '?auto=campaign&seed=7');
+  await page.waitForSelector('#friend-joins');
+  const alone = await page.evaluate(() => (window as any).__game.camp.c.plan().goal as number);
+  await page.click('#friend-joins');
+  await page.waitForSelector('#card h2:has-text("A friend joins")');
+  await shot(page, 'duo-front-door');
+  await page.click('#one-pc');
+  await page.waitForSelector('.duo-plan');
+  expect(await page.evaluate(() => { const c = (window as any).__game.duo.c; return [c.duo, c.forTwo, c.seed]; })).toEqual([true, false, 7]);
+  await page.click('#alone'); // the friend goes; the same doors, for one player
+  await page.waitForSelector('#friend-joins');
+  expect(await page.evaluate(() => { const c = (window as any).__game.camp.c; return [c.duo, c.seed, c.plan().goal]; })).toEqual([false, 7, alone]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save')!).together)).toBeUndefined();
+  // The pause card asks for a friend at the next painting.
+  await page.click('[data-door="0"]');
+  await page.locator('#lesson-ok').click({ timeout: 3000 }).catch(() => {});
+  await started(page);
+  await page.keyboard.press('Escape');
+  await page.click('#friend-next');
+  expect(await page.evaluate(() => (window as any).__game.camp.friendNext)).toBe(true);
+  await page.click('#go');
   await open(page, '?auto=duo&seed=7');
   await page.click('[data-door="0"]');
   await page.click('#lesson-ok');
@@ -241,24 +267,29 @@ test('two players choose a difficulty for a new campaign, and the pause names th
   expect(errors).toEqual([]);
 });
 
-test('two players can begin with a preset: its tools, supplies and rule come with the campaign, and locked ones say what opens them', async ({ page }) => {
-  await page.addInitScript(() => { if (!localStorage.getItem('interlock.paintbox')) localStorage.setItem('interlock.paintbox', JSON.stringify(['glue', 'block'])); });
-  const errors = await open(page, '?seed=7');
+test('an old campaign for two is offered once to finish, and is let go', async ({ page }) => {
+  const art = JSON.parse(readFileSync('public/puzzles/puzzles.json', 'utf8')) as Art[];
+  const old = new Campaign(3, art, undefined, { ...PRESETS.studio }, 'all', true);
+  old.useActs(['halves', 'relay', 'sweep']);
+  old.index = 2;
+  const errors = await open(page);
+  await page.evaluate((camp) => localStorage.setItem('interlock.duo', JSON.stringify({ camp })), JSON.parse(JSON.stringify(old.toJSON())));
   await page.click('#duo');
-  await page.waitForSelector('.duo-levels [data-start]');
-  expect(await page.locator('[data-start="none"]').getAttribute('aria-pressed')).toBe('true');
-  await expect(page.locator('[data-start="copyist"]')).toBeDisabled(); // its Eyes are not kept
-  await expect(page.locator('[data-start="custom"]')).toHaveCount(0);
-  await page.click('[data-start="mosaicist"]');
-  expect(await page.locator('[data-start="mosaicist"]').getAttribute('aria-pressed')).toBe('true');
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo.start')))!)).toBe('mosaicist');
-  await page.locator('[data-start="mosaicist"]').scrollIntoViewIfNeeded();
-  await shot(page, 'duo-starts');
+  await page.waitForSelector('#card h2:has-text("Your campaign for two")');
+  await expect(page.locator('#card')).toContainText('painting 3 of ');
+  await shot(page, 'duo-old-offer');
+  await page.click('#go'); // Finish it
   await page.click('#one-pc');
-  await page.click('[data-door="0"]');
-  await page.click('#lesson-ok');
-  await started(page);
-  expect(await page.evaluate(() => { const g = (window as any).__game; return [g.duo.c.start, g.run.curios, g.round.mods.joinPaint >= 10]; })).toEqual(['mosaicist', ['glue', 'block'], true]);
+  await page.waitForSelector('.duo-plan');
+  expect(await page.evaluate(() => (window as any).__game.duo.c.forTwo)).toBe(true);
+  await expect(page.locator('#alone')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save') ?? 'null'))).toBeNull(); // the campaign alone is not touched
+  await page.click('#quit');
+  await page.waitForSelector('#duo');
+  await page.click('#duo');
+  await page.click('#drop'); // Let it go
+  await page.waitForSelector('#mine');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.duo') ?? 'null'))).toBeNull();
   expect(errors).toEqual([]);
 });
 
@@ -314,7 +345,7 @@ test('at one computer, Swap parts before a painting changes who sorts, and is ke
   expect(await page.locator('.duo-plan li').first().textContent()).toMatch(/^Player 1 files/);
   await page.click('#swap-parts');
   await page.waitForFunction(() => /^Player 2 files/.test(document.querySelector('.duo-plan li')?.textContent ?? ''));
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo')))!).swap).toBe(4);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.duo.swap')))!)).toEqual({ seed: 7, index: 4 });
   await shot(page, 'duo-swapped-plan');
   await page.click('[data-door="0"]');
   await page.waitForSelector('#lesson-ok');
@@ -370,7 +401,7 @@ test('before The Magpies, magpies come slowly and a flock shows them coming, and
   expect(errors).toEqual([]);
 });
 
-test('a campaign for two counts on this device: listed among past campaigns, and its last card says so', async ({ page }) => {
+test('a campaign played with a friend counts on this device: listed among past campaigns, and its last card says so', async ({ page }) => {
   const errors = await open(page, '?auto=duo&seed=7&time=1&acts=halves,relay,sweep');
   await page.click('[data-door="0"]');
   await page.click('#lesson-ok');
@@ -381,18 +412,22 @@ test('a campaign for two counts on this device: listed among past campaigns, and
   await shot(page, 'duo-counted');
   const past = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.past') ?? '[]'));
   expect(past).toHaveLength(1);
-  expect(past[0]).toMatchObject({ won: false, rules: 'Studio Painter, for two' });
+  expect(past[0]).toMatchObject({ won: false, rules: 'Studio Painter, with a friend' });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save') ?? 'null'))).toBeNull(); // the campaign is over
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   await page.click('#hall');
-  await expect(page.locator('.past')).toContainText('Studio Painter, for two');
+  await expect(page.locator('.past')).toContainText('Studio Painter, with a friend');
   expect(errors).toEqual([]);
 });
 
 test('two devices: the guest drops on the lesson card after the doors, and comes back to it, still read', async ({ context }) => {
   const a = await context.newPage(), b = await context.newPage();
-  const errorsA = await open(a, '?duo=tab&seed=11&target=90000');
-  await a.click('#duo');
+  const errorsA = await open(a, '?duo=tab&seed=11&target=90000&auto=campaign');
+  await a.waitForSelector('#friend-joins');
+  await a.goto('/?duo=tab&seed=11&target=90000');
+  await a.waitForFunction(() => '__game' in window);
+  await a.click('#duo'); // from the museum's front door
   await a.fill('#me', 'Ana');
   await a.click('#host-net');
   await a.waitForSelector('#card .code');

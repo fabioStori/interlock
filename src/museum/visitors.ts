@@ -3,7 +3,9 @@
 // Pure, so it can be tested without a screen: randomness comes in as rng.
 import type { Hung, Thing, World } from './world';
 
-export type Kind = 'adult' | 'child' | 'elder' | 'student';
+export type Kind = 'adult' | 'child' | 'elder' | 'student' | 'critic' | 'agnes';
+/** Someone who comes on purpose: the critic from the newspaper, or Agnes Hale to see Henry's painting. */
+export type Guest = 'critic' | 'agnes';
 export interface Wish { kind: 'painter' | 'century' | 'collection'; value: string; /** Short, for the bubble over their head. */ short: string; /** For the hint. */ text: string }
 /** A painting to stop at. */
 export interface Stop { floor: number; x: number; art: string; id: string; /** Hangs high, out of a child's reach. */ high: boolean }
@@ -12,6 +14,8 @@ export interface Visitor {
   /** Which coat, hair and so on, as a number to pick colours from. */
   look: number;
   floor: number; x: number; face: 1 | -1; phase: number;
+  /** Seconds left on the stairs between two storeys, out of sight. */
+  climb: number;
   speed: number;
   stops: Stop[];
   /** Seconds left looking at the painting they stand at; 0 while walking. */
@@ -26,7 +30,7 @@ export interface Visitor {
   beam: number;
   leaving: boolean; gone: boolean;
 }
-export interface Tally { visitors: number; wishes: number; answers: number; straightened: number; donations: number; listened: number }
+export interface Tally { visitors: number; wishes: number; answers: number; straightened: number; donations: number; listened: number; /** The guests who came, and Agnes has stood at Henry's painting. */ guests?: Guest[]; agnesSaw?: boolean }
 export interface Hour {
   /** A gallery talk was given this hour: one an hour. */
   talked: boolean;
@@ -43,8 +47,12 @@ export interface Hour {
   restored: ReadonlySet<string>;
   closing: boolean;
   ids: number;
+  /** Guests still to come, first in. */
+  guests: Guest[];
+  /** The painting Agnes comes to see. */
+  henry: string | null;
 }
-export type Event = { kind: 'arrive' | 'beam' | 'bump' | 'leave'; visitor: number };
+export type Event = { kind: 'arrive' | 'beam' | 'bump' | 'leave' | 'agnes'; visitor: number };
 
 export const LENGTH = 150, WISH_GIFT = 3, ANSWER_GIFT = 2, STRAIGHT_GIFT = 1, VISIT_GIFT = 1, RESTORED_GIFT = 1;
 const KINDS: Kind[] = ['adult', 'adult', 'elder', 'student', 'child'];
@@ -79,14 +87,15 @@ export function stopsIn(world: World): Stop[] {
   return world.floors.flatMap((p, floor) => p.things.filter((t: Thing) => t.art && (t.kind === 'painting' || t.kind === 'slot')).map((t) => ({ floor, x: t.x, art: t.art!, id: t.id, high: t.y0 > 40 })));
 }
 
-export function startHour(count: number, restored: ReadonlySet<string> = new Set()): Hour {
-  return { t: 0, length: LENGTH, toCome: count, next: 1, visitors: [], crooked: new Set(), tally: { visitors: 0, wishes: 0, answers: 0, straightened: 0, donations: 0, listened: 0 }, restored, closing: false, ids: 0, talked: false };
+export function startHour(count: number, restored: ReadonlySet<string> = new Set(), guests: readonly Guest[] = [], henry: string | null = null): Hour {
+  return { t: 0, length: LENGTH, toCome: count, next: 1, visitors: [], crooked: new Set(), tally: { visitors: 0, wishes: 0, answers: 0, straightened: 0, donations: 0, listened: 0, guests: [...guests] }, restored, closing: false, ids: 0, talked: false, guests: [...guests], henry };
 }
 
 /** How far to one side of a painting a visitor stands. */
 const aside = (v: Visitor): number => (v.look % 2 ? 1 : -1) * (6 + (v.look >> 1) % 4);
 const give = (h: Hour, n: number) => { h.tally.donations += n; };
-const stairsX = (world: World, floor: number): number => world.floors[floor]!.things.find((t) => t.kind === 'stairs')?.x ?? 0;
+/** Seconds a storey of stairs takes. */
+const CLIMB = 1.2;
 
 /** The visitors after one step of time. art finds a painting by id; themes give collection wishes. */
 export function tickHour(h: Hour, dt: number, world: World, art: (id: string) => Hung | undefined, themes: readonly { name: string; tag: string; artist: boolean }[], rng: () => number): Event[] {
@@ -94,14 +103,17 @@ export function tickHour(h: Hour, dt: number, world: World, art: (id: string) =>
   h.t += dt;
   const all = stopsIn(world), door = world.start - 30;
   // newcomers, spread over the first part of the hour
-  if (!h.closing && h.toCome > 0 && h.t >= h.next && all.length) {
-    h.toCome--;
+  if (!h.closing && (h.toCome > 0 || h.guests.length) && h.t >= h.next && all.length) {
+    const guest = h.guests.shift();
+    if (!guest) h.toCome--;
     // the first few come in together, the rest spread over the first part of the hour
     h.next = h.t + (h.tally.visitors < 2 ? 2 + rng() * 2 : (LENGTH * 0.6 - h.t) / Math.max(1, h.toCome + 1) * (0.6 + rng() * 0.8));
-    const kind = KINDS[Math.floor(rng() * KINDS.length)]!, n = 2 + Math.floor(rng() * 2);
-    const pick = [...all].sort(() => rng() - 0.5).slice(0, n).sort((a, b) => a.floor - b.floor || a.x - b.x);
-    const question = rng() < 0.3, seed = art(all[Math.floor(rng() * all.length)]!.art);
-    const v: Visitor = { id: ++h.ids, kind, look: Math.floor(rng() * 1000), floor: 0, x: door, face: 1, phase: 0, speed: kind === 'child' ? 30 : kind === 'elder' ? 16 : 20 + rng() * 5,
+    const kind: Kind = guest ?? KINDS[Math.floor(rng() * KINDS.length)]!, n = kind === 'critic' ? 4 : 2 + Math.floor(rng() * 2);
+    // the critic sees more than most; Agnes comes for one painting only, Henry's, wherever it hangs (the great hall's first)
+    const henry = kind === 'agnes' ? all.filter((s) => s.art === h.henry).sort((a, b) => b.floor - a.floor)[0] : undefined;
+    const pick = henry ? [henry] : [...all].sort(() => rng() - 0.5).slice(0, n).sort((a, b) => a.floor - b.floor || a.x - b.x);
+    const question = !guest && rng() < 0.3, seed = guest ? undefined : art(all[Math.floor(rng() * all.length)]!.art);
+    const v: Visitor = { id: ++h.ids, kind, look: Math.floor(rng() * 1000), floor: world.ground, x: door, face: 1, phase: 0, climb: 0, speed: kind === 'child' ? 30 : kind === 'elder' || kind === 'agnes' ? 14 : 20 + rng() * 5,
       stops: pick, wait: 0, at: null, wish: !question && seed ? wishFor(seed, themes, rng) : null, question, met: false, guided: false, answered: false, beam: 0, leaving: false, gone: false };
     // now and then, someone finds what they came for by themselves
     if (v.wish && rng() < 0.25) { const find = all.find((s) => meets(v.wish!, art(s.art) ?? { id: '', title: '', w: 1, h: 1 })); if (find) v.stops.splice(1, 0, find); }
@@ -114,20 +126,22 @@ export function tickHour(h: Hour, dt: number, world: World, art: (id: string) =>
     if (v.gone) continue;
     v.beam = Math.max(0, v.beam - dt);
     if (h.closing && !v.leaving) { v.leaving = true; v.stops = []; v.wait = Math.min(v.wait, 0.5); }
+    if (v.climb > 0) { v.climb -= dt; if (v.leaving) v.climb = Math.min(v.climb, 0.3); continue; }
     if (v.wait > 0) {
       v.wait -= dt;
       if (v.wait > 0) continue;
       v.at = null;
     }
     const next = v.stops[0];
-    // the way out, or to the next painting, by the stairs if it is on the other floor
+    // the way out, or to the next painting, by the stairs if it is on another storey
     // at a painting, a little to one side of it, so the curator can stand in front
-    const goal = next ? (next.floor === v.floor ? next.x + aside(v) : stairsX(world, v.floor)) : v.floor === 0 ? door : stairsX(world, v.floor);
+    const goal = next ? (next.floor === v.floor ? next.x + aside(v) : world.stair) : v.floor === world.ground ? door : world.stair;
     const d = goal - v.x, step = v.speed * (v.leaving ? 1.4 : 1) * dt;
     if (Math.abs(d) > step) { v.x += Math.sign(d) * step; v.face = d > 0 ? 1 : -1; v.phase += step / 9; continue; }
     v.x = goal;
-    if (next && next.floor !== v.floor) { v.floor = next.floor; continue; }
-    if (!next && v.floor !== 0) { v.floor = 0; continue; }
+    // up or down the stairs a storey at a time
+    const to = next ? next.floor : world.ground;
+    if (to !== v.floor) { v.floor += Math.sign(to - v.floor); v.climb = CLIMB; continue; }
     if (!next) {
       v.gone = true;
       give(h, VISIT_GIFT);
@@ -137,8 +151,9 @@ export function tickHour(h: Hour, dt: number, world: World, art: (id: string) =>
     // at a painting: a good long look
     v.stops.shift();
     v.at = next;
-    v.wait = v.kind === 'elder' ? 6 + rng() * 3 : 3.5 + rng() * 3;
+    v.wait = v.kind === 'agnes' ? 14 : v.kind === 'elder' || v.kind === 'critic' ? 6 + rng() * 3 : 3.5 + rng() * 3;
     const a = art(next.art);
+    if (v.kind === 'agnes' && next.art === h.henry) { h.tally.agnesSaw = true; v.beam = 4; events.push({ kind: 'agnes', visitor: v.id }); }
     if (v.wish && !v.met && a && meets(v.wish, a)) { v.met = true; v.beam = 2.5; h.tally.wishes++; give(h, WISH_GIFT); events.push({ kind: 'beam', visitor: v.id }); }
     else if (h.restored.has(next.art) && rng() < 0.5) { v.beam = 1.5; give(h, RESTORED_GIFT); events.push({ kind: 'beam', visitor: v.id }); }
     // a child runs ahead and bumps the frame
@@ -199,3 +214,39 @@ export function talked(h: Hour, listeners: readonly number[], heard: number, giv
 }
 /** The visitors who could sit for a talk: those inside, not on their way out. */
 export const audience = (h: Hour): Visitor[] => h.visitors.filter((v) => !v.gone && !v.leaving);
+
+/** Between opening hours a few people stroll the storeys anyway: they look at the paintings, give nothing and ask nothing.
+ *  They stand at paintings to begin with, so the museum is never empty. */
+export function strollers(world: World, n: number, rng: () => number): Visitor[] {
+  const all = stopsIn(world), spots = all.length ? all : [{ floor: world.ground, x: world.start + 60, art: '', id: '', high: false }];
+  return Array.from({ length: n }, (_, i) => {
+    const at = spots[Math.floor(rng() * spots.length)]!, kind = KINDS[Math.floor(rng() * KINDS.length)]!;
+    const v: Visitor = { id: -1 - i, kind, look: Math.floor(rng() * 1000), floor: at.floor, x: at.x, face: rng() < 0.5 ? 1 : -1, phase: 0, climb: 0, speed: kind === 'child' ? 22 : kind === 'elder' ? 12 : 15 + rng() * 4,
+      stops: [], wait: 2 + rng() * 6, at: at.art ? at : null, wish: null, question: false, met: false, guided: false, answered: false, beam: 0, leaving: false, gone: false };
+    v.x = at.x + aside(v);
+    return v;
+  });
+}
+
+/** The strollers after one step of time: a long look, then on to another painting, now and then on another storey. */
+export function stroll(vs: Visitor[], dt: number, world: World, rng: () => number): void {
+  const all = stopsIn(world);
+  for (const v of vs) {
+    if (v.climb > 0) { v.climb -= dt; continue; }
+    if (v.wait > 0) { v.wait -= dt; continue; }
+    if (!v.stops.length) {
+      // another painting, on this storey mostly; with none on show, somewhere along the floor
+      const here = all.filter((s) => s.floor === v.floor && s.id !== v.at?.id), pool = here.length && rng() < 0.75 ? here : all;
+      v.stops = [pool.length ? pool[Math.floor(rng() * pool.length)]! : { floor: v.floor, x: 40 + rng() * (world.stair - 80), art: '', id: '', high: false }];
+      v.at = null;
+    }
+    const next = v.stops[0]!, goal = next.floor === v.floor ? next.x + aside(v) : world.stair;
+    const d = goal - v.x, step = v.speed * dt;
+    if (Math.abs(d) > step) { v.x += Math.sign(d) * step; v.face = d > 0 ? 1 : -1; v.phase += step / 9; continue; }
+    v.x = goal;
+    if (next.floor !== v.floor) { v.floor += Math.sign(next.floor - v.floor); v.climb = CLIMB; continue; }
+    v.stops.shift();
+    v.at = next.art ? next : null;
+    v.wait = 4 + rng() * 6;
+  }
+}

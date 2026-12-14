@@ -592,3 +592,38 @@ describe('boss encores', () => {
     expect(readRules({ ...oldMaster, encore: 0 }).encore).toBe(0);
   });
 });
+
+describe('a friend joins a campaign', () => {
+  it('between paintings: a goal for two and a challenge each painting, saved with the campaign', () => {
+    const c = new Campaign(5, art, undefined, { ...PRESETS.studio }), alone = c.plan().goal, boss = c.boss(3)!.id;
+    c.together(false);
+    expect([c.duo, c.forTwo, c.acts.length]).toEqual([true, false, 3]);
+    expect(c.plan().goal).not.toBe(alone);
+    const back = Campaign.fromJSON(JSON.parse(JSON.stringify(c.toJSON())) as Save, art)!;
+    expect([back.duo, back.forTwo, back.acts]).toEqual([true, false, c.acts]);
+    expect(back.boss(3)!.id).toBe(c.boss(3)!.id);
+    back.alone();
+    expect([back.duo, back.plan().goal, back.boss(3)!.id]).toEqual([false, alone, boss]);
+    const solo = Campaign.fromJSON(JSON.parse(JSON.stringify(back.toJSON())) as Save, art)!;
+    expect([solo.duo, solo.acts]).toEqual([false, c.acts]); // the friend's challenges stay, for the next time
+  });
+  it('not in the middle of a painting; leaving mid-painting gives the goal for one', () => {
+    const c = new Campaign(5, art, undefined, { ...PRESETS.studio });
+    c.together(true);
+    c.choose(c.choices(new Set())[0]!);
+    const two = c.canvas!.goal;
+    c.alone();
+    expect(c.duo).toBe(false);
+    expect(c.canvas!.goal).toBeLessThanOrEqual(Math.max(two, c.plan().goal));
+    const d = new Campaign(6, art, undefined, { ...PRESETS.studio });
+    d.choose(d.choices(new Set())[0]!);
+    d.together(false);
+    expect(d.duo).toBe(false);
+  });
+  it('an old campaign for two stays one', () => {
+    const old = new Campaign(3, art, undefined, { ...PRESETS.studio }, 'all', true);
+    old.alone();
+    expect(old.duo).toBe(true);
+    expect(Campaign.fromJSON(JSON.parse(JSON.stringify(old.toJSON())) as Save, art)!.forTwo).toBe(true);
+  });
+});

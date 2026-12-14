@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { answer, arrived, deliver, LETTERS, MOST_WAITING, open, readLetters, sealed, see, waiting, welcome, type Facts } from '../src/core/letters';
+import { answer, arrived, CHAPTERS, deliver, LETTERS, MOST_WAITING, nextStar, open, readLetters, sealed, see, stars, STARS, waiting, welcome, type Facts } from '../src/core/letters';
 import { budget, sources } from '../src/core/paintbox';
 
 const none: Facts = { restored: 0, hung: 0, gold: 0, won: 0, seen: [] };
-const all: Facts = { restored: 5, hung: 50, gold: 9, won: 2, seen: ['plaque'] };
+const all: Facts = { restored: 5, hung: 50, gold: 9, won: 2, seen: ['plaque', 'agnes'], hours: 3, talks: 1, bestWishes: 6, fullyRestored: 2, cords: 4, built: ['salon', 'lecture', 'attic'], crate: { opened: true, restored: true, inGreatHall: true } };
 
 describe('the patron\'s letters', () => {
   it('reads what was kept, and nothing that cannot be', () => {
@@ -42,9 +42,30 @@ describe('the patron\'s letters', () => {
     expect(see(see(readLetters(null), 'plaque'), 'plaque').seen).toEqual(['plaque']);
   });
 
-  it('all five come in turn, as letters are answered', () => {
+  it('the letters come in four chapters, in order: the house, the critic, Henry’s crate, Agnes', () => {
+    expect(LETTERS[0]!.chapter).toBe(1);
+    for (let i = 1; i < LETTERS.length; i++) expect(LETTERS[i]!.chapter - LETTERS[i - 1]!.chapter).toBeGreaterThanOrEqual(0);
+    expect(new Set(LETTERS.map((l) => l.chapter))).toEqual(new Set(CHAPTERS.map((_, i) => i + 1)));
+    expect(new Set(LETTERS.map((l) => l.id)).size).toBe(LETTERS.length);
+  });
+
+  it('the critic gives a star for each thing the museum does well, and says which comes next', () => {
+    expect(stars(none)).toBe(0);
+    expect(nextStar(none)!.id).toBe(STARS[0]!.id);
+    expect(stars(all)).toBe(STARS.length);
+    expect(nextStar(all)).toBeNull();
+    const some: Facts = { ...none, hung: 10, talks: 1 };
+    expect(stars(some)).toBe(2);
+    expect(nextStar(some)!.id).toBe('care');
+    // the review asks for three stars, the last letter for all five
+    const review = LETTERS.find((l) => l.id === 'review')!, five = LETTERS.find((l) => l.id === 'five')!;
+    expect(review.done({ ...some, cords: 3 })).toBe(true);
+    expect(five.done({ ...some, cords: 3 })).toBe(false);
+  });
+
+  it('every letter comes in turn, as letters are answered', () => {
     let s = welcome(readLetters(null));
-    for (let i = 0; i < 10; i++) { for (const l of waiting(s)) s = answer(open(s, l.id), l.id, all); s = deliver(s); }
+    for (let i = 0; i < LETTERS.length + 2; i++) { for (const l of waiting(s)) s = answer(open(s, l.id), l.id, all); s = deliver(s); }
     expect(s.sent).toBe(LETTERS.length);
     expect(waiting(s)).toHaveLength(0);
   });

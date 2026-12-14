@@ -1,18 +1,25 @@
-﻿// The museum is the start of the game: a cross-section of a building, like a doll's house, that grows room by room.
-// Click a room to go into it, click a thing to use it, and Back (or a click outside it) to see the whole building again.
+﻿// The museum is the start of the game: a tall limestone building seen with its front cut away, a room to a storey,
+// that grows upward as collections are won and rooms are built. Click a room to go into it, click a thing to use it,
+// and Whole building (or a click outside it) to step back out.
 // Every way to play is a thing in it: the easel holds the campaign, the sketching stand Arcade, the calendar the daily
 // challenge, the workbench Custom, the stool the tutorial, and a friend comes in at the front door to play along.
-// The studio table opens Restoration; a hung painting shows its label; the catalogue desk opens the gallery card;
+// The bench in the cellar opens Restoration; a hung painting shows its label; the catalogue desk opens the gallery card;
 // the mailbox holds the patron's letters; the collections board shows how each collection is going.
 // After a campaign, the bell by the door opens the museum for an hour: visitors walk in, and a click helps them.
+// The rooms are painted with the game's brush once, onto a canvas each, and the things are buttons laid over them.
+import '@fontsource/cormorant-garamond/latin-600.css';
+import '@fontsource/cormorant-garamond/latin-700.css';
+import '@fontsource/cormorant-garamond/latin-700-italic.css';
+import '@fontsource/eb-garamond/latin-400.css';
 import type { Art } from '../core/campaign';
 import { COLLECTIONS } from '../core/collections';
 import { sounds, unlockAudio } from '../audio/sounds';
 import { quality } from '../view/quality';
-import { drawVisitor } from './figures';
-import { answer, audience, closeNow, crowd, guide, over, startHour, straighten, talked, tickHour, type Hour, type Tally, type Visitor } from './visitors';
+import { paintSharp } from '../view/looks';
+import { answer, audience, closeNow, crowd, guide, over, startHour, straighten, stroll, strollers, talked, tickHour, type Guest, type Hour, type Tally, type Visitor } from './visitors';
 import type { TalkResult } from './talk';
-import { buildWorld, CEILING, COSTS, roomAt, type Building, type Mode, type Plan, type Room, type Thing, type World } from './world';
+import { buildWorld, COSTS, isUpgradable, levelVisitors, RW, type Building, type Upgradable, type Mode, type Plan, type Room, type Thing, type World } from './world';
+import { EASEL, EAVE, FRIEZE, FRONT, lens, paintGrounds, paintRoof, paintStorey, paintVisitor, PEAK, PIL, ROOF, SLAB, storeySize, type StoreyKind } from './paint';
 
 export interface MuseumHost {
   art: readonly Art[];
@@ -48,6 +55,18 @@ export interface MuseumHost {
   built: () => ReadonlySet<Building>;
   /** Builds a room with donations; false if the box holds too little. */
   build: (room: Building) => boolean;
+  /** How far each room is done up. */
+  levels: () => Partial<Record<Upgradable, number>>;
+  /** The decor bought, by id. */
+  decor: () => ReadonlySet<string>;
+  /** Henry's crate in the attic has been opened. */
+  crateOpen: () => boolean;
+  /** Opens Henry's crate, over the museum. */
+  openCrate: (back: () => void) => void;
+  /** A room's swatch card, over the museum: its level and its decor, bought with donations. */
+  furnish: (room: Upgradable, back: () => void) => void;
+  /** Who comes to the next opening hour besides the visitors, and Henry's painting if it hangs. */
+  guests: () => { guests: Guest[]; henry: string | null };
   /** Paintings fully restored: visitors like them a little more. */
   restored: () => ReadonlySet<string>;
   /** "Who painted this?" about a painting, over the museum; back says if the answer was right, or null if left unanswered. */
@@ -73,10 +92,40 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The collections, for what visitors come looking for. */
 const THEMES = COLLECTIONS.filter((c) => c.tag).map((c) => ({ name: c.name, tag: c.tag!, artist: c.kind === 'Artist' }));
 const calmNow = () => document.body.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Heights in units: the roof, a floor with its slab, and the street. */
-const ROOF = 26, STOREY = CEILING + 6, STREET = 16, HEIGHT = ROOF + STOREY * 2 + STREET;
-/** Room-wall colours: the hall, the studio and the rest by name; collection rooms take TONES in turn. */
-const TONES = 6;
+/** The pediment and frieze over the top storey, in units. */
+const TOP = PEAK + ROOF + FRIEZE;
+/** Earth between the ground and the cellar's ceiling, and under its floor. */
+const EARTH = 6, UNDER = 14;
+/** How far the grounds reach either side of the building. */
+const GX = 320;
+/** A visitor's height, and how far into the room they walk. */
+const TALL = 34, WALK_Z = 0.5;
+/** How much taller a storey is on a phone. */
+const PHONE_EXTRA = 56;
+/** Colours for the grounds before a look is worn. */
+const MEADOW = ['#2f4a3a', '#5d7a4a', '#7d9a5a', '#a8b878', '#c9c08a', '#6e8a4a'];
+const coarse = () => matchMedia('(max-width: 640px)').matches;
+
+/** Painted canvases, by what is painted on them: going back into a room does not paint it again. */
+const painted = new Map<string, HTMLCanvasElement>();
+function cached(key: string, paint: (c: HTMLCanvasElement) => void): HTMLCanvasElement {
+  let c = painted.get(key);
+  if (!c) {
+    if (painted.size > 30) painted.clear();
+    c = document.createElement('canvas');
+    paint(c);
+    painted.set(key, c);
+  }
+  return c;
+}
+/** Pixels a unit to paint at, for pixels a unit on the screen: in steps, so a small change does not paint again. */
+const sharpness = (u: number) => {
+  const dpr = Math.min(2, devicePixelRatio || 1), most = quality.light ? 2 : 4;
+  return Math.min(most, Math.max(1, Math.ceil(u * dpr * 2) / 2));
+};
+
+/** How a storey sits in the building: its kind for the painter, where its top is, and how tall it is. */
+interface Place { kind: StoreyKind; top: number; h: number; tone?: number; level?: number }
 
 export class Museum {
   private readonly host: MuseumHost;
@@ -84,11 +133,28 @@ export class Museum {
   private view!: HTMLElement;
   private bld!: HTMLElement;
   private title!: HTMLElement;
+  private sub!: HTMLElement;
   private whole!: HTMLButtonElement;
   private boxChip!: HTMLElement;
   private clock!: HTMLElement;
   private toast!: HTMLElement;
+  private tip!: HTMLElement;
+  private sky!: HTMLCanvasElement;
+  private skyKey = '';
+  private palette: readonly string[] = MEADOW;
   private world: World = buildWorld({ all: [], hung: new Set() });
+  /** Each storey's place, by floor. */
+  private places: Place[] = [];
+  private furnishChip!: HTMLButtonElement;
+  /** The building's height in units, and the ground line. */
+  private bh = 0;
+  private ground = 0;
+  private phone = false;
+  /** The last thing done was a key, not a pointer: focus then shows the card beside a thing. */
+  private keyed = false;
+  /** A few people strolling between opening hours, and whether they were drawn standing still (calm). */
+  private idle: Visitor[] = [];
+  private idleDrawn = false;
   /** The room gone into, by id, or null for the whole building. */
   private room: string | null = null;
   /** Pixels per unit now. */
@@ -101,8 +167,7 @@ export class Museum {
   private dragged = false;
   private wheel = { acc: 0, until: 0 };
   private glideTimer = 0;
-  /** Units cut from the top when nothing stands upstairs. */
-  private lift = 0;
+  private sharpTimer = 0;
   private opened = false;
   private paused = false;
   private raf = 0;
@@ -114,11 +179,18 @@ export class Museum {
   private asks = new Map<number, HTMLButtonElement>();
   private crookedWas = '';
   private toastTimer = 0;
+  private resizeTimer = 0;
 
   constructor(host: MuseumHost) {
     this.host = host;
     addEventListener('keydown', (e) => this.key(e));
-    addEventListener('resize', () => { if (this.opened) this.fit(false); });
+    addEventListener('resize', () => {
+      if (!this.opened) return;
+      if (coarse() !== this.phone) this.render();
+      this.fit(false);
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = window.setTimeout(() => this.paintSky(), 200);
+    });
   }
 
   get isOpen(): boolean { return this.opened; }
@@ -131,6 +203,7 @@ export class Museum {
     this.root!.hidden = false;
     this.root!.inert = false;
     document.body.classList.add('in-museum');
+    this.paintSky();
     this.render();
     this.fit(false);
     this.focusHere();
@@ -148,6 +221,7 @@ export class Museum {
     this.root?.remove();
     this.root = null;
     this.room = null;
+    this.skyKey = '';
     document.body.classList.remove('in-museum');
   }
 
@@ -156,6 +230,7 @@ export class Museum {
     if (!this.opened) return;
     this.paused = false;
     this.root!.inert = false;
+    this.paintSky();
     this.render();
     this.fit(false);
     this.last = performance.now();
@@ -167,6 +242,7 @@ export class Museum {
   private pause(): void {
     this.paused = true;
     this.root!.inert = true;
+    this.hideTip();
     cancelAnimationFrame(this.raf);
   }
 
@@ -175,26 +251,35 @@ export class Museum {
     const root = document.createElement('div');
     root.id = 'museum-world';
     root.hidden = true;
-    root.innerHTML = `<header class="museum-hud"><button class="quiet" id="museum-whole" hidden>Whole building</button><h2 class="museum-title" aria-live="polite"></h2>
-        <span class="museum-box" title="The donation box"></span><button class="quiet" data-guide>Guide</button><button class="quiet" id="prefs">Settings</button></header>
-      <div class="museum-clock" hidden></div>
+    root.innerHTML = `<canvas class="museum-sky" aria-hidden="true"></canvas><div class="museum-vignette" aria-hidden="true"></div>
       <div class="bld-view"><div class="bld"></div></div>
+      <header class="museum-hud">
+        <div class="museum-head"><h2 class="museum-title" aria-live="polite"></h2><p class="museum-sub"></p></div>
+        <div class="museum-chips"><button class="quiet" id="museum-whole" hidden>Whole building</button><button class="quiet" id="museum-furnish" hidden>Furnish</button><span class="museum-box" title="The donation box"><i class="coin" aria-hidden="true"></i><span></span></span><button class="quiet" data-guide>Guide</button><button class="quiet" id="prefs">Settings</button></div>
+      </header>
+      <div class="museum-clock" hidden></div>
+      <div class="museum-tip" aria-hidden="true" hidden><b></b><span></span></div>
       <div class="museum-toast" role="status" hidden></div>`;
     document.body.append(root);
     this.root = root;
+    this.sky = root.querySelector('.museum-sky')!;
     this.view = root.querySelector('.bld-view')!;
     this.bld = root.querySelector('.bld')!;
     this.title = root.querySelector('.museum-title')!;
+    this.sub = root.querySelector('.museum-sub')!;
     this.whole = root.querySelector('#museum-whole')!;
-    this.boxChip = root.querySelector('.museum-box')!;
+    this.boxChip = root.querySelector('.museum-box > span')!;
     this.clock = root.querySelector('.museum-clock')!;
     this.toast = root.querySelector('.museum-toast')!;
+    this.tip = root.querySelector('.museum-tip')!;
     root.querySelector<HTMLElement>('[data-guide]')!.onclick = () => this.host.guide();
     root.querySelector<HTMLElement>('#prefs')!.onclick = () => { sounds.pick(); this.host.prefs(); };
     this.whole.onclick = () => this.enter(null);
+    this.furnishChip = root.querySelector('#museum-furnish')!;
+    this.furnishChip.onclick = () => { const r = this.room; if (!r || !isUpgradable(r) || this.paused) return; sounds.pick(); this.pause(); this.host.furnish(r, () => this.resume()); };
     // a drag is not a click: the click that ends it is swallowed before anything hears it
     this.view.addEventListener('click', (e) => { if (this.dragged) { this.dragged = false; e.stopPropagation(); e.preventDefault(); } }, true);
-    // a click on the sky, the street or the gaps steps back out to the whole building
+    // a click on the sky, the grounds or the gaps steps back out to the whole building
     this.view.addEventListener('click', (e) => {
       const el = e.target as HTMLElement;
       if (this.room && !el.closest('.room') && !el.closest('.visitor-ask')) this.enter(null);
@@ -211,26 +296,53 @@ export class Museum {
       this.view.scrollLeft = 0; this.view.scrollTop = 0;
       this.bld.classList.remove('glide');
       this.place(this.cam.x - dx, this.cam.y - dy);
+      // the browser only knows the window: what it scrolled to must not end under the museum's own title
+      this.show(document.activeElement as HTMLElement | null, false);
     });
-    this.view.addEventListener('focusin', (e) => this.show(e.target as HTMLElement));
+    // the card beside a thing comes with the keyboard's focus, not with a click's or the museum's own
+    addEventListener('keydown', () => { this.keyed = true; }, true);
+    addEventListener('pointerdown', () => { this.keyed = false; }, true);
+    this.view.addEventListener('focusin', (e) => { this.show(e.target as HTMLElement); if (this.keyed) this.tipFor(e.target as HTMLElement); });
+    this.view.addEventListener('focusout', () => this.hideTip());
+    this.view.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && !this.drag) this.tipFor(e.target as HTMLElement); });
+    this.view.addEventListener('pointerleave', () => this.hideTip());
+  }
+
+  /** The world the museum stands in: the look's painting, sharp, behind it. */
+  private paintSky(): void {
+    const dpr = Math.min(1.5, devicePixelRatio || 1), w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    const key = `${w}x${h}`;
+    if (this.skyKey.startsWith(key + '|')) return;
+    this.sky.width = w; this.sky.height = h;
+    const worn = paintSharp(this.sky);
+    this.skyKey = `${key}|${worn?.key ?? ''}`;
+    if (worn) this.palette = worn.palette;
   }
 
   /** The world from what is saved, and the building drawn from it. */
   private render(): void {
     const hung = this.host.hung();
     const themes = COLLECTIONS.filter((c) => c.tag).map((c) => ({ id: c.id, name: c.name, tag: c.tag!, upstairs: c.kind !== 'Artist' }));
-    this.world = buildWorld({ all: this.host.art, hung: new Set(Object.keys(hung)), newest: Object.keys(hung), themes, won: new Set(this.host.won()), salon: this.host.salon(), built: this.host.built() });
+    this.world = buildWorld({ all: this.host.art, hung: new Set(Object.keys(hung)), newest: Object.keys(hung), themes, won: new Set(this.host.won()), salon: this.host.salon(), built: this.host.built(), levels: this.host.levels(), decor: this.host.decor(), crate: this.host.crateOpen() });
     if (this.room && !this.roomOf(this.room)) this.room = null;
-    const width = Math.max(...this.world.floors.map((p) => p.width));
-    this.bld.style.setProperty('--bw', String(width));
-    const climb = this.world.floors[1]!.rooms.some((r) => !r.sheet);
-    // with nothing upstairs at all, no empty sky over the roof
-    this.lift = this.world.floors[1]!.rooms.length ? 0 : STOREY;
-    this.bld.style.setProperty('--bh', String(HEIGHT - this.lift));
-    const floors = this.world.floors.map((p, f) => `<div class="storey${f && !climb ? ' attic' : ''}" data-floor="${f}" style="--top:${ROOF + (1 - f) * STOREY - this.lift};--fw:${p.width}">
-      ${p.rooms.map((r) => this.roomHtml(p, r, f)).join('')}
-      <canvas class="visitors" aria-hidden="true"></canvas></div>`).join('');
-    this.bld.innerHTML = `<div class="bld-in"><div class="roof" style="--top:${climb ? 0 : ROOF + STOREY - 26 - this.lift};--fw:${(climb ? this.world.floors[1]! : this.world.floors[0]!).width}"><span class="roof-sign">Interlock</span></div>${floors}<div class="street" style="--top:${ROOF + STOREY * 2 - this.lift}"></div></div>`;
+    this.idle = strollers(this.world, coarse() ? 2 : 3, Math.random);
+    this.idleDrawn = false;
+    this.phone = coarse();
+    // the storeys from the top down to the ground, then the cellar dug in under it
+    const f = this.world.floors;
+    this.places = [];
+    let y = TOP;
+    for (let i = f.length - 1; i >= 1; i--) { // a phone's screen is tall and narrow: its storeys are taller, as in the approved picture, with more wall over the things
+      const h = f[i]!.height + (this.phone ? PHONE_EXTRA : 0);
+      this.places[i] = { ...this.kindOf(f[i]!), top: y, h }; y += h + SLAB; }
+    this.ground = y;
+    this.places[0] = { kind: 'cellar', top: y + EARTH, h: f[0]!.height, level: f[0]!.rooms[0]!.level ?? 1 };
+    this.bh = y + EARTH + f[0]!.height + UNDER;
+    this.bld.style.setProperty('--bw', String(FRONT));
+    this.bld.style.setProperty('--bh', String(this.bh));
+    const storeys = f.map((p, i) => this.storeyHtml(p, i)).join('');
+    this.bld.innerHTML = `<div class="grounds" style="--l:${-GX};--t:${this.ground - 48};--w:${FRONT + GX * 2};--h:${this.bh - this.ground + 48}"></div>
+      <div class="roof" style="--l:0;--t:0;--w:${FRONT};--h:${TOP}"><span class="roof-sign" style="--t:${PEAK + ROOF + FRIEZE / 2 + 1.1}">Interlock</span></div>${storeys}`;
     this.canvases = [...this.bld.querySelectorAll<HTMLCanvasElement>('canvas.visitors')];
     this.asks.clear();
     this.crookedWas = '';
@@ -238,28 +350,58 @@ export class Museum {
     this.mark();
   }
 
-  private roomHtml(p: Plan, r: Room, f: number): string {
-    const things = p.things.filter((t) => t.x >= r.x && t.x < r.x + r.w);
-    const tone = r.tone !== undefined ? ` tone-${r.tone % TONES}` : '';
-    return `<section class="room room-${r.sheet ? 'sheet' : r.id.startsWith('room:') ? 'collection' : r.id}${tone}" data-room="${esc(r.id)}" style="--x:${r.x};--w:${r.w}" aria-label="${esc(r.name)}">
-      <div class="room-in">${r.sheet ? '<div class="scaffold"></div>' : `<div class="lamp"></div>`}${things.map((t) => this.thingHtml(t, r)).join('')}</div>
-      <h3 class="room-name">${esc(r.name)}</h3>
-      <button class="room-enter" data-enter="${esc(r.id)}" aria-label="Go into ${esc(r.name.replace(/^The /, 'the '))}${f ? ', upstairs' : ''}"></button></section>`;
+  private kindOf(p: Plan): { kind: StoreyKind; tone?: number; level?: number } {
+    const r = p.rooms[0]!;
+    if (r.sheet) return { kind: 'sheet' };
+    if (r.id === 'attic') return { kind: 'attic' };
+    if (r.id === 'hall' || r.id === 'studio' || r.id === 'salon' || r.id === 'lecture' || r.id === 'cellar') return { kind: r.id, level: r.level ?? 1 };
+    return { kind: 'collection', tone: r.tone ?? 0 };
   }
 
-  private thingHtml(t: Thing, r: Room): string {
-    const style = `--x:${t.x - r.x - t.w / 2};--y:${t.y0};--w:${t.w};--h:${t.y1 - t.y0}`;
+  private storeyHtml(p: Plan, f: number): string {
+    const r = p.rooms[0]!, at = this.places[f]!, size = storeySize({ kind: at.kind, height: at.h });
+    const cls = r.sheet ? 'sheet' : r.id.startsWith('room:') ? 'collection' : r.id;
+    const up = f > this.world.ground ? ', upstairs' : f < this.world.ground ? ', downstairs' : '';
+    return `<section class="room storey room-${cls}" data-floor="${f}" data-room="${esc(r.id)}" style="--l:${EAVE};--t:${at.top};--w:${size.w};--h:${size.h};--rh:${at.h}" aria-label="${esc(r.name)}">
+      <div class="shell"></div>
+      <button class="room-enter" data-enter="${esc(r.id)}" aria-label="Go into ${esc(r.name.replace(/^The /, 'the '))}${up}"></button>
+      ${p.things.map((t) => this.thingHtml(t, at.h)).join('')}
+      <canvas class="visitors" aria-hidden="true" style="--l:${PIL};--t:0;--w:${RW};--h:${at.h}"></canvas>
+      <h3 class="room-name">${esc(r.name)}</h3></section>`;
+  }
+
+  /** Where a thing is seen in its storey, in units from the storey's top left. */
+  private boxOf(t: Thing, H: number): { l: number; t: number; w: number; h: number } {
+    const L = lens(H, this.phone), z = t.z ?? 0;
+    const x0 = L.x(t.x - t.w / 2, z), x1 = L.x(t.x + t.w / 2, z), y0 = L.y(t.y1, z), y1 = L.y(t.y0, z);
+    return { l: PIL + x0, t: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  private thingHtml(t: Thing, H: number): string {
+    if (t.kind === 'decor') return ''; // painted into the room; nothing to use
+    const b = this.boxOf(t, H), style = `--l:${b.l};--t:${b.t};--w:${b.w};--h:${b.h}`;
     const art = t.art ? this.host.art.find((a) => a.id === t.art) : undefined;
     const img = art ? `<img src="${this.host.base}${art.file}" alt="" loading="lazy" decoding="async" draggable="false">` : '';
     const inner = t.kind === 'painting' || (t.kind === 'slot' && art) ? `<span class="frame${this.host.hung()[t.art!] === 'gold' ? ' gold' : ''}">${img}</span>`
       : t.kind === 'board' ? this.boardHtml()
       : t.kind === 'build' ? `<span class="sign"><b>${esc(t.action)}</b><small>${COSTS[t.builds!]} from the donation box</small></span>`
+      : t.kind === 'easel' ? this.easelHtml(t, H, b)
       : '';
     if (!t.action) return `<div class="thing t-${t.kind}" style="${style}" aria-hidden="true">${inner}</div>`;
     const name = art ? `${t.action}: ${art.title}` : t.action;
     const lit = (t.kind === 'mailbox' && this.host.mail().sealed) || (t.kind === 'table' && this.host.ready()) || (t.kind === 'bell' && !this.hour && this.host.doors());
     const id = t.mode ?? DOM_ID[t.id], tag = this.tag(t);
     return `<button class="thing t-${t.kind}${t.mode ? ' play' : ''}${lit ? (t.kind === 'mailbox' ? ' has' : ' ready') : ''}"${id ? ` id="${id}"` : ''} data-thing="${esc(t.id)}" style="${style}" aria-label="${esc(t.mode && tag ? `${name}. ${tag}` : name)}">${inner}<span class="thing-tag" aria-hidden="true">${esc(tag)}</span></button>`;
+  }
+
+  /** The canvas on the easel: the campaign's painting, painted on the left, its underdrawing still showing on the right. */
+  private easelHtml(t: Thing, H: number, b: { l: number; t: number }): string {
+    const hung = this.host.hung(), art = this.host.art.find((a) => !hung[a.id]) ?? this.host.art[0];
+    if (!art) return '';
+    const L = lens(H, this.phone), z = t.z ?? 0, half = 15;
+    const x0 = PIL + L.x(t.x - half, z), x1 = PIL + L.x(t.x + half, z), y0 = L.y(EASEL.top, z), y1 = L.y(EASEL.ledge, z);
+    const src = `${this.host.base}${art.file}`;
+    return `<span class="easel-canvas" style="--l:${x0 - b.l};--t:${y0 - b.t};--w:${x1 - x0};--h:${y1 - y0}"><img class="under" src="${src}" alt="" draggable="false"><img class="paint" src="${src}" alt="" draggable="false"></span>`;
   }
 
   /** The collections board's face: a cell for each collection, filled as its paintings hang, gold once it is won. */
@@ -281,8 +423,8 @@ export class Museum {
       case 'mailbox': return mail.sealed ? `Letters · ${mail.sealed} new` : mail.waiting ? `Letters · ${mail.waiting} to answer` : 'Letters';
       case 'bell': return h ? 'Close the doors' : this.host.doors() ? 'Ring to open' : 'Bell';
       case 'board': return 'Collections';
+      case 'crate': return 'Henry’s crate';
       case 'desk': return 'Catalogue';
-      case 'stairs': return t.to ? 'Upstairs' : 'Downstairs';
       case 'lectern': return h && !h.talked ? 'Give a talk' : 'Rehearse a talk';
       case 'plaque': return 'Plaque';
       case 'slot': return t.art ? '' : 'Hang';
@@ -301,6 +443,7 @@ export class Museum {
     if (id === this.room) return;
     this.room = id;
     sounds.room();
+    this.hideTip();
     this.mark();
     this.fit(!calmNow());
     this.focusHere();
@@ -315,45 +458,96 @@ export class Museum {
     }
     this.root!.classList.toggle('inside', !!this.room);
     this.whole.hidden = !this.room;
+    this.furnishChip.hidden = !this.room || !isUpgradable(this.room) || !!this.hour;
     this.title.textContent = this.room ? this.roomOf(this.room)?.room.name ?? '' : 'Your museum';
+    const hung = Object.keys(this.host.hung()).length;
+    this.sub.textContent = `${hung} of ${this.host.art.length} hung`;
   }
 
   private focusHere(): void {
-    const first = this.room ? this.bld.querySelector<HTMLElement>(`.room.here .thing[data-thing]`) : this.bld.querySelector<HTMLElement>('[data-thing="easel"]');
+    const first = this.room ? this.bld.querySelector<HTMLElement>(`.room.here button.thing[data-thing]`) : this.bld.querySelector<HTMLElement>('[data-thing="easel"]');
     (first ?? this.whole).focus({ preventScroll: true });
+  }
+
+  private hudHeight(): number {
+    const head = this.root!.querySelector<HTMLElement>('.museum-hud')!;
+    // on a phone the chips stand down the right side, beside the building: only the title card is over it
+    return this.phone ? (this.root!.querySelector<HTMLElement>('.museum-head')!.getBoundingClientRect().bottom || 60) : head.offsetHeight;
   }
 
   /** The scale and camera for the whole building, or for the room gone into. */
   private fit(animate: boolean): void {
     const before = animate ? this.bld.getBoundingClientRect() : null;
-    const vw = this.view.clientWidth, vh = this.view.clientHeight, top = (this.root!.querySelector('.museum-hud') as HTMLElement).offsetHeight;
-    const width = Math.max(...this.world.floors.map((p) => p.width)), pad = 12;
-    const at = this.room ? this.roomOf(this.room) : null;
+    const vw = this.view.clientWidth, vh = this.view.clientHeight, top = this.hudHeight(), pad = 12;
+    const at = this.room ? this.roomOf(this.room) : null, place = at ? this.places[at.floor]! : null;
     let u: number;
-    // a room fills the screen; on a narrow phone it stays big enough to read, and is dragged sideways
-    if (at) { const fitW = (vw - pad * 2) / at.room.w, fitH = (vh - top - pad * 2) / (STOREY + 8); u = vw < 640 ? Math.max(fitW, Math.min(fitH, 2)) : Math.min(fitW, fitH); }
-    // the whole building fits the screen, all of it: a tap or a spread goes into a room to see it close
-    else u = Math.min((vh - top - pad * 2) / (HEIGHT - this.lift), (vw - pad * 2) / width);
-    this.u = Math.max(0.2, u);
-    // big enough, the whole building shows what each thing is without a hover
-    this.root!.classList.toggle('roomy', !at && this.u >= 1.45);
+    if (place) {
+      // a room fills the screen; on a narrow phone it stays big enough to read, and is dragged sideways
+      const size = storeySize({ kind: place.kind, height: place.h }), fitW = (vw - pad * 2) / size.w, fitH = (vh - top - pad * 2) / size.h;
+      u = this.phone ? Math.max(fitW, Math.min(fitH, 2)) : Math.min(fitW, fitH);
+    } else {
+      // the whole building as wide as the approved picture: a tall one is panned up and down
+      // and as tall: the roof and the three lowest storeys between the top of the screen and the cellar peeking under the ground
+      const bw = this.phone ? vw - 34 : vw / vh < 0.9 ? Math.min(vw - 90, 760) : Math.min(vw * 0.52, 780);
+      let tall = TOP;
+      for (let i = this.world.ground; i < Math.min(this.places.length, this.world.ground + 3); i++) tall += this.places[i]!.h + SLAB;
+      u = Math.min(bw / (RW + PIL * 2), (vh - (this.phone ? 120 : 92) - (this.phone ? top + 60 : 8)) / tall);
+    }
+    this.u = Math.max(0.3, u);
     this.bld.style.setProperty('--u', String(this.u));
-    // how far the camera may go: a building smaller than the screen stays in its middle
-    const cw = width * this.u, ch = (HEIGHT - this.lift) * this.u, c = this.cam;
+    // how far the camera may go: the building and its grounds, never off into the empty sky
+    const cw = FRONT * this.u, ch = this.bh * this.u, c = this.cam;
     [c.x0, c.x1] = cw <= vw - pad * 2 ? [(vw - cw) / 2, (vw - cw) / 2] : [vw - pad - cw, pad];
-    [c.y0, c.y1] = ch <= vh - top - pad * 2 ? [top + (vh - top - ch) / 2, top + (vh - top - ch) / 2] : [vh - pad - ch, top + pad];
+    [c.y0, c.y1] = ch <= vh - top - pad * 2 ? [top + (vh - top - ch) / 2, top + (vh - top - ch) / 2] : [vh - ch, top + pad];
     let x: number, y: number;
-    if (at) {
-      // the room in the middle of the screen; one wider than a phone shows its left end first
-      const rw = at.room.w * this.u;
-      x = rw > vw - pad * 2 ? pad - at.room.x * this.u : vw / 2 - (at.room.x + at.room.w / 2) * this.u;
-      y = (vh + top) / 2 - (ROOF + (1 - at.floor) * STOREY - this.lift + STOREY / 2) * this.u;
-      // a room at the end of the building may still stand in the middle of the screen
+    if (at && place) {
+      const size = storeySize({ kind: place.kind, height: place.h }), rw = size.w * this.u;
+      x = rw > vw - pad * 2 ? pad - EAVE * this.u : vw / 2 - (EAVE + size.w / 2) * this.u;
+      y = (vh + top) / 2 - (place.top + size.h / 2) * this.u;
       c.x0 = Math.min(c.x0, x); c.x1 = Math.max(c.x1, x); c.y0 = Math.min(c.y0, y); c.y1 = Math.max(c.y1, y);
-    } else { x = c.x1; y = (c.y0 + c.y1) / 2; }
+    } else {
+      x = (c.x0 + c.x1) / 2;
+      // the ground near the bottom of the screen, the cellar just peeking under it
+      const peek = this.phone ? 120 : 92;
+      y = ch <= vh - top - pad * 2 ? c.y0 : vh - peek - this.ground * this.u;
+    }
     this.place(x, y);
+    this.paintAll();
     this.sizeCanvases();
     if (before) this.glide(before);
+    // the room gone into, painted again as sharp as it is now seen, once it has stopped moving
+    clearTimeout(this.sharpTimer);
+    if (at) this.sharpTimer = window.setTimeout(() => { if (this.opened) this.paintAll(); }, animate ? 460 : 0);
+  }
+
+  /** Each storey, the roof and the grounds painted at the sharpness they are seen at; painted canvases are kept. */
+  private paintAll(): void {
+    const S = sharpness(this.u), skyCanvas = this.sky.width > 1 ? this.sky : null, look = this.skyKey;
+    this.world.floors.forEach((p, f) => {
+      const at = this.places[f]!, slot = this.bld.querySelector<HTMLElement>(`.storey[data-floor="${f}"] > .shell`);
+      if (!slot) return;
+      const have = slot.firstElementChild as HTMLCanvasElement | null, haveS = Number(have?.dataset.s ?? 0);
+      // the whole building paints a little softer; a room gone into is sharp
+      const want = this.room === p.rooms[0]!.id ? S : Math.min(S, sharpness(Math.min(this.u, 2.5)));
+      if (have && haveS >= want && have.dataset.look === look) return;
+      const key = [f, at.kind, at.h, at.tone ?? '', at.level ?? '', this.phone, want, look, p.things.map((t) => t.id + (t.art ?? '') + (t.kind === 'crate' ? t.action : '')).join()].join('|');
+      const c = cached(key, (cv) => paintStorey(cv, { kind: at.kind, height: at.h, tone: at.tone, things: p.things, top: f === this.world.floors.length - 1, ground: f === this.world.ground, phone: this.phone, level: at.level }, want, skyCanvas, 7 + f * 131));
+      c.dataset.s = String(want); c.dataset.look = look;
+      if (have !== c) slot.replaceChildren(c);
+    });
+    const roof = this.bld.querySelector<HTMLElement>('.roof'), rs = Math.min(S, 3);
+    if (roof && Number((roof.querySelector('canvas') as HTMLCanvasElement | null)?.dataset.s ?? 0) < rs) {
+      const c = cached(`roof|${rs}`, (cv) => paintRoof(cv, rs)); c.dataset.s = String(rs);
+      roof.querySelector('canvas')?.remove(); roof.prepend(c);
+    }
+    const ground = this.bld.querySelector<HTMLElement>('.grounds'), gs = Math.min(S, 2);
+    if (ground) {
+      const key = `grounds|${gs}|${this.palette.join()}|${this.bh}|${this.ground}`;
+      if ((ground.firstElementChild as HTMLElement | null)?.dataset.key !== key) {
+        const c = cached(key, (cv) => paintGrounds(cv, gs, this.palette, { w: FRONT + GX * 2, h: this.bh - this.ground + 48, ground: 48, left: GX + EAVE }));
+        c.dataset.key = key; ground.replaceChildren(c);
+      }
+    }
   }
 
   /** Puts the building where the camera says, kept inside its bounds. */
@@ -362,6 +556,7 @@ export class Museum {
     c.x = Math.min(c.x1, Math.max(c.x0, x));
     c.y = Math.min(c.y1, Math.max(c.y0, y));
     this.bld.style.transform = `translate(${c.x}px, ${c.y}px)`;
+    this.hideTip();
   }
 
   /** From where the building was drawn to where it is now, smoothly: drawn once at its new size, and moved and scaled into it. */
@@ -422,47 +617,90 @@ export class Museum {
     this.dragged = true;
     setTimeout(() => { this.dragged = false; }, 0);
     if (d.done || !this.room) return;
-    // dragged in a room: the room left in the middle of the screen is the one gone into
-    const here = this.bld.querySelector<HTMLElement>('.room.here')?.getBoundingClientRect();
-    const near = here ? this.roomUnder(this.view.clientWidth / 2, here.top + here.height / 2) : null; // along the same floor
+    // dragged in a room: the storey left in the middle of the screen is the one gone into
+    const top = this.hudHeight(), near = this.roomUnder(this.view.clientWidth / 2, (this.view.clientHeight + top) / 2);
     if (near && near !== this.room) this.enter(near);
-    else { const at = this.roomOf(this.room); if (at && at.room.w * this.u <= this.view.clientWidth - 24) this.fit(true); }
+    else if (!this.phone) this.fit(true);
   }
 
-  /** The wheel or a trackpad: sideways moves along, up goes into the room under the pointer, down steps back out. */
+  /** The wheel or a trackpad: it pans up and down the building, or in a room goes a storey up or down; a pinch goes in and out. */
   private wheeled(e: WheelEvent): void {
     if (this.paused) return;
     e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-    if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { this.bld.classList.remove('glide'); this.place(this.cam.x - e.deltaX * k, this.cam.y); return; }
+    if (!e.ctrlKey && (Math.abs(e.deltaX) > Math.abs(e.deltaY) || !this.room)) {
+      this.bld.classList.remove('glide');
+      this.place(this.cam.x - e.deltaX * k, this.cam.y - e.deltaY * k);
+      return;
+    }
     const now = performance.now();
     if (now < this.wheel.until) return;
     this.wheel.acc += e.deltaY * k * (e.ctrlKey ? 4 : 1);
     if (Math.abs(this.wheel.acc) < 60) return;
     const inward = this.wheel.acc < 0;
     this.wheel = { acc: 0, until: now + 450 };
-    if (inward) { const into = this.roomUnder(e.clientX, e.clientY); if (into && into !== this.room) this.enter(into); }
-    else if (this.room) this.enter(null);
+    if (e.ctrlKey) {
+      if (inward) { const into = this.roomUnder(e.clientX, e.clientY); if (into && into !== this.room) this.enter(into); }
+      else if (this.room) this.enter(null);
+      return;
+    }
+    // in a room, the wheel is the stairs: up a storey or down one
+    const at = this.roomOf(this.room!);
+    const next = at ? this.world.floors[at.floor + (inward ? 1 : -1)] : undefined;
+    if (next) this.enter(next.rooms[0]!.id);
   }
 
   /** A thing focused off the screen (the keys, a controller) brings the camera to it. */
-  private show(el: HTMLElement): void {
-    if (this.drag || !el.closest('.thing')) return;
-    const r = el.getBoundingClientRect(), vw = this.view.clientWidth, vh = this.view.clientHeight, top = (this.root!.querySelector('.museum-hud') as HTMLElement).offsetHeight;
+  private show(el: HTMLElement | null, glide = true): void {
+    // a thing comes into view whole; anything else in a storey (a room's own door) brings its storey, top first
+    const what = el?.closest<HTMLElement>('.thing') ?? (el?.closest('.storey') ? el.closest<HTMLElement>('.storey') : null);
+    if (this.drag || !what) return;
+    const r = what.getBoundingClientRect(), vw = this.view.clientWidth, vh = this.view.clientHeight, top = this.hudHeight();
     let dx = 0, dy = 0;
-    if (r.left < 12) dx = 12 - r.left; else if (r.right > vw - 12) dx = vw - 12 - r.right;
-    if (r.top < top + 12) dy = top + 12 - r.top; else if (r.bottom > vh - 12) dy = vh - 12 - r.bottom;
+    if (r.width > vw - 24) { if (r.left > 12) dx = 12 - r.left; else if (r.right < vw - 12) dx = vw - 12 - r.right; }
+    else if (r.left < 12) dx = 12 - r.left; else if (r.right > vw - 12) dx = vw - 12 - r.right;
+    if (r.top < top + 12 || r.height > vh - top - 24) dy = top + 12 - r.top; else if (r.bottom > vh - 12) dy = vh - 12 - r.bottom;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    if (!glide) { this.place(this.cam.x + dx, this.cam.y + dy); return; }
     if (!dx && !dy) return;
     const from = this.bld.getBoundingClientRect();
     this.place(this.cam.x + dx, this.cam.y + dy);
     this.glide(from);
   }
 
+  /** The card beside a thing under the pointer or focused: what using it does, and how it stands. */
+  private tipFor(el: HTMLElement): void {
+    const b = el.closest<HTMLElement>('button.thing');
+    if (!b || this.paused) { if (!el.closest('.museum-tip')) this.hideTip(); return; }
+    const p = this.world.floors.flatMap((x) => x.things).find((x) => x.id === b.dataset.thing);
+    if (!p) return;
+    const art = p.art ? this.host.art.find((a) => a.id === p.art) : undefined;
+    const [head, ...rest] = p.action.split(': '), tag = this.tag(p), more = [rest.join(': '), art?.title ?? '', tag !== head ? tag : ''].filter(Boolean);
+    this.tip.querySelector('b')!.textContent = head!;
+    this.tip.querySelector('span')!.textContent = [...new Set(more)].join(' · ');
+    this.tip.hidden = false;
+    this.root!.querySelectorAll('.thing.lit').forEach((x) => x.classList.remove('lit'));
+    b.classList.add('lit');
+    const r = b.getBoundingClientRect(), tw = this.tip.offsetWidth, th = this.tip.offsetHeight, vw = innerWidth, gap = 14;
+    const right = r.right + gap + tw < vw - 8;
+    const x = right ? r.right + gap : Math.max(8, r.left - gap - tw), y = Math.min(innerHeight - th - 8, Math.max(8, r.top + r.height / 2 - th / 2));
+    this.tip.classList.toggle('right', right);
+    this.tip.classList.toggle('left', !right);
+    this.tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  private hideTip(): void {
+    if (!this.tip || this.tip.hidden) return;
+    this.tip.hidden = true;
+    this.root?.querySelectorAll('.thing.lit').forEach((x) => x.classList.remove('lit'));
+  }
+
   private sizeCanvases(): void {
-    const ratio = quality.light ? 1 : Math.min(2, devicePixelRatio || 1);
+    const ratio = Math.min(quality.light ? 1 : 2, this.u * Math.min(2, devicePixelRatio || 1));
     this.canvases.forEach((c, f) => {
-      const w = this.world.floors[f]!.width * this.u, h = CEILING * this.u;
-      c.width = Math.max(1, Math.round(w * ratio)); c.height = Math.max(1, Math.round(h * ratio));
+      const w = Math.max(1, Math.round(RW * ratio)), h = Math.max(1, Math.round(this.places[f]!.h * ratio));
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      c.dataset.ratio = String(ratio);
     });
     this.draw();
   }
@@ -481,14 +719,13 @@ export class Museum {
     if (!t) return;
     b.classList.remove('knock'); void b.offsetWidth; b.classList.add('knock');
     // a thing in another room: into that room first, unless it starts a game and the museum closes anyway
-    const room = roomAt(this.world.floors[floor]!, t.x).id;
+    const room = this.world.floors[floor]!.rooms[0]!.id;
     if (!t.mode && room !== this.room) this.enter(room);
     this.act(t);
   }
 
   private act(t: Thing): void {
     if (this.paused || !this.opened) return;
-    if (t.kind === 'stairs') { const other = this.world.floors[t.to!]!.rooms.find((r) => !r.sheet); if (other) this.enter(other.id); return; }
     sounds.pick();
     if (this.hour?.crooked.has(t.id)) { straighten(this.hour, t.id); sounds.settle(2); this.say('Straight again.'); this.mark(); }
     else if (t.kind === 'table') { this.pause(); this.host.restore(() => this.resume()); }
@@ -500,17 +737,18 @@ export class Museum {
     else if (t.kind === 'slot') { this.pause(); this.host.hang(t.slot!, () => this.resume()); }
     else if (t.kind === 'lectern') this.lecture();
     else if (t.kind === 'build' && t.builds) this.raise(t.builds);
+    else if (t.kind === 'crate' && t.action) { this.pause(); this.host.openCrate(() => this.resume()); }
     else if (t.kind === 'bell') { if (this.hour) this.endHour(); else if (this.host.doors()) this.ring(); else this.say('The bell rings again after your next campaign.'); }
     else if (t.mode) this.host.play(t.mode);
   }
 
-  /** Builds a room with donations, and goes into it. */
+  /** Builds a room with donations, and goes into it: the building grows a storey. */
   private raise(room: Building): void {
     if (!this.host.build(room)) { this.say(`The donation box holds ${this.host.box()} of the ${COSTS[room]} it takes. Visitors give during an opening hour.`); return; }
     sounds.cash();
     this.render();
     this.room = null;
-    this.enter(room === 'salon' ? 'salon' : 'lecture');
+    this.enter(room);
   }
 
   /** The words under the bell and the lectern, which change as the doors open and close. */
@@ -522,8 +760,11 @@ export class Museum {
     }
   }
 
+  /** A room's name, as its sign says it. */
+  roomName(id: string): string { return this.roomOf(id)?.room.name ?? ''; }
+
   /** A short line at the bottom of the screen. */
-  private say(text: string): void {
+  say(text: string): void {
     this.toast.textContent = text;
     this.toast.hidden = false;
     clearTimeout(this.toastTimer);
@@ -533,7 +774,9 @@ export class Museum {
   /** The bell rings and the doors open: visitors start to come in. */
   private ring(): void {
     const hung = Object.keys(this.host.hung()).length;
-    this.hour = startHour(crowd(hung, this.world.floors[0]!.links.length), this.host.restored());
+    const g = this.host.guests();
+    this.hour = startHour(crowd(hung, this.world.floors.reduce((n, p) => n + p.links.length, 0)) + levelVisitors(this.host.levels()), this.host.restored(), g.guests, g.henry);
+    this.furnishChip.hidden = true;
     sounds.bell();
     this.root!.classList.add('open-hour');
     this.retag();
@@ -607,13 +850,20 @@ export class Museum {
     this.last = now;
     this.t += dt;
     const h = this.hour;
-    if (!h) return;
+    if (!h) {
+      // between hours: the strollers walk, or with calm on stand where they are, drawn once
+      if (calmNow()) { if (!this.idleDrawn) { this.idleDrawn = true; this.draw(); } return; }
+      while (dt > 0) { const step = Math.min(0.05, dt); dt -= step; stroll(this.idle, step, this.world, Math.random); }
+      this.draw();
+      return;
+    }
     while (dt > 0) {
       const step = Math.min(0.05, dt);
       dt -= step;
       for (const e of tickHour(h, step, this.world, this.find, THEMES, Math.random)) {
         if (e.kind === 'beam') sounds.glint();
         else if (e.kind === 'bump') sounds.drop();
+        else if (e.kind === 'agnes') { sounds.settle(3); this.say('Agnes Hale stands at Henry’s painting.'); }
       }
       if (over(h)) { this.endHour(); return; }
     }
@@ -621,15 +871,18 @@ export class Museum {
     this.hud();
   }
 
-  /** The visitors over each floor, and a button over each who could use help. */
+  /** The visitors in each storey, painted, and a button over each who could use help. */
   private draw(): void {
-    const calm = calmNow(), h = this.hour, ratio = this.canvases[0] ? this.canvases[0].width / Math.max(1, this.world.floors[0]!.width * this.u) : 1;
+    const calm = calmNow(), h = this.hour;
     this.canvases.forEach((c, f) => {
-      const g = c.getContext('2d')!;
+      const g = c.getContext('2d')!, ratio = Number(c.dataset.ratio ?? 1), H = this.places[f]!.h, L = lens(H, this.phone), s = L.sc(WALK_Z);
+      g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, c.width, c.height);
-      for (const v of h?.visitors ?? []) {
-        if (v.gone || v.floor !== f) continue;
-        drawVisitor(g, v.x * this.u * ratio, c.height, this.u * ratio, { kind: v.kind, look: v.look, face: v.at ? (v.at.x >= v.x ? 1 : -1) : v.face, phase: v.phase, walking: v.wait <= 0, beam: calm ? Math.min(v.beam, 0.01) : v.beam, bubble: '', t: this.t });
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      for (const v of h ? h.visitors : this.idle) {
+        // on the stairs between two storeys, out of sight
+        if (v.gone || v.floor !== f || v.climb > 0) continue;
+        paintVisitor(g, L.x(v.x, WALK_Z), L.y(0, WALK_Z), TALL * s, { kind: v.kind, look: v.look, face: v.at ? (v.at.x >= v.x ? 1 : -1) : v.face, phase: v.phase, walking: v.wait <= 0, beam: calm ? Math.min(v.beam, 0.01) : v.beam, t: this.t }, v.id * 7919 + v.look);
       }
     });
     if (!h) return;
@@ -637,7 +890,7 @@ export class Museum {
     const want = new Set<number>();
     for (const v of h.visitors) {
       const wish = !!v.wish && !v.met && !v.guided, q = v.question && !v.answered && !!v.at;
-      if (v.gone || v.leaving || !v.at || (!wish && !q)) continue;
+      if (v.gone || v.leaving || !v.at || v.climb > 0 || (!wish && !q)) continue;
       want.add(v.id);
       let b = this.asks.get(v.id);
       if (!b) {
@@ -649,7 +902,9 @@ export class Museum {
         this.bld.querySelector(`.storey[data-floor="${v.floor}"]`)?.append(b);
         this.asks.set(v.id, b);
       }
-      b.style.setProperty('--x', String(v.x));
+      const L = lens(this.places[v.floor]!.h, this.phone), s = L.sc(WALK_Z);
+      b.style.setProperty('--l', String(PIL + L.x(v.x, WALK_Z)));
+      b.style.setProperty('--t', String(L.y(0, WALK_Z) - TALL * s - 2));
     }
     for (const [id, b] of this.asks) if (!want.has(id)) { b.remove(); this.asks.delete(id); }
     // frames a child bumped hang askew until straightened

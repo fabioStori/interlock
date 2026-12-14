@@ -2,7 +2,7 @@
 
 /** A visitor during the opening hour, as drawn. */
 export interface Figure {
-  kind: 'adult' | 'child' | 'elder' | 'student';
+  kind: 'adult' | 'child' | 'elder' | 'student' | 'critic' | 'agnes';
   look: number;
   face: 1 | -1;
   phase: number;
@@ -29,8 +29,9 @@ const SKIN = ['#f0c39b', '#d9a070', '#a8714a', '#7a4f32', '#f4d2b4'];
 
 /** A visitor on the floor at screen x: smaller than the curator, a coat, a hat or a bag, and what they wish for over their head. */
 export function drawVisitor(g: G, x: number, floor: number, s: number, f: Figure): void {
-  const n = f.look, coat = COATS[n % COATS.length]!, hair = f.kind === 'elder' ? '#d8d4cc' : HAIR[(n >> 3) % HAIR.length]!, skin = SKIN[(n >> 5) % SKIN.length]!;
-  const size = f.kind === 'child' ? 0.62 : f.kind === 'elder' ? 0.88 : 0.92;
+  const old = f.kind === 'elder' || f.kind === 'agnes';
+  const n = f.look, coat = f.kind === 'critic' ? '#22201f' : f.kind === 'agnes' ? '#8a76a8' : COATS[n % COATS.length]!, hair = old ? '#d8d4cc' : HAIR[(n >> 3) % HAIR.length]!, skin = SKIN[(n >> 5) % SKIN.length]!;
+  const size = f.kind === 'child' ? 0.62 : old ? 0.88 : 0.92;
   const swing = f.walking ? Math.sin(f.phase * Math.PI) * 0.45 : 0;
   const hop = f.beam > 0 ? Math.abs(Math.sin(f.t * 9)) * 2 : 0;
   g.save();
@@ -45,7 +46,7 @@ export function drawVisitor(g: G, x: number, floor: number, s: number, f: Figure
     g.strokeStyle = '#2a2630'; g.lineWidth = 3.2;
     g.beginPath(); g.moveTo(0, 13); g.lineTo(Math.sin(a) * 12, 13 - Math.cos(a) * 12); g.stroke();
   }
-  if (f.kind === 'elder') { g.strokeStyle = '#5a3a1e'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(8, 18); g.lineTo(9, 0); g.stroke(); }
+  if (old) { g.strokeStyle = '#5a3a1e'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(8, 18); g.lineTo(9, 0); g.stroke(); }
   // the coat
   g.fillStyle = coat;
   g.beginPath(); g.moveTo(-4.6, 28); g.lineTo(4.6, 28); g.quadraticCurveTo(7, 18, 7.4, 10); g.lineTo(-7.4, 10); g.quadraticCurveTo(-7, 18, -4.6, 28); g.fill();
@@ -54,6 +55,8 @@ export function drawVisitor(g: G, x: number, floor: number, s: number, f: Figure
   // the head
   g.fillStyle = skin; g.beginPath(); g.arc(0.6, 34, 7, 0, TAU); g.fill();
   g.fillStyle = hair; g.beginPath(); g.arc(0.2, 35, 7.3, 0.2 * Math.PI, 1.1 * Math.PI); g.fill();
+  if (f.kind === 'critic') { g.fillStyle = '#b3261e'; g.fillRect(-5, 26, 10, 2.4); g.fillStyle = '#f1ece0'; g.fillRect(5, 14, 5, 7); }
+  if (f.kind === 'agnes') { g.fillStyle = '#5a3a6e'; g.fillRect(-9, 39.5, 19, 1.8); g.beginPath(); g.ellipse(0.5, 41, 6, 4, 0, 0, Math.PI); g.fill(); }
   if (f.kind === 'adult' && n % 3 === 0) { g.fillStyle = '#2a2630'; g.fillRect(-7, 39.5, 15, 1.6); g.fillRect(-4.5, 40, 10, 4.5); }
   g.fillStyle = '#2a1a12'; g.beginPath(); g.arc(4.4, 34.4, f.beam > 0 ? 0.5 : 0.8, 0, TAU); g.fill();
   if (f.beam > 0) { g.strokeStyle = '#2a1a12'; g.lineWidth = 0.7; g.beginPath(); g.arc(4.2, 31.6, 1.6, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); }

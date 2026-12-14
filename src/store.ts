@@ -1,6 +1,6 @@
 // What is kept between visits, all in local storage.
 import type { Save } from './core/campaign';
-import { COSTS, readSalon, type Building } from './museum/world';
+import { besides, BUILDINGS, COSTS, DECOR, LEVEL_COSTS, levelOf, MAX_LEVEL, pair, readSalon, SLOTS, type Building, type Hung, type Upgradable } from './museum/world';
 import type { RoundSnap } from './core/round';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
@@ -11,7 +11,7 @@ import { addPast, before, readBefore, readPast, type Before, type Past } from '.
 import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
-import { doneOf, isRestored, readRestore, type RestoreState } from './core/restore';
+import { doneOf, isRestored, readRestore, type RestoreState, type Step } from './core/restore';
 import { deliver, readLetters, type Facts, type Letters } from './core/letters';
 
 /** A stored value that may be missing, blocked or malformed. */
@@ -227,15 +227,60 @@ export const doorsReady = (): boolean => stored<{ doors?: unknown }>(MUSEUM, {})
 const keepDoors = (open: boolean): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), doors: open });
 /** What the visitors have left in the donation box, in all. */
 export const donations = (): number => { const n = stored<{ box?: unknown }>(MUSEUM, {}).box; return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
-/** An opening hour is over: the doors stay shut until the next campaign, and the box holds what was given. */
-export const hourDone = (given: number): void => { store(MUSEUM, { ...stored<object>(MUSEUM, {}), box: donations() + Math.max(0, Math.floor(given)) }); keepDoors(false); };
+/** What the museum keeps count of for the letters and the critic: opening hours held, talks given to visitors, the most wishes met in an hour. */
+export function hourStats(): { hours: number; talks: number; bestWishes: number } {
+  const m = stored<{ hours?: unknown; talks?: unknown; bestWishes?: unknown }>(MUSEUM, {}), n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  return { hours: n(m.hours), talks: n(m.talks), bestWishes: n(m.bestWishes) };
+}
+/** An opening hour is over: the doors stay shut until the next campaign, the box holds what was given, and the hour is counted. */
+export const hourDone = (given: number, hour: { wishes?: number; talked?: boolean } = {}): void => {
+  const was = hourStats();
+  store(MUSEUM, { ...stored<object>(MUSEUM, {}), box: donations() + Math.max(0, Math.floor(given)), hours: was.hours + 1, talks: was.talks + (hour.talked ? 1 : 0), bestWishes: Math.max(was.bestWishes, Math.floor(hour.wishes ?? 0)) });
+  keepDoors(false);
+};
+/** How far each room is done up. */
+export const levels = (): Partial<Record<Upgradable, number>> => { const l = stored<{ levels?: unknown }>(MUSEUM, {}).levels; return l && typeof l === 'object' ? (l as Partial<Record<Upgradable, number>>) : {}; };
+/** Does a room up one level with what is in the donation box. False if it is at the top or the box holds too little. */
+export function upgrade(room: Upgradable): boolean {
+  const l = levels(), now = levelOf(l, room), box = donations();
+  if (now >= MAX_LEVEL) return false;
+  const cost = LEVEL_COSTS[(now + 1) as 2 | 3];
+  if (box < cost) return false;
+  store(MUSEUM, { ...stored<object>(MUSEUM, {}), levels: { ...l, [room]: now + 1 }, box: box - cost });
+  return true;
+}
+/** The decor bought. */
+export const decor = (): Set<string> => { const d = stored<{ decor?: unknown }>(MUSEUM, {}).decor; return new Set(Array.isArray(d) ? d.filter((x): x is string => typeof x === 'string' && DECOR.some((k) => k.id === x)) : []); };
+/** Buys a piece of decor with what is in the donation box. False if it is bought already or the box holds too little. */
+export function buyDecor(id: string): boolean {
+  const d = DECOR.find((k) => k.id === id), has = decor(), box = donations();
+  if (!d || has.has(id) || box < d.cost) return false;
+  store(MUSEUM, { ...stored<object>(MUSEUM, {}), decor: [...has, id], box: box - d.cost });
+  return true;
+}
+/** The painting found in Henry's crate, once it is opened. */
+export const crateArt = (): string | null => { const c = stored<{ crate?: unknown }>(MUSEUM, {}).crate; return typeof c === 'string' && c ? c : null; };
+/**
+ * Opens Henry's crate: the painting in it hangs in the gallery in a patched frame, needing every treatment there is.
+ * pick chooses it from the paintings not hanging yet. Null if the crate was opened before or nothing is left to find.
+ */
+export function openCrate(pick: (free: readonly string[]) => string | null, all: readonly string[], plan: readonly Step[]): string | null {
+  if (crateArt()) return null;
+  const g = gallery(), id = pick(all.filter((a) => !g[a]));
+  if (!id) return null;
+  hang(id, 'patched');
+  const r = restoreState();
+  keepRestore({ ...r, paintings: { ...r.paintings, [id]: { done: 0, plan: [...plan] } } });
+  store(MUSEUM, { ...stored<object>(MUSEUM, {}), crate: id });
+  return id;
+}
 /**
  * The rooms built with donations. A museum from before rooms were built keeps what it used: the great hall if a painting
  * hangs on its wall, the lecture corner if a talk was given there.
  */
 export function built(): Set<Building> {
   const m = stored<{ built?: unknown; salon?: unknown; talk?: unknown }>(MUSEUM, {}), out = new Set<Building>();
-  if (Array.isArray(m.built)) for (const b of m.built) if (b === 'salon' || b === 'lecture') out.add(b);
+  if (Array.isArray(m.built)) for (const b of m.built) if ((BUILDINGS as readonly unknown[]).includes(b)) out.add(b as Building);
   if (m.built === undefined) { if (readSalon(m.salon).some(Boolean)) out.add('salon'); if (m.talk) out.add('lecture'); }
   return out;
 }
@@ -255,8 +300,15 @@ export function talkSettings(): { offset: number; oneLane: boolean; slow: boolea
 export const keepTalk = (t: { offset: number; oneLane: boolean; slow: boolean }): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), talk: t });
 /** A campaign ended: the next letter may come, and the doors can open again. */
 export const letterAfterCampaign = (): void => { const was = letters(), now = deliver(was); if (now !== was) keepLetters(now); keepDoors(true); };
-/** What the letters can check, as things stand. */
-export function letterFacts(): Facts {
-  const g = gallery(), r = restoreState();
-  return { restored: Object.keys(g).filter((id) => doneOf(r, id) > 0).length, hung: Object.keys(g).length, gold: Object.values(g).filter((f) => f === 'gold').length, won: wonIn().length, seen: letters().seen };
+/** What the letters can check, as things stand. art, the paintings, tells which on the great hall's wall go together. */
+export function letterFacts(art: readonly Hung[] = []): Facts {
+  const g = gallery(), r = restoreState(), wall = built().has('salon') ? salon() : [], crate = crateArt();
+  const on = (i: number) => { const id = wall[i]; return id && g[id] ? art.find((a) => a.id === id) ?? null : null; };
+  let cords = 0;
+  for (let i = 0; i < SLOTS; i++) { const a = on(i), j = besides(i).find((k) => k > i), b = j === undefined ? null : on(j); if (a && b && pair(a, b)) cords++; }
+  return {
+    restored: Object.keys(g).filter((id) => doneOf(r, id) > 0).length, hung: Object.keys(g).length, gold: Object.values(g).filter((f) => f === 'gold').length, won: wonIn().length, seen: letters().seen,
+    ...hourStats(), fullyRestored: Object.keys(g).filter((id) => isRestored(r, id)).length, cords, built: [...built()],
+    crate: { opened: !!crate, restored: !!crate && isRestored(r, crate), inGreatHall: !!crate && wall.includes(crate) },
+  };
 }

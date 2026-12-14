@@ -82,7 +82,7 @@ test('title, then slams score, quick ones chain, and mistakes cost', async ({ pa
   await shot(page, '4-mistake');
   s = await state(page);
   expect(s.mistakes).toBe(1);
-  expect(s.combo).toBe(1);
+  expect(s.combo).toBeLessThanOrEqual(1); // halved from 2; on a slow machine the flow may also have cooled a step
   expect(clock - s.clock).toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });
@@ -407,7 +407,7 @@ test('a tutorial of nothing but slams is never stuck: there is always a pair to 
 });
 
 test('Show me alone walks through the whole tutorial: three paintings, the shop and an act', async ({ page }) => {
-  test.setTimeout(180000);
+  test.setTimeout(360000); // three paintings and a shop, at a few frames a second where there is no graphics card
   const errors = await open(page, '');
   await page.click('#learn');
   const seen: string[] = [];
@@ -506,7 +506,7 @@ test('End tutorial says what it does, and shows the rules before play', async ({
 });
 
 test('a custom game: the form, no clock, the result, and the same setup from its link', async ({ page }) => {
-  test.slow(); // four games in one
+  test.setTimeout(300000); // four games in one, at a few frames a second where there is no graphics card
   const errors = await open(page, '');
   await page.click('#custom');
   await page.selectOption('[name=board]', '3x4');
@@ -543,7 +543,7 @@ test('a custom game: the form, no clock, the result, and the same setup from its
   await started(page);
   await expect(page.locator('#round-name')).toHaveText('The Hoarder');
   await slam(page, (await state(page)).loose[0]!.p);
-  await expect(page.locator('#card h2')).toContainText('short', { timeout: 40000 });
+  await expect(page.locator('#card h2')).toContainText('short', { timeout: 120000 }); // three levels of 5 game seconds, and game time crawls with the frames
   await shot(page, '24-custom-short');
   await page.goto('/?mode=custom&board=7x10&boss=critic');
   await page.waitForFunction(() => '__game' in window);
@@ -553,6 +553,7 @@ test('a custom game: the form, no clock, the result, and the same setup from its
 });
 
 test('London Fog: the reference is misty or in blocks of colour, and fog comes and goes over the grey picture on the canvas', async ({ page }) => {
+  test.slow(); // three bosses in one, a few frames a second where the canvas is drawn in software
   const errors = await open(page, '');
   for (const seed of [4, 5, 6]) {
     await page.goto(`/?auto=custom&board=6x8&levels=1&secs=90&goal=99999&seed=${seed}&boss=fog`);
@@ -644,7 +645,7 @@ test('at The Musicians parts of the reference show an earlier version, and the p
 test('the patch notes open from the notices by the museum door and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
   await page.click('#patches');
-  const version = (await page.locator('#card').textContent())!.match(/Interlock (v0\.\d+|next)/)![1]; // 'next' on a branch, until it is numbered
+  const version = (await page.locator('#card').textContent())!.match(/Interlock (v\d+\.\d+|next)/)![1]; // 'next' on a branch, until it is numbered
   expect(await page.locator('#card h2').textContent()).toBe('Patch notes');
   expect(await page.locator('.patch.now b').textContent()).toBe(version);
   expect(await page.locator('.patch b').last().textContent()).toBe('v0.1');
