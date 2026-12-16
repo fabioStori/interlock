@@ -36,15 +36,18 @@
 #museum-world .room { display: block; overflow: visible; padding: 0; margin: 0; }
 .shell { position: absolute; inset: 0; pointer-events: none; }
 .bld canvas.visitors { pointer-events: none; z-index: 4; }
-.room-name { position: absolute; z-index: 5; left: 50%; top: calc((var(--rh) + 3.5) * var(--u) * 1px); translate: -50% -50%; margin: 0; padding: 3px 14px 4px; border-radius: 3px; pointer-events: none; white-space: nowrap;
-  background: linear-gradient(#f0d48a, #c99a3e 45%, #a9792a 55%, #d9b562); box-shadow: 0 2px 4px #0007, inset 0 1px 0 #fff6, inset 0 -1px 0 #5a3c0d88;
-  font: 700 clamp(9px, calc(5.4 * var(--u) * 1px), 13px)/1.2 'Cormorant Garamond', Georgia, serif; letter-spacing: .14em; text-transform: uppercase; color: #3b2608; text-shadow: 0 1px 0 #ffe8a855; }
-.room-name::before, .room-name::after { content: ''; position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #6b4a14; box-shadow: inset 0 1px 0 #fff5; }
-.room-name::before { left: 5px; } .room-name::after { right: 5px; }
+/* a room's name on its slab, seen from the whole building: a plain card in the look's own paper and ink, no gilt, no sheen.
+   Inside a room the title card names it and the stairs name the rooms either side, so the plaques step aside for the tags. */
+.room-name { position: absolute; z-index: 5; left: 50%; top: calc((var(--rh) + 3.5) * var(--u) * 1px); translate: -50% -50%; margin: 0; padding: 2px 10px 3px; border-radius: 4px; pointer-events: none; white-space: nowrap;
+  background: var(--glass, #f6f2e8eb); color: var(--glass-text, #1f2c4f); box-shadow: 0 1px 3px #0b173a44;
+  font: 600 clamp(9px, calc(4.6 * var(--u) * 1px), 13px)/1.2 var(--font, 'EB Garamond', Georgia, serif); letter-spacing: .06em; }
+#museum-world.inside .room-name { display: none; }
 /* the cellar has no slab under it: its plaque hangs inside, top left */
 .room-cellar .room-name { left: calc((8 + 6) * var(--u) * 1px); top: calc(6 * var(--u) * 1px); translate: 0 0; }
 .room-enter { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; cursor: pointer; transition: box-shadow .15s; }
-.room-enter:hover, .room-enter:focus-visible { box-shadow: inset 0 0 0 2px #ffe9a8, inset 0 0 24px #ffd56a55; }
+.room-enter:focus-visible { box-shadow: inset 0 0 0 2px #ffe9a8, inset 0 0 24px #ffd56a55; }
+/* a touch screen keeps :hover after a tap: the ring would stay on a room the finger never meant */
+@media (hover: hover) { .room-enter:hover { box-shadow: inset 0 0 0 2px #ffe9a8, inset 0 0 24px #ffd56a55; } }
 .room-enter[hidden] { display: none; }
 #museum-world.inside .room:not(.here) .shell { filter: brightness(.6) saturate(.8); }
 /* things: real buttons over the painting, lit with a gold glow when the hand is over them */
@@ -57,7 +60,8 @@ button.thing:active { transform: translateY(calc(.4 * var(--u) * 1px)); transiti
 /* what a thing does is said in the card beside it; the words stay here for screen readers and for touch, inside a room */
 .thing-tag { position: absolute; left: 50%; top: 100%; translate: -50% 0; margin-top: 3px; padding: 2px 8px; border-radius: 8px; background: #f6f2e8eb; color: var(--ink); box-shadow: inset 0 0 0 1px var(--gilt-line); font: 600 calc(12px * var(--ts, 1))/1.2 'EB Garamond', Georgia, serif; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 6; }
 .thing-tag:empty { display: none; }
-@media (hover: none) { .room.here button.thing:not(.t-painting):not(.t-slot):not(.t-plaque) .thing-tag { opacity: 1; } }
+/* on touch, ui.ts lays the tags out where none overlaps another, a thing, the title card or the stairs, and shows those */
+.room.here .thing-tag.shown { opacity: 1; translate: none; margin: 0; }
 /* the card beside what the hand is over */
 .museum-tip { position: fixed; z-index: 7; left: 0; top: 0; max-width: 280px; padding: 8px 16px 9px; text-align: center; pointer-events: none; background: #f6f2e8f2; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--gilt-line), 0 6px 18px #0b173a55; }
 .museum-tip[hidden] { display: none; }
@@ -97,15 +101,18 @@ body:has(#overlay.solid:not([hidden])) #museum-world[inert] .bld-view { visibili
 .thing .frame { position: absolute; inset: 0; display: block; padding: calc(1.6 * var(--u) * 1px); background: linear-gradient(135deg, #f0d27a, #b8862b 40%, #e0b34a 60%, #a8792a); box-shadow: inset 0 0 0 calc(.4 * var(--u) * 1px) #5a3c0d, inset 0 0 0 calc(.9 * var(--u) * 1px) #fff1c066, calc(.8 * var(--u) * 1px) calc(1.4 * var(--u) * 1px) calc(1.8 * var(--u) * 1px) #000a; }
 .thing .frame.gold { background: linear-gradient(135deg, #fff1c0, #e0b34a 35%, #f0d27a 55%, #b8862b); }
 .thing .frame img { display: block; width: 100%; height: 100%; object-fit: cover; box-shadow: inset 0 0 0 1px #0006; }
-.t-blank { border: calc(.6 * var(--u) * 1px) dashed #f6ead077; border-radius: 1px; }
-.t-slot:not(:has(img)) { border: calc(.6 * var(--u) * 1px) dashed #f6ead099; border-radius: 1px; }
+/* empty places are quiet outlines: the wall reads as a wall with paintings, not a grid of placeholders */
+.t-blank { border: calc(.5 * var(--u) * 1px) dashed #f6ead04d; border-radius: 1px; }
+.t-slot:not(:has(img)) { border: calc(.5 * var(--u) * 1px) dashed #f6ead073; border-radius: 1px; }
 .t-plaque { border-radius: 1px; }
 .thing.crooked { rotate: -7deg; }
 /* the next storey's sign, pinned to the sheet */
 .t-build { cursor: pointer; }
-.t-build .sign { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(1 * var(--u) * 1px); padding: calc(2 * var(--u) * 1px); background: #f6f2e8; color: var(--ink); border-radius: calc(1.5 * var(--u) * 1px); box-shadow: inset 0 0 0 1px #c9a55a, 0 calc(1 * var(--u) * 1px) calc(3 * var(--u) * 1px) #0006; text-align: center; font: 600 clamp(9px, calc(4.6 * var(--u) * 1px), 17px)/1.15 'EB Garamond', Georgia, serif; }
+.t-build .sign { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(1 * var(--u) * 1px); padding: calc(2 * var(--u) * 1px); background: #f6f2e8; color: var(--ink); border-radius: calc(1.5 * var(--u) * 1px); box-shadow: inset 0 0 0 1px #c9a55a, 0 calc(1 * var(--u) * 1px) calc(3 * var(--u) * 1px) #0006; text-align: center; font: 600 clamp(calc(12px * var(--ts, 1)), calc(4.6 * var(--u) * 1px), calc(17px * var(--ts, 1)))/1.15 'EB Garamond', Georgia, serif; }
 .t-build .sign b { font: italic 700 1.2em/1.05 'Cormorant Garamond', Georgia, serif; color: var(--rose); }
-.t-build .sign small { font-size: .8em; color: #5a4a3a; }
+.t-build .sign small { font-size: max(.8em, calc(11px * var(--ts, 1))); color: #5a4a3a; }
+/* inside a room, the sign of the storey to build is only read there: from the room below it would peek in, cut by the screen's edge */
+#museum-world.inside .room:not(.here) .t-build .sign { visibility: hidden; }
 /* the opening hour: a button over each visitor who could use help */
 .visitor-ask { position: absolute; z-index: 6; left: calc(var(--l) * var(--u) * 1px); top: calc(var(--t) * var(--u) * 1px); translate: -50% -100%; padding: 3px 10px; border: 0; border-radius: 12px; background: #f6f2e8; color: var(--ink); font: 700 calc(14px * var(--ts, 1))/1.1 'EB Garamond', Georgia, serif; box-shadow: inset 0 0 0 1px #c9a55a, 0 0 0 2px #ffe9a8, 0 4px 10px #0b173a66; cursor: pointer; animation: museum-pop .18s ease-out; }
 .visitor-ask:hover { transform: translateY(-2px); }
@@ -233,9 +240,11 @@ body.calm .museum-toast, body.calm .visitor-ask, body.calm .thing.knock, body.ca
 .home-box .coin { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 38% 34%, #ffe9a8, #e0b04a 55%, #a9792a); box-shadow: inset 0 0 0 1.5px #a9792a; }
 .home-box { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 13px; border-radius: var(--radius, 12px); background: var(--glass, #f6f2e8eb); color: var(--glass-text, #1f2c4f); font-weight: 600; font-size: calc(16px * var(--ts, 1)); box-shadow: 0 4px 12px #0b173a33; font-variant-numeric: tabular-nums; }
 .home-hero { grid-area: hero; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--glass, #f6f2e8eb); border-radius: calc(var(--radius, 12px) * 1.4); box-shadow: 0 10px 30px #0b173a55; overflow: hidden; }
-.home-canvas { min-height: 0; display: grid; place-items: center; padding: 14px 12px 0; overflow: hidden; }
+/* the painting takes only the room left over: out of the flow, so the hero is never taller than its words and button need
+   (16 Dec 2026: at the largest text on a tall phone, the painting's own size pushed the bottom row off the screen) */
+.home-canvas { position: relative; min-height: 0; overflow: hidden; }
 .home-art[hidden] { display: none; }
-.home-art { display: grid; border: 5px solid #fbf8f0; box-shadow: 0 6px 16px #0005; }
+.home-art { position: absolute; left: 50%; top: calc(50% + 7px); translate: -50% -50%; display: grid; border: 5px solid #fbf8f0; box-shadow: 0 6px 16px #0005; }
 .home-art img { grid-area: 1 / 1; display: block; width: var(--w, 120px); height: var(--h, 160px); }
 /* the right of the canvas is still its underdrawing: the painting in progress */
 .home-art img.under { clip-path: inset(0 0 0 58%); filter: grayscale(1) contrast(.45) brightness(1.55); }
@@ -243,14 +252,16 @@ body.calm .museum-toast, body.calm .visitor-ask, body.calm .thing.knock, body.ca
 .home-kicker { font-weight: 700; font-size: calc(12px * var(--ts, 1)); letter-spacing: .16em; text-transform: uppercase; color: var(--head, #2f5a8a); }
 .home-foot h2 { margin: 3px 0 0; font: 600 calc(19px * var(--ts, 1))/1.15 var(--font, serif); color: var(--ink, #1f2c4f); }
 .home-foot h2 span { font-weight: 400; opacity: .75; }
-#museum-world .home-go { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; font-size: calc(21px * var(--ts, 1)); }
-.home-ways { grid-area: ways; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#museum-world .home-go { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; font-size: min(calc(21px * var(--ts, 1)), 6.2vw); }
+.home-ways { grid-area: ways; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 #museum-world .home-way { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 14px; text-align: left; background: var(--paper, #f6f2e8); color: var(--ink, #1f2c4f); border-radius: var(--radius, 12px); box-shadow: 0 2px 0 #0002, 0 6px 16px #0b173a33; line-height: 1.1; }
-.home-way b { display: block; font-weight: 600; font-size: calc(18px * var(--ts, 1)); }
+/* the largest text on the narrowest phone: the names a little smaller than asked, so each stays whole on its button */
+.home-way b { display: block; font-weight: 600; font-size: min(calc(18px * var(--ts, 1)), 5.4vw); }
 .home-way small { display: block; margin-top: 2px; font-weight: 400; font-size: calc(14px * var(--ts, 1)); opacity: .75; }
 #museum-world .home-visit { grid-area: visit; min-height: 56px; }
-.home-more { grid-area: more; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-#museum-world .home-more button { min-height: 44px; padding: 6px 4px; background: var(--glass, #f6f2e8eb); color: var(--glass-text, #1f2c4f); box-shadow: none; font-size: calc(15px * var(--ts, 1)); white-space: nowrap; }
+/* four in a row, or two and two when the words are too large for four */
+.home-more { grid-area: more; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.4em), 1fr)); gap: 8px; font-size: calc(15px * var(--ts, 1)); }
+#museum-world .home-more button { min-height: 44px; padding: 6px 4px; background: var(--glass, #f6f2e8eb); color: var(--glass-text, #1f2c4f); box-shadow: none; font-size: 1em; white-space: nowrap; }
 .home-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 3px; padding: 0 4px; border-radius: 9px; background: var(--go, #b04f7c); color: var(--go-text, #fff); font: 700 11px/1 var(--font, serif); font-style: normal; }
 #museum-world .museum-home button:hover { filter: brightness(1.04); }
 /* the sign on the museum's door: Closed until the doors open for an hour */
@@ -267,7 +278,8 @@ body.calm .museum-toast, body.calm .visitor-ask, body.calm .thing.knock, body.ca
   .home-ways .home-way small { margin-top: 4px; font-size: calc(17px * var(--ts, 1)); }
   .home-foot { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 16px 20px 20px; }
   #museum-world .home-go { width: auto; padding: 0 30px; min-height: 60px; }
-  #museum-world .home-more button { min-height: 52px; font-size: calc(17px * var(--ts, 1)); }
+  .home-more { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #museum-world .home-more button { min-height: 52px; font-size: min(calc(17px * var(--ts, 1)), 1.55vw); }
 }
 /* a phone on its side: the hero beside the ways, the painting small */
 @media (max-height: 519px) and (min-width: 560px) {
@@ -278,14 +290,17 @@ body.calm .museum-toast, body.calm .visitor-ask, body.calm .thing.knock, body.ca
   .home-way small { display: none; }
 }
 /* the stairs inside a room: a storey up, a storey down, named */
-.museum-stairs { position: absolute; z-index: 3; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; pointer-events: none; }
+/* one button or two, sharing the width evenly: a lone one takes it all, so its name stays on one line */
+.museum-stairs { position: absolute; z-index: 3; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; pointer-events: none; }
 .museum-stairs[hidden] { display: none; }
 #museum-world .museum-stairs button { pointer-events: auto; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 14px; text-align: left; background: var(--glass, #f6f2e8eb); color: var(--glass-text, #1f2c4f); border-radius: var(--radius, 12px); box-shadow: 0 2px 0 #0002, 0 6px 16px #0b173a44; line-height: 1.1; }
 .museum-stairs svg, #museum-menu svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #museum-menu { gap: 6px; }
-.museum-stairs b { display: block; font-weight: 600; font-size: calc(17px * var(--ts, 1)); }
+.museum-stairs b { display: block; font-weight: 600; font-size: min(calc(17px * var(--ts, 1)), 5vw); }
 .museum-stairs small { display: block; font-size: calc(13px * var(--ts, 1)); opacity: .75; }
-@media (min-width: 900px) { .museum-stairs { left: auto; width: 440px; right: 24px; bottom: 22px; } }
+@media (max-width: 420px) { #museum-world .museum-stairs button { gap: 6px; padding: 6px 10px; } }
+/* a computer: the stairs at the bottom right, each as wide as its name */
+@media (min-width: 900px) { .museum-stairs { left: auto; right: 24px; bottom: 22px; grid-auto-columns: minmax(200px, max-content); } }
 /* the Open / Closed sign hung by the door, in place of the bell */
 #museum-world .t-bell { background: none; border-radius: 0; box-shadow: none; animation: none; display: grid; place-items: center; }
 #museum-world .t-bell .open-sign { margin: 0; font-size: calc(var(--u) * 3.1px); padding: .35em .6em; letter-spacing: .1em; box-shadow: inset 0 0 0 1.5px #b9897a, 0 2px 4px #0006; }

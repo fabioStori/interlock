@@ -104,8 +104,6 @@ const EARTH = 6, UNDER = 14;
 const GX = 320;
 /** A visitor's height, and how far into the room they walk. */
 const TALL = 34, WALK_Z = 0.5;
-/** How much taller a storey is on a phone. */
-const PHONE_EXTRA = 56;
 /** Colours for the grounds before a look is worn. */
 const MEADOW = ['#2f4a3a', '#5d7a4a', '#7d9a5a', '#a8b878', '#c9c08a', '#6e8a4a'];
 const coarse = () => matchMedia('(max-width: 640px)').matches;
@@ -191,6 +189,7 @@ export class Museum {
   private stairs!: HTMLElement;
   private toastTimer = 0;
   private resizeTimer = 0;
+  private tagTimer = 0;
 
   constructor(host: MuseumHost) {
     this.host = host;
@@ -220,6 +219,8 @@ export class Museum {
     this.render();
     this.fit(false);
     this.home();
+    // the tags are measured in the museum's own fonts
+    void document.fonts?.ready.then(() => this.layTags());
   }
 
   /** The home menu, over the building: the way in to every part of the game. */
@@ -370,6 +371,8 @@ export class Museum {
     this.view.addEventListener('focusout', () => this.hideTip());
     this.view.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && !this.drag) this.tipFor(e.target as HTMLElement); });
     this.view.addEventListener('pointerleave', () => this.hideTip());
+    // a font arriving late changes the size of the words and the signs: the tags are laid out again
+    document.fonts?.addEventListener?.('loadingdone', () => { if (this.opened) this.layTags(); });
   }
 
   /** The world the museum stands in: the look's painting, sharp, behind it. */
@@ -396,8 +399,8 @@ export class Museum {
     const f = this.world.floors;
     this.places = [];
     let y = TOP;
-    for (let i = f.length - 1; i >= 1; i--) { // a phone's screen is tall and narrow: its storeys are taller, as in the approved picture, with more wall over the things
-      const h = f[i]!.height + (this.phone ? PHONE_EXTRA : 0);
+    for (let i = f.length - 1; i >= 1; i--) { // a storey is as tall on a phone as anywhere: no bare wall over the things (16 Dec 2026)
+      const h = f[i]!.height;
       this.places[i] = { ...this.kindOf(f[i]!), top: y, h }; y += h + SLAB; }
     this.ground = y;
     this.places[0] = { kind: 'cellar', top: y + EARTH, h: f[0]!.height, level: f[0]!.rooms[0]!.level ?? 1 };
@@ -536,7 +539,7 @@ export class Museum {
     const at = this.room ? this.roomOf(this.room) : null;
     if (!at || this.atHome) { this.stairs.hidden = true; return; }
     const up = this.world.floors[at.floor + 1]?.rooms[0], down = this.world.floors[at.floor - 1]?.rooms[0];
-    const step = (r: Room | undefined, way: 'up' | 'down') => r ? `<button class="quiet" data-stairs="${esc(r.id)}">${homeIcon(way)}<span><b>${esc(r.sheet ? 'Build a room' : r.name)}</b><small>${way === 'up' ? 'Upstairs' : 'Downstairs'}</small></span></button>` : '<span></span>';
+    const step = (r: Room | undefined, way: 'up' | 'down') => r ? `<button class="quiet" data-stairs="${esc(r.id)}">${homeIcon(way)}<span><b>${esc(r.sheet ? 'Build a room' : r.name)}</b><small>${way === 'up' ? 'Upstairs' : 'Downstairs'}</small></span></button>` : '';
     this.stairs.innerHTML = step(up, 'up') + step(down, 'down');
     this.stairs.hidden = false;
   }
@@ -549,20 +552,27 @@ export class Museum {
   }
 
   private hudHeight(): number {
-    const head = this.root!.querySelector<HTMLElement>('.museum-hud')!;
-    // on a phone the chips stand down the right side, beside the building: only the title card is over it
-    return this.phone ? (this.root!.querySelector<HTMLElement>('.museum-head')!.getBoundingClientRect().bottom || 60) : head.offsetHeight;
+    // the title card and the chips: a room is never under them (on a phone the chips stand down the right side, lower than the card)
+    const parts = [...this.root!.querySelectorAll<HTMLElement>('.museum-head, .museum-chips > :not([hidden])')].map((el) => el.getBoundingClientRect().bottom);
+    return Math.max(this.phone ? 60 : 0, ...parts.filter((b) => b > 0));
+  }
+
+  /** The stairs along the bottom: a room is never under them. */
+  private stairsHeight(): number {
+    if (this.stairs.hidden || this.atHome) return 0;
+    const r = this.stairs.getBoundingClientRect();
+    return r.height ? this.view.clientHeight - r.top : 0;
   }
 
   /** The scale and camera for the whole building, or for the room gone into. */
   private fit(animate: boolean): void {
     const before = animate ? this.bld.getBoundingClientRect() : null;
-    const vw = this.view.clientWidth, vh = this.view.clientHeight, top = this.hudHeight(), pad = 12;
+    const vw = this.view.clientWidth, vh = this.view.clientHeight, top = this.hudHeight(), pad = 12, low = this.stairsHeight();
     const at = this.room ? this.roomOf(this.room) : null, place = at ? this.places[at.floor]! : null;
     let u: number;
     if (place) {
       // a room fills the screen; on a narrow phone it stays big enough to read, and is dragged sideways
-      const size = storeySize({ kind: place.kind, height: place.h }), fitW = (vw - pad * 2) / size.w, fitH = (vh - top - pad * 2) / size.h;
+      const size = storeySize({ kind: place.kind, height: place.h }), fitW = (vw - pad * 2) / size.w, fitH = (vh - top - low - pad * 2) / size.h;
       u = this.phone ? Math.max(fitW, Math.min(fitH, 2)) : Math.min(fitW, fitH);
     } else {
       // the whole building as wide as the approved picture: a tall one is panned up and down
@@ -582,7 +592,15 @@ export class Museum {
     if (at && place) {
       const size = storeySize({ kind: place.kind, height: place.h }), rw = size.w * this.u;
       x = rw > vw - pad * 2 ? pad - EAVE * this.u : vw / 2 - (EAVE + size.w / 2) * this.u;
-      y = (vh + top) / 2 - (place.top + size.h / 2) * this.u;
+      // a room wider than the screen opens at its left end, but always with its first thing whole in view (the sign on the sheet)
+      const first = this.world.floors[at.floor]!.things.find((t) => t.action);
+      if (first && rw > vw - pad * 2) {
+        const b = this.boxOf(first, place.h), right = x + (EAVE + b.l + b.w) * this.u;
+        if (right > vw - pad) x -= right - (vw - pad);
+      }
+      // between the title card and the stairs; the cellar, with only the grounds under it, sits down by the stairs
+      y = at.floor === 0 ? vh - low - pad - (place.top + size.h) * this.u : (vh - low + top) / 2 - (place.top + size.h / 2) * this.u;
+      y = Math.max(y, top + pad - place.top * this.u);
       c.x0 = Math.min(c.x0, x); c.x1 = Math.max(c.x1, x); c.y0 = Math.min(c.y0, y); c.y1 = Math.max(c.y1, y);
     } else {
       x = (c.x0 + c.x1) / 2;
@@ -636,6 +654,9 @@ export class Museum {
     c.y = Math.min(c.y1, Math.max(c.y0, y));
     this.bld.style.transform = `translate(${c.x}px, ${c.y}px)`;
     this.hideTip();
+    // the tags are laid out again once the camera stops
+    clearTimeout(this.tagTimer);
+    this.tagTimer = window.setTimeout(() => this.layTags(), 120);
   }
 
   /** From where the building was drawn to where it is now, smoothly: drawn once at its new size, and moved and scaled into it. */
@@ -733,12 +754,14 @@ export class Museum {
   private show(el: HTMLElement | null, glide = true): void {
     // a thing comes into view whole; anything else in a storey (a room's own door) brings its storey, top first
     const what = el?.closest<HTMLElement>('.thing') ?? (el?.closest('.storey') ? el.closest<HTMLElement>('.storey') : null);
-    if (this.drag || !what) return;
+    // while the camera glides into a room, the room is placed already: what is seen mid-glide is not where it will be
+    if (this.drag || !what || this.bld.classList.contains('glide')) return;
     const r = what.getBoundingClientRect(), vw = this.view.clientWidth, vh = this.view.clientHeight, top = this.hudHeight();
     let dx = 0, dy = 0;
     if (r.width > vw - 24) { if (r.left > 12) dx = 12 - r.left; else if (r.right < vw - 12) dx = vw - 12 - r.right; }
     else if (r.left < 12) dx = 12 - r.left; else if (r.right > vw - 12) dx = vw - 12 - r.right;
-    if (r.top < top + 12 || r.height > vh - top - 24) dy = top + 12 - r.top; else if (r.bottom > vh - 12) dy = vh - 12 - r.bottom;
+    const low = this.stairsHeight();
+    if (r.top < top + 12 || r.height > vh - top - low - 24) dy = top + 12 - r.top; else if (r.bottom > vh - low - 12) dy = vh - low - 12 - r.bottom;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
     if (!glide) { this.place(this.cam.x + dx, this.cam.y + dy); return; }
     if (!dx && !dy) return;
@@ -766,6 +789,74 @@ export class Museum {
     this.tip.classList.toggle('right', right);
     this.tip.classList.toggle('left', !right);
     this.tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  /**
+   * The short words under the things in the room gone into, on a touch screen (no hover, so they are always shown there).
+   * Always readable (DESIGN-RULES): each tag goes under its thing, or over it, or beside it, wherever it overlaps no other
+   * tag, no other thing, the title card, the chips or the stairs, and stays on the screen. Where none of those places is
+   * free the tag is left out: fewer words, never stacked ones. Things with news and the ways to play are placed first.
+   */
+  private layTags(): void {
+    clearTimeout(this.tagTimer);
+    if (!this.root) return;
+    const here = this.room ? this.roomOf(this.room) : null;
+    const touch = matchMedia('(hover: none)').matches;
+    for (const el of this.bld.querySelectorAll<HTMLElement>('.thing-tag.shown')) el.classList.remove('shown');
+    if (!here || !touch || this.atHome || this.paused) return;
+    const plan = this.world.floors[here.floor]!, at = this.places[here.floor]!, u = this.u, storey = this.bld.querySelector<HTMLElement>(`.storey[data-floor="${here.floor}"]`);
+    if (!storey) return;
+    type Box = { l: number; t: number; r: number; b: number };
+    const vw = this.view.clientWidth, vh = this.view.clientHeight, gap = 3, edge = 4;
+    const meets = (a: Box, b: Box) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
+    const taken: Box[] = [...this.root.querySelectorAll<HTMLElement>('.museum-head, .museum-chips > :not([hidden]), .museum-stairs button, .museum-clock:not([hidden])')]
+      .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom }));
+    // where each thing is on the screen, from the camera itself: right even while the building glides there
+    const ox = this.cam.x + EAVE * u, oy = this.cam.y + at.top * u;
+    const things = plan.things.filter((t) => t.kind !== 'decor').map((t) => {
+      const b = this.boxOf(t, at.h), box = { l: ox + b.l * u, t: oy + b.t * u, r: ox + (b.l + b.w) * u, b: oy + (b.t + b.h) * u };
+      // the Open/Closed sign is centred on its thing and can be larger than it, with its ring round it when the doors can open
+      const sign = storey.querySelector<HTMLElement>(`[data-thing="${CSS.escape(t.id)}"] .open-sign`);
+      const base = { ...box };
+      if (sign) {
+        const cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2, hw = sign.offsetWidth / 2 + 5, hh = sign.offsetHeight / 2 + 5;
+        box.l = Math.min(box.l, cx - hw); box.r = Math.max(box.r, cx + hw); box.t = Math.min(box.t, cy - hh); box.b = Math.max(box.b, cy + hh);
+      }
+      return { t, box, base, el: storey.querySelector<HTMLElement>(`[data-thing="${CSS.escape(t.id)}"] > .thing-tag`) };
+    });
+    const rank = (t: Thing) => {
+      const lit = (t.kind === 'mailbox' && this.host.mail().sealed) || (t.kind === 'table' && this.host.ready()) || (t.kind === 'bell' && !this.hour && this.host.doors());
+      return lit ? 0 : t.mode ? 1 : 2;
+    };
+    const wanted = things.filter((x) => x.el && x.el.textContent && !['painting', 'slot', 'plaque'].includes(x.t.kind))
+      .sort((a, b) => rank(a.t) - rank(b.t) || a.box.l - b.box.l);
+    const placed: Box[] = [];
+    for (const { t, box, base, el } of wanted) {
+      // only a thing on the screen, and not under the title card or the stairs, has its words shown
+      const cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2;
+      if (cx < 0 || cx > vw || cy < 0 || cy > vh || taken.some((k) => cx > k.l && cx < k.r && cy > k.t && cy < k.b)) continue;
+      // a thing mostly off the side of the screen: its words would seem to belong to whatever is beside them
+      if ((Math.min(box.r, vw) - Math.max(box.l, 0)) / Math.max(1, box.r - box.l) < 0.6) continue;
+      const w = el!.offsetWidth, h = el!.offsetHeight;
+      const spots: [number, number][] = [[cx - w / 2, box.b + gap], [cx - w / 2, box.t - gap - h], [box.r + gap + 1, cy - h / 2], [box.l - gap - 1 - w, cy - h / 2]];
+      let spot: Box | null = null;
+      for (const [x0, y0] of spots) {
+        // kept on the screen by a small shift along the thing, never so far that it seems to belong to another
+        const x = Math.min(Math.max(x0, edge), vw - edge - w);
+        if (Math.abs(x - x0) > w / 2 || y0 < edge || y0 + h > vh - edge) continue;
+        const s = { l: x, t: y0, r: x + w, b: y0 + h };
+        // a little air round each tag: widths are measured in whole pixels, and two tags touching read as one
+        const air = { l: s.l - 3, t: s.t - 2, r: s.r + 3, b: s.b + 2 };
+        if (taken.some((k) => meets(air, k)) || placed.some((k) => meets(air, k)) || things.some((o) => o.t !== t && meets(s, o.box))) continue;
+        spot = s;
+        break;
+      }
+      if (!spot) continue;
+      placed.push(spot);
+      el!.style.left = `${spot.l - base.l}px`;
+      el!.style.top = `${spot.t - base.t}px`;
+      el!.classList.add('shown');
+    }
   }
 
   private hideTip(): void {
@@ -841,6 +932,7 @@ export class Museum {
       const sign = this.bld.querySelector(`[data-thing="${t.id}"] .open-sign`);
       if (sign) { sign.textContent = this.hour ? 'Open' : 'Closed'; sign.classList.toggle('open', !!this.hour); }
     }
+    this.layTags();
   }
 
   /** A room's name, as its sign says it. */

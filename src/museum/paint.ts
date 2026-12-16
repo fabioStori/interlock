@@ -357,6 +357,36 @@ function doorway(): void {
   g.restore();
   g.strokeStyle = INK; g.lineWidth = px(1.5); arch(); g.stroke();
 }
+/** A window in the back wall from Y0 to Y1, the look's painting outside it, a sill under it and its light across the floor. */
+function windowPane(WX: number, ww: number, Y0: number, Y1: number, sky: HTMLCanvasElement | null, from: number): void {
+  const m0 = sc(0), [wx, wy] = P(WX - ww / 2, Y1, 0), [wx1, wy1] = P(WX + ww / 2, Y0, 0), wW = wx1 - wx, wH = wy1 - wy;
+  g.save(); g.beginPath(); g.rect(wx, wy, wW, wH); g.clip();
+  if (sky) g.drawImage(sky, sky.width * from, 0, sky.width * 0.25, sky.height * 0.38, wx, wy, wW, wH); else { g.fillStyle = '#7d9fd4'; g.fillRect(wx, wy, wW, wH); }
+  g.restore();
+  wash(wx, wy, wW, wH, b.linear(wx, wy, wx + wW, wy + wH, [[0, 'rgba(255,255,255,0.18)'], [0.5, 'rgba(255,255,255,0)']]));
+  fillIn([P(WX - ww / 2, 0, 0), P(WX + ww / 2, 0, 0), P(WX + ww / 2 - 18, 0, 0.95), P(WX - ww / 2 - 32, 0, 0.95)], 'rgba(255,236,190,0.14)');
+  // a walnut frame and sill, like the doors: no pale border (DESIGN-RULES)
+  const frameC = '#5a3620', fw = 2 * m0;
+  g.strokeStyle = '#2a1a0e'; g.lineWidth = fw + px(3); g.strokeRect(wx, wy, wW, wH);
+  g.strokeStyle = frameC; g.lineWidth = fw; g.strokeRect(wx, wy, wW, wH);
+  g.lineWidth = fw * 0.5; g.beginPath(); g.moveTo(wx + wW / 2, wy); g.lineTo(wx + wW / 2, wy + wH);
+  for (const f of [0.34, 0.67]) { g.moveTo(wx, wy + wH * f); g.lineTo(wx + wW, wy + wH * f); }
+  g.stroke();
+  block(WX - ww / 2 - 3, WX + ww / 2 + 3, 0, 0.05, Y0 - 1.6, Y0, [frameC, '#4a2c1a']);
+}
+/** Three studies on paper pinned to the wall around X, the lowest at Y: a few strokes each, a pin at the top. */
+function studies(X: number, Y: number): void {
+  for (const [dx, dy, w, h, a] of [[-16, 6, 13, 17, -0.05], [0, 10, 12, 15, 0.04], [15, 4, 14, 18, -0.02]] as const) {
+    const [cx, cy] = P(X + dx, Y + dy + h / 2, 0), m = sc(0);
+    g.save(); g.translate(cx, cy); g.rotate(a);
+    const W = w * m, Hh = h * m;
+    g.save(); g.shadowColor = 'rgba(10,6,2,0.35)'; g.shadowBlur = 1.2 * S; g.shadowOffsetX = 0.6 * S; g.shadowOffsetY = 0.9 * S;
+    g.fillStyle = '#efe7d3'; g.fillRect(-W / 2, -Hh / 2, W, Hh); g.restore();
+    for (let k = 0; k < 4; k++) line(-W * 0.3 + b.rand(-1, 1), -Hh * 0.25 + k * Hh * 0.15, W * 0.25 + b.rand(-1, 1), -Hh * 0.2 + k * Hh * 0.16, '#5a4632aa', px(0.9));
+    b.dot(0, -Hh / 2 + 1, 0.6, '#b3261e');
+    g.restore();
+  }
+}
 const legTo = (a: Pt, c: Pt, w: number, col: string) => b.stroke((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, Math.atan2(c[1] - a[1], c[0] - a[0]), Math.hypot(c[0] - a[0], c[1] - a[1]), w, col, 1, 0, 3);
 
 // ---- the rooms
@@ -444,33 +474,23 @@ function hall(things: readonly Thing[], sky: HTMLCanvasElement | null): void {
       for (let k = 0; k < 5; k++) g.fillStyle = '#f1ece0', g.fillRect(kx - 3 * m + k * 1.3 * m, ky - 5.2 * m, 0.7 * m, 1.6 * m);
     } else if (t.kind === 'painting') pictureLight(t);
   }
-  // a chandelier hung from the middle of the ceiling on a chain
-  const CX = 172, cz = 0.5, m = sc(cz), [tx, ty] = P(CX, H, cz), [lx, ly] = P(CX, 82, cz);
+  // a chandelier hung from the ceiling on a short chain, by the front door, clear of the row of things on the wall
+  const CX = 30, cz = 0.5, m = sc(cz), [tx, ty] = P(CX, H, cz), [lx, ly] = P(CX, 88, cz);
   line(tx, ty, lx, ly - 3 * m, '#2a1a0e', px(2));
   glow(lx, ly + 10 * m, H * 0.8, '#ffcf80', 0.16);
   g.strokeStyle = '#b8862b'; g.lineWidth = 0.9 * m; g.beginPath(); g.ellipse(lx, ly, 15 * m, 3.2 * m, 0, 0, Math.PI); g.stroke();
   for (const k of [-14, -4.8, 4.8, 14]) { const ky = ly + Math.sqrt(Math.max(0, 1 - (k / 15) ** 2)) * 3.2 * m; line(lx + k * m, ky, lx + k * m, ly - 3.2 * m, '#efe7d3', 0.9 * m); glow(lx + k * m, ly - 4.8 * m, 8 * m, '#ffd890', 0.6); b.dot(lx + k * m, ly - 4.8 * m, 0.8 * m, '#fff4d0'); }
-  sconces([62, 290]);
+  sconces([88, 136]);
 }
 
 function studio(things: readonly Thing[], sky: HTMLCanvasElement | null): void {
   shell(WALLS.studio, 'oak');
   doorway();
-  sconces([120, 250]);
-  const m0 = sc(0);
-  // a window in the back wall, its light lying across the floor
-  const WX = 180, ww = 34;
-  const [wx, wy] = P(WX - ww / 2, 70, 0), [wx1, wy1] = P(WX + ww / 2, 20, 0), wW = wx1 - wx, wH = wy1 - wy;
-  g.save(); g.beginPath(); g.rect(wx, wy, wW, wH); g.clip();
-  if (sky) g.drawImage(sky, sky.width * 0.6, 0, sky.width * 0.25, sky.height * 0.38, wx, wy, wW, wH); else { g.fillStyle = '#7d9fd4'; g.fillRect(wx, wy, wW, wH); }
-  g.restore();
-  wash(wx, wy, wW, wH, b.linear(wx, wy, wx + wW, wy + wH, [[0, 'rgba(255,255,255,0.18)'], [0.5, 'rgba(255,255,255,0)']]));
-  fillIn([P(WX - ww / 2, 0, 0), P(WX + ww / 2, 0, 0), P(WX + ww / 2 - 18, 0, 0.95), P(WX - ww / 2 - 32, 0, 0.95)], 'rgba(255,236,190,0.16)');
-  const frameC = '#efe4cc', fw = 2 * m0;
-  g.strokeStyle = INK; g.lineWidth = fw + px(3); g.strokeRect(wx, wy, wW, wH);
-  g.strokeStyle = frameC; g.lineWidth = fw; g.strokeRect(wx, wy, wW, wH);
-  g.lineWidth = fw * 0.5; g.beginPath(); g.moveTo(wx + wW / 2, wy); g.lineTo(wx + wW / 2, wy + wH); g.moveTo(wx, wy + wH * 0.45); g.lineTo(wx + wW, wy + wH * 0.45); g.stroke();
-  block(WX - ww / 2 - 3, WX + ww / 2 + 3, 0, 0.05, 18.4, 20, [frameC, '#ddd0b4']);
+  sconces([120, 290]);
+  // a tall window in the back wall, from the wainscot nearly to the rail, its light lying across the floor
+  windowPane(180, 34, 22, 84, sky, 0.6);
+  // a few studies pinned up over the workbench: the upper wall used, calmly
+  studies(236, 62);
   // blank canvases stacked face to the wall in the far corner
   for (const [X, hh, w2, z] of [[14, 24, 18, 0.06], [17, 18, 14, 0.12]] as const) { floorShadow(X - w2 / 2, X + w2 / 2, z - 0.04, z + 0.02, 0.3); block(X - w2 / 2, X + w2 / 2, z - 0.03, z, 0, hh, ['#c9b48a', '#bfa87c']); }
   for (const t of things) {
@@ -608,10 +628,12 @@ function bench(X: number, z0: number, w: number): void {
   block(X - w / 2, X + w / 2, z0, z1, 7.6, 9.2, ['#2f4a6a', '#3a5a7e', '#284060']);
 }
 
-function lecture(things: readonly Thing[]): void {
+function lecture(things: readonly Thing[], sky: HTMLCanvasElement | null): void {
   shell(WALLS.lecture, 'oak');
   doorway();
-  sconces([40, 220]);
+  // three tall windows, the lectern between the first two: the wall reads as a room, not a strip of things along the floor
+  for (const [X, from] of [[40, 0.2], [112, 0.35], [184, 0.5]] as const) windowPane(X, 26, 26, 84, sky, from);
+  sconces([76, 148]);
   for (const t of things) {
     const z = t.z ?? 0.3;
     if (t.kind === 'lectern') {
@@ -633,10 +655,10 @@ function collection(things: readonly Thing[], tone: number): void {
     else if (t.kind === 'plaque') {
       const r = onWall(t);
       soft(rect(r.x, r.y, r.w, r.h), 0.45, 1, 0.8, 1);
-      lay(r.x, r.y, r.w, r.h, GILT, Math.PI / 2, 4, 0.8, 0.9, 2);
-      g.strokeStyle = '#5a3c0d'; g.lineWidth = px(1); g.strokeRect(r.x, r.y, r.w, r.h);
-      for (let k = 0; k < 5; k++) line(r.x + 2, r.y + 3 + k * (r.h - 6) / 4, r.x + r.w - 2 - (k % 2) * 2, r.y + 3 + k * (r.h - 6) / 4, '#5a3c0d99', px(1));
-      for (const [sx, sy] of [[1, 1], [r.w - 1, 1], [1, r.h - 1], [r.w - 1, r.h - 1]] as const) b.dot(r.x + sx, r.y + sy, 0.5, '#6b4a14');
+      // a plain card in a walnut frame, the room's own words on it: no gilt
+      lay(r.x, r.y, r.w, r.h, WALNUT, Math.PI / 2, 4, 0.8, 0.9, 2);
+      g.fillStyle = '#efe7d3'; g.fillRect(r.x + 1.2, r.y + 1.2, r.w - 2.4, r.h - 2.4);
+      for (let k = 0; k < 5; k++) line(r.x + 2.6, r.y + 3.4 + k * (r.h - 7) / 4, r.x + r.w - 2.6 - (k % 2) * 2, r.y + 3.4 + k * (r.h - 7) / 4, '#5a463288', px(1));
     }
   }
 }
@@ -771,7 +793,7 @@ export function paintStorey(c: HTMLCanvasElement, s: Storey, scale: number, sky:
     case 'hall': hall(s.things, sky); break;
     case 'studio': studio(s.things, sky); break;
     case 'salon': salon(s.things); break;
-    case 'lecture': lecture(s.things); break;
+    case 'lecture': lecture(s.things, sky); break;
     case 'collection': collection(s.things, s.tone ?? 0); break;
     case 'sheet': sheet(s.things); break;
     case 'attic': attic(s.things, sky); break;

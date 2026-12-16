@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.103', date: '16 December 2026', title: 'Every word can be read',
+    notes: [
+      'On a phone, the words under the things in a room never cover each other, a thing, the title or the stairs, and never run off the screen. Where there is no room for one, it is left out rather than squeezed in.',
+      'The rooms are shorter on a phone, so there is no bare wall over the things. The things on the entrance hall’s wall hang in one row up high, the chandelier hangs by the front door, the studio has a taller window and studies pinned over the workbench, and the lecture corner has three tall windows.',
+      'A room always sits between the title and the stairs, so the stairs at the bottom never cover it.',
+      'The name plaques under each storey are plain cards in the look’s own colours instead of shiny gold, and inside a room they step aside: the title at the top names it. A collection room’s plaque is a plain card in a walnut frame.',
+      'The menu fits the screen on every phone at every text size: at the largest text the bottom row (Collections, Letters, the guide and the settings) no longer drops off a tall phone, and the names stay whole on a small one.',
+    ],
+  },
+  {
     version: 'v0.102', date: '16 December 2026', title: 'A menu again',
     notes: [
       'The game opens on a menu: the campaign first and biggest, with the painting on the easel half painted above it, then Daily, Restoration, Arcade and With a friend, then your museum, Collections, Letters, the guide and the settings. It fits the screen on a phone, a phone on its side and a computer.',

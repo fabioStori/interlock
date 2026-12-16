@@ -73,7 +73,7 @@ export function fitHeroArt(root: HTMLElement): void {
   if (!box || !art || !img) return;
   const place = () => {
     if (!img.naturalWidth) return;
-    const r = img.naturalWidth / img.naturalHeight, w = Math.min(box.clientWidth - 24, (box.clientHeight - 16) * r);
+    const r = img.naturalWidth / img.naturalHeight, w = Math.min(box.clientWidth - 34, (box.clientHeight - 30) * r);
     // a short screen with large text: no room for the painting, so the words and the button keep it
     art.hidden = w / r < 48;
     art.style.setProperty('--w', `${Math.round(w)}px`);

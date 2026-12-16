@@ -79,7 +79,7 @@ export const DECOR: readonly Decor[] = [
   { id: 'salon-rug', room: 'salon', name: 'A round rug', cost: 12, x: 160, z: 0.8, w: 90, h: 0 },
   { id: 'salon-rope', room: 'salon', name: 'Brass posts and a rope', cost: 15, x: 160, z: 0.32, w: 260, h: 14 },
   { id: 'salon-palm', room: 'salon', name: 'A palm in a pot', cost: 14, x: 22, z: 0.8, w: 20, h: 40 },
-  { id: 'lecture-board', room: 'lecture', name: 'A blackboard', cost: 14, x: 128, z: 0, w: 40, h: 26, wall: 40 },
+  { id: 'lecture-board', room: 'lecture', name: 'A blackboard', cost: 14, x: 252, z: 0, w: 40, h: 26, wall: 40 },
   { id: 'lecture-globe', room: 'lecture', name: 'A globe', cost: 18, x: 34, z: 0.45, w: 14, h: 28 },
   { id: 'lecture-plant', room: 'lecture', name: 'A plant in a pot', cost: 10, x: 286, z: 0.3, w: 14, h: 26 },
 ];
@@ -213,12 +213,13 @@ export function buildWorld(saved: Saved): World {
     // the front door is the way out, to the menu
     { id: 'door', kind: 'door', x: 28, w: 34, y0: 0, y1: 62, action: 'The way out: back to the menu' },
     { id: 'coat', kind: 'coat', x: 62, w: 14, y0: 0, y1: 40, z: 0.3, action: 'Looks: how the pieces and the table look', mode: 'looks' },
-    { id: 'notice', kind: 'notice', x: 90, w: 16, y0: 44, y1: 64, action: 'Patch notes: what is new', mode: 'patches' },
+    // the things on the wall hang high, in one row under the picture rail, so the wall is used and their tags have room under them
+    { id: 'notice', kind: 'notice', x: 64, w: 16, y0: 62, y1: 82, action: 'Patch notes: what is new', mode: 'patches' },
     { id: 'mailbox', kind: 'mailbox', x: 116, w: 13, y0: 0, y1: 26, z: 0.2, action: 'Read the letters' },
     // the Open/Closed sign hangs over the mailbox (still a 'bell' to the code)
-    { id: 'bell', kind: 'bell', x: 116, w: 14, y0: 50, y1: 62, action: 'The sign on the door: open the museum to visitors' },
-    { id: 'calendar', kind: 'calendar', x: 146, w: 16, y0: 40, y1: 62, action: 'Daily: a new challenge every day', mode: 'daily' },
-    { id: 'board', kind: 'board', x: 198, w: 44, y0: 38, y1: 78, action: 'Read the collections board' },
+    { id: 'bell', kind: 'bell', x: 112, w: 14, y0: 66, y1: 78, action: 'The sign on the door: open the museum to visitors' },
+    { id: 'calendar', kind: 'calendar', x: 160, w: 16, y0: 60, y1: 82, action: 'Daily: a new challenge every day', mode: 'daily' },
+    { id: 'board', kind: 'board', x: 204, w: 44, y0: 52, y1: 88, action: 'Read the collections board' },
     { id: 'desk', kind: 'desk', x: 198, w: 52, y0: 0, y1: 21, z: 0.32, action: 'Open the catalogue' },
   );
   // the newest paintings, on the hall's wall by the stairs; the doorway to them is at the right end
@@ -226,14 +227,14 @@ export function buildWorld(saved: Saved): World {
   fresh.forEach((id, i) => {
     const a = all.find((x) => x.id === id);
     if (!a) return;
-    const s = hangSize(a, 22, 20), x = 234 + i * 24;
-    hall.things.push({ id: `painting:hall:${id}`, kind: 'painting', x, w: s.w, y0: 54 - s.h / 2, y1: 54 + s.h / 2, action: 'Read the label', art: id });
+    const s = hangSize(a, 20, 20), x = 240 + i * 22;
+    hall.things.push({ id: `painting:hall:${id}`, kind: 'painting', x, w: s.w, y0: 70 - s.h / 2, y1: 70 + s.h / 2, action: 'Read the label', art: id });
   });
   // the studio: where paintings are made, in every way there is to play
   const studio = storey('studio', 'The studio');
   studio.things.push(
     { id: 'easel', kind: 'easel', x: 52, w: 34, y0: 0, y1: 66, z: 0.42, action: 'The campaign', mode: 'campaign' },
-    { id: 'ledger', kind: 'ledger', x: 98, w: 24, y0: 40, y1: 66, action: 'The campaign route, and your paintbox', mode: 'ledger' },
+    { id: 'ledger', kind: 'ledger', x: 98, w: 24, y0: 58, y1: 84, action: 'The campaign route, and your paintbox', mode: 'ledger' },
     { id: 'stand', kind: 'stand', x: 132, w: 20, y0: 0, y1: 44, z: 0.25, action: 'Arcade: quick rounds, more pieces each time', mode: 'arcade' },
     { id: 'workbench', kind: 'workbench', x: 236, w: 44, y0: 0, y1: 24, z: 0.45, action: 'Custom: one painting, your own rules', mode: 'custom' },
     { id: 'stool', kind: 'stool', x: 284, w: 16, y0: 0, y1: 18, z: 0.55, action: 'Tutorial: learn to play', mode: 'learn' },
