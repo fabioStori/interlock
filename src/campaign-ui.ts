@@ -320,7 +320,7 @@ export class CampaignUi {
     this.keepEvery(true);
     this.host.begin({
       round, run: c.run, info: art, picture, sketch: [0.5, 0.45, 0.4][Math.min(act, 2)]!, boss: !!boss,
-      name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
+      name: boss ? boss.name : `Painting ${c.index + 1}\u00a0of\u00a0${STANDARD.length}`, // "1 of 10" stays together when the name wraps
       note: () => [`Level ${round.level + 1} of ${levels.length}`, boss?.text ?? practice].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
       rules: () => rulesAt(c, on).map((t) => lessonHtml(t, atOf(c))).join(''),

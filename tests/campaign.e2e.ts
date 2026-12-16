@@ -89,7 +89,7 @@ test('a first campaign: practice, two doors, three levels, the result, the shop 
   let s = await state(page);
   expect(s.running).toBe(false);
   expect(s.cells).toBe(24);
-  expect(await page.locator('#round-name').textContent()).toBe('Painting 1 of 10');
+  expect((await page.locator('#round-name').textContent())?.replace(/\u00a0/g, ' ')).toBe('Painting 1 of 10'); // "1 of 10" is kept together with no-break spaces
   expect(await page.locator('#round-note').textContent()).toContain('Level 1 of 3');
   await slam(page);
   expect((await state(page)).running).toBe(true);

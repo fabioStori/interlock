@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.105', date: '16 December 2026', title: 'The bars above the table, in order',
+    notes: [
+      'On a phone, the score and the goal share one line, with the stroke and the level dots under them, so the dots never sit on GOAL however high the score climbs.',
+      'The painting’s name keeps to its plate, with its level under it; a tap on the plate (ⓘ) still opens the whole note.',
+      'The purse shows its dollar sign once, and keeps within its circle at the largest text.',
+      'The palette’s two swatches and the flow keep within their cards at the largest text, and on a phone on its side the opening words sit under the score, not over it.',
+    ],
+  },
+  {
     version: 'v0.104', date: '16 December 2026', title: 'The sign sways alone',
     notes: [
       'When the doors can open, only the Open/Closed sign sways on its cord: the words under it stay still, so they never swing into the words beside them.',

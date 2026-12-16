@@ -152,3 +152,60 @@ for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) {
     expect(found).toEqual([]);
   });
 }
+
+// The play screen's bars (v0.105): on a phone the score, the goal, the level dots, the painting's name and its note, the clock,
+// the purse and the swatches each keep a place of their own, mid-campaign with a five-figure score, at every text size.
+// A player saw the level dots on GOAL, the name spill under the score and "$ $4" on a 412 phone at the usual text size.
+const PLAY = [
+  ['a phone, usual text', { viewport: { width: 412, height: 800 }, hasTouch: true, isMobile: true }, 1],
+  ['a phone', { viewport: { width: 412, height: 800 }, hasTouch: true, isMobile: true }, 1.3],
+  ['a small phone', { viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true }, 1.3],
+  ['the narrowest phone', { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, 1.3],
+  ['a phone on its side', { viewport: { width: 800, height: 412 }, hasTouch: true, isMobile: true }, 1.3],
+  ['a desktop', { viewport: { width: 1280, height: 800 } }, 1.3],
+] as const;
+test('the bars around the table can be read mid-campaign on every screen', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const found: string[] = [];
+  for (const [where, size, text] of PLAY) {
+    const context = await browser.newContext(size);
+    const page = await context.newPage();
+    await page.addInitScript((text) => {
+      localStorage.setItem('interlock.taught', 'true');
+      localStorage.setItem('interlock.arcadeSkip', 'true');
+      localStorage.setItem('interlock.settings', JSON.stringify({ lessons: false, text }));
+    }, text);
+    await page.goto('/?seed=12');
+    await page.waitForFunction(() => '__game' in window);
+    await page.click('#campaign');
+    await page.click('#go');
+    await page.click('[data-door="0"]');
+    await page.waitForFunction(() => { const g = (window as any).__game; return g.round && g.view.round === g.round && !g.view.blocked && !g.round.over; });
+    await page.evaluate(() => { const g = (window as any).__game; g.round.score = 12545; g.run.coins = 128; });
+    await page.waitForTimeout(600);
+    found.push(...await page.evaluate((where) => {
+      const out: string[] = [];
+      const parts = ['#plaque .num:first-child', '#plaque .num:nth-of-type(3)', '#plaque .meter', '#levels', '#round-name', '#round-note', '#clock-box', '#purse', '#pause', '#formula', '#chain-label', '#links'];
+      const shown = (el: Element) => { for (let p: Element | null = el; p; p = p.parentElement) { const s = getComputedStyle(p); if (s.display === 'none' || s.visibility === 'hidden') return false; } const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const boxes = parts.map((sel) => ({ sel, el: document.querySelector(sel)! })).filter((b) => b.el && shown(b.el)).map((b) => ({ ...b, r: b.el.getBoundingClientRect() }));
+      const meet = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      for (const b of boxes) if (b.r.left < -1 || b.r.top < -1 || b.r.right > innerWidth + 1 || b.r.bottom > innerHeight + 1) out.push(`${where}: ${b.sel} runs off the screen`);
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (meet(boxes[i]!.r, boxes[j]!.r)) out.push(`${where}: ${boxes[i]!.sel} overlaps ${boxes[j]!.sel}`);
+      // each card holds its words: nothing spills out of the plate, the plaque, the purse or the palette
+      for (const card of ['#plaque', '#plate', '#purse', '#ticket', '#chain']) {
+        const c = document.querySelector(card);
+        if (!c || !shown(c)) continue;
+        const r = c.getBoundingClientRect();
+        for (const e of c.querySelectorAll('*')) { if (!shown(e)) continue; const q = e.getBoundingClientRect(); if (q.left < r.left - 1 || q.right > r.right + 1 || q.top < r.top - 1 || q.bottom > r.bottom + 1) out.push(`${where}: ${e.id || e.className || e.tagName} spills out of ${card}`); }
+      }
+      // the name plate keeps to its line: no half line of words peeps out under it
+      for (const sel of ['#round-name', '#round-note']) { const e = document.querySelector<HTMLElement>(sel)!; if (shown(e) && getComputedStyle(e).overflow === 'hidden') { const lh = parseFloat(getComputedStyle(e).lineHeight); if (lh && Math.abs(e.clientHeight / lh - Math.round(e.clientHeight / lh)) > 0.2) out.push(`${where}: ${sel} shows part of a line`); } }
+      // the purse says its dollar sign once
+      const purse = document.querySelector('#purse')!, bare = [...purse.childNodes].find((n) => n.nodeType === 3 && n.textContent!.trim());
+      if (shown(purse) && bare) { const range = document.createRange(); range.selectNodeContents(bare); if (range.getBoundingClientRect().width > 1) out.push(`${where}: the purse shows its dollar sign twice`); }
+      return out;
+    }, `the table on ${where}`));
+    await context.close();
+  }
+  expect(found).toEqual([]);
+});

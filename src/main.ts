@@ -80,7 +80,7 @@ async function main(): Promise<void> {
   function fit(): void {
     placeCoach();
     if (phone()) {
-      const box = (id: string) => $(id).getBoundingClientRect(), bar = Math.max(box('reference').bottom, box('clock-box').bottom), bottom = Math.min(box('chain').top, box('ticket').top);
+      const box = (id: string) => $(id).getBoundingClientRect(), bar = Math.max(box('reference').bottom, box('clock-box').bottom, box('plate').bottom), bottom = Math.min(box('chain').top, box('ticket').top);
       document.body.style.setProperty('--bar', `${Math.round(bar)}px`);
       document.body.style.setProperty('--low', `${Math.round(innerHeight - bottom)}px`);
       const top = bar + (document.body.classList.contains('briefs') ? $('brief').offsetHeight + 4 : 0);
