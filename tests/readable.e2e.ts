@@ -83,6 +83,13 @@ function problems(page: Page, where: string): Promise<string[]> {
   }, where);
 }
 
+/** The problems once the room has settled: a slow machine lays the tags out a moment after the camera stops. */
+async function settled(page: Page, where: string): Promise<string[]> {
+  let found = await problems(page, where);
+  for (let i = 0; i < 8 && found.length; i++) { await page.waitForTimeout(250); found = await problems(page, where); }
+  return found;
+}
+
 const settle = async (page: Page) => {
   await expect(page.locator('.bld')).not.toHaveClass(/glide/);
   await page.waitForTimeout(300); // the tags are laid out once the camera stops
@@ -132,7 +139,7 @@ for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) {
       }
       for (;;) {
         const room = await page.locator('.storey.here').getAttribute('data-room');
-        if (k === 0 || room === 'attic') found.push(...await problems(page, `${room}`));
+        if (k === 0 || room === 'attic') found.push(...await settled(page, `${room}`));
         const above = page.locator(`.storey[data-floor="${await floor() + 1}"]`);
         if (!(await above.count())) break;
         const up = await above.getAttribute('data-room');

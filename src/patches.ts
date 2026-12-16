@@ -3,6 +3,12 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.104', date: '16 December 2026', title: 'The sign sways alone',
+    notes: [
+      'When the doors can open, only the Open/Closed sign sways on its cord: the words under it stay still, so they never swing into the words beside them.',
+    ],
+  },
+  {
     version: 'v0.103', date: '16 December 2026', title: 'Every word can be read',
     notes: [
       'On a phone, the words under the things in a room never cover each other, a thing, the title or the stairs, and never run off the screen. Where there is no room for one, it is left out rather than squeezed in.',

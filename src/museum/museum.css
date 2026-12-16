@@ -302,7 +302,11 @@ body.calm .museum-toast, body.calm .visitor-ask, body.calm .thing.knock, body.ca
 /* a computer: the stairs at the bottom right, each as wide as its name */
 @media (min-width: 900px) { .museum-stairs { left: auto; right: 24px; bottom: 22px; grid-auto-columns: minmax(200px, max-content); } }
 /* the Open / Closed sign hung by the door, in place of the bell */
-#museum-world .t-bell { background: none; border-radius: 0; box-shadow: none; animation: none; display: grid; place-items: center; }
+/* the button and the tag under it hold still; only the sign itself sways on its cord when the doors can open */
+#museum-world .t-bell, #museum-world:not(.open-hour) .t-bell.ready, #museum-world .t-bell:hover { background: none; border-radius: 0; box-shadow: none; animation: none; display: grid; place-items: center; }
+#museum-world:not(.open-hour) .t-bell.ready .open-sign { transform-origin: 50% -60%; animation: bell-ring 3s ease-in-out infinite; }
+body.calm #museum-world .t-bell .open-sign { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { #museum-world .t-bell .open-sign { animation: none !important; } }
 #museum-world .t-bell .open-sign { margin: 0; font-size: calc(var(--u) * 3.1px); padding: .35em .6em; letter-spacing: .1em; box-shadow: inset 0 0 0 1.5px #b9897a, 0 2px 4px #0006; }
 #museum-world .t-bell .open-sign.open { box-shadow: 0 2px 4px #0006; }
 #museum-world:not(.open-hour) .t-bell.ready .open-sign { outline: 2px solid #ffe9a8; outline-offset: 2px; }

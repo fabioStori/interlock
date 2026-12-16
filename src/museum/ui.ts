@@ -190,6 +190,9 @@ export class Museum {
   private toastTimer = 0;
   private resizeTimer = 0;
   private tagTimer = 0;
+  /** Watches the tags' and signs' sizes, and the sizes they had when laid out. */
+  private sizes: ResizeObserver | null = null;
+  private measured = new WeakMap<HTMLElement, string>();
 
   constructor(host: MuseumHost) {
     this.host = host;
@@ -373,6 +376,13 @@ export class Museum {
     this.view.addEventListener('pointerleave', () => this.hideTip());
     // a font arriving late changes the size of the words and the signs: the tags are laid out again
     document.fonts?.addEventListener?.('loadingdone', () => { if (this.opened) this.layTags(); });
+    // and whatever else changes a tag's or a sign's size after it was measured (a slow machine, a late style)
+    if (typeof ResizeObserver !== 'undefined') this.sizes = new ResizeObserver((entries) => {
+      if (entries.some((e) => { const el = e.target as HTMLElement, was = this.measured.get(el); return was !== undefined && was !== `${el.offsetWidth}x${el.offsetHeight}`; })) {
+        clearTimeout(this.tagTimer);
+        this.tagTimer = window.setTimeout(() => this.layTags(), 60);
+      }
+    });
   }
 
   /** The world the museum stands in: the look's painting, sharp, behind it. */
@@ -410,6 +420,7 @@ export class Museum {
     const storeys = f.map((p, i) => this.storeyHtml(p, i)).join('');
     this.bld.innerHTML = `<div class="grounds" style="--l:${-GX};--t:${this.ground - 48};--w:${FRONT + GX * 2};--h:${this.bh - this.ground + 48}"></div>
       <div class="roof" style="--l:0;--t:0;--w:${FRONT};--h:${TOP}"><span class="roof-sign" style="--t:${PEAK + ROOF + FRIEZE / 2 + 1.1}">Interlock</span></div>${storeys}`;
+    this.sizes?.disconnect(); // the old storeys' tags are gone
     this.canvases = [...this.bld.querySelectorAll<HTMLCanvasElement>('canvas.visitors')];
     this.asks.clear();
     this.crookedWas = '';
@@ -819,9 +830,11 @@ export class Museum {
       const sign = storey.querySelector<HTMLElement>(`[data-thing="${CSS.escape(t.id)}"] .open-sign`);
       const base = { ...box };
       if (sign) {
-        const cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2, hw = sign.offsetWidth / 2 + 5, hh = sign.offsetHeight / 2 + 5;
+        // and it sways a little (8 degrees on its cord) while the doors can open: room for that too
+        const sw = sign.offsetWidth, sh = sign.offsetHeight, cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2, hw = sw / 2 + sh * 0.15 + 6, hh = sh / 2 + sw * 0.15 + 6;
         box.l = Math.min(box.l, cx - hw); box.r = Math.max(box.r, cx + hw); box.t = Math.min(box.t, cy - hh); box.b = Math.max(box.b, cy + hh);
       }
+      if (sign) this.watch(sign);
       return { t, box, base, el: storey.querySelector<HTMLElement>(`[data-thing="${CSS.escape(t.id)}"] > .thing-tag`) };
     });
     const rank = (t: Thing) => {
@@ -838,6 +851,7 @@ export class Museum {
       // a thing mostly off the side of the screen: its words would seem to belong to whatever is beside them
       if ((Math.min(box.r, vw) - Math.max(box.l, 0)) / Math.max(1, box.r - box.l) < 0.6) continue;
       const w = el!.offsetWidth, h = el!.offsetHeight;
+      this.watch(el!);
       const spots: [number, number][] = [[cx - w / 2, box.b + gap], [cx - w / 2, box.t - gap - h], [box.r + gap + 1, cy - h / 2], [box.l - gap - 1 - w, cy - h / 2]];
       let spot: Box | null = null;
       for (const [x0, y0] of spots) {
@@ -857,6 +871,12 @@ export class Museum {
       el!.style.top = `${spot.t - base.t}px`;
       el!.classList.add('shown');
     }
+  }
+
+  /** Keeps the size a tag or sign had when the tags were laid out, and watches it for a change. */
+  private watch(el: HTMLElement): void {
+    this.measured.set(el, `${el.offsetWidth}x${el.offsetHeight}`);
+    this.sizes?.observe(el);
   }
 
   private hideTip(): void {
