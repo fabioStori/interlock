@@ -1,4 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
+/** From the home menu into the museum, as a player would; nothing if already inside. */
+const visit = async (page: import('@playwright/test').Page, sel?: string) => {
+  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
+  if (!sel) return;
+  // then the stairs, a storey at a time, to the room that holds it
+  for (let i = 0; i < 8; i++) {
+    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
+    if (to === null || at === null || to === at) break;
+    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
+    await page.click(`.museum-stairs [data-stairs="${next}"]`);
+    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
+  }
+  // a thing off the side of a narrow screen comes into view when focused, as with the keys
+  await page.focus(sel);
+  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+};
 
 type Pt = { x: number; y: number };
 const open = async (page: Page, query: string, intro = false) => {
@@ -388,6 +404,7 @@ test('the guide opens anywhere, and stops the clock in play', async ({ page }) =
 test('a tutorial of nothing but slams is never stuck: there is always a pair to join, or a new board', async ({ page }) => {
   test.slow();
   const errors = await open(page, '');
+  await visit(page, '#learn');
   await page.click('#learn');
   await started(page);
   // Ten boards' worth of slams, refusing to join.
@@ -409,6 +426,7 @@ test('a tutorial of nothing but slams is never stuck: there is always a pair to 
 test('Show me alone walks through the whole tutorial: three paintings, the shop and an act', async ({ page }) => {
   test.setTimeout(360000); // three paintings and a shop, at a few frames a second where there is no graphics card
   const errors = await open(page, '');
+  await visit(page, '#learn');
   await page.click('#learn');
   const seen: string[] = [];
   for (let i = 0; i < 90; i++) {
@@ -462,6 +480,7 @@ test('Show me alone walks through the whole tutorial: three paintings, the shop 
   await page.click('#go'); // from the title's Tutorial, it leads back there
   await expect(page.locator('#museum-world')).toBeVisible();
   // Played once, the Tutorial button offers any of its paintings.
+  await visit(page, '#learn');
   await page.click('#learn');
   await expect(page.locator('[data-part]')).toHaveCount(3);
   await page.click('[data-part="1"]');
@@ -473,6 +492,7 @@ test('Show me alone walks through the whole tutorial: three paintings, the shop 
 test('in the tutorial’s last painting, time running out offers another go', async ({ page }) => {
   const errors = await open(page, '');
   await page.evaluate(() => { localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.arcadeSkip', 'true'); });
+  await visit(page, '#learn');
   await page.click('#learn');
   await page.click('[data-part="2"]');
   await expect(page.locator('#card h2')).toHaveText('The shop');
@@ -508,6 +528,7 @@ test('End tutorial says what it does, and shows the rules before play', async ({
 test('a custom game: the form, no clock, the result, and the same setup from its link', async ({ page }) => {
   test.setTimeout(300000); // four games in one, at a few frames a second where there is no graphics card
   const errors = await open(page, '');
+  await visit(page, '#custom');
   await page.click('#custom');
   await page.selectOption('[name=board]', '3x4');
   await page.selectOption('[name=levels]', '1');
@@ -644,6 +665,7 @@ test('at The Musicians parts of the reference show an earlier version, and the p
 
 test('the patch notes open from the notices by the museum door and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
+  await visit(page, '#patches');
   await page.click('#patches');
   const version = (await page.locator('#card').textContent())!.match(/Interlock (v\d+\.\d+|next)/)![1]; // 'next' on a branch, until it is numbered
   expect(await page.locator('#card h2').textContent()).toBe('Patch notes');

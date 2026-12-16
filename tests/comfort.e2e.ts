@@ -1,6 +1,22 @@
 // Comfort: the largest text and colour marks, with no words cut off anywhere.
 import { expect, test, type Page } from '@playwright/test';
 import { cut } from './words';
+/** From the home menu into the museum, as a player would; nothing if already inside. */
+const visit = async (page: import('@playwright/test').Page, sel?: string) => {
+  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
+  if (!sel) return;
+  // then the stairs, a storey at a time, to the room that holds it
+  for (let i = 0; i < 8; i++) {
+    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
+    if (to === null || at === null || to === at) break;
+    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
+    await page.click(`.museum-stairs [data-stairs="${next}"]`);
+    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
+  }
+  // a thing off the side of a narrow screen comes into view when focused, as with the keys
+  await page.focus(sel);
+  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+};
 
 test.describe.configure({ timeout: 150000 });
 const LARGEST = '{"lessons":false,"text":1.3,"marks":true}';
@@ -37,6 +53,7 @@ for (const [w, h, label, mobile] of [[390, 844, 'phone', true], [360, 640, 'smal
     for (const [id, where] of [['#prefs', 'settings'], ['#hall', 'gallery'], ['#looks', 'looks'], ['#patches', 'patches'], ['#duo', 'duo'], ['#daily', 'daily'], ['#custom', 'custom'], ['#learn', 'tutorials'], ['[data-guide]', 'guide']] as const) {
       await page.goto('/');
       await page.waitForFunction(() => '__game' in window);
+      if (['#hall', '#looks', '#patches', '#custom', '#learn'].includes(id)) await visit(page, id); // things in the rooms
       await page.click(id, { timeout: 15000 }); // WebKit without a graphics card can take seconds over a tap in the museum
       await look(where);
     }

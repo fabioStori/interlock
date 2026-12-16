@@ -3,6 +3,20 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.102', date: '16 December 2026', title: 'A menu again',
+    notes: [
+      'The game opens on a menu: the campaign first and biggest, with the painting on the easel half painted above it, then Daily, Restoration, Arcade and With a friend, then your museum, Collections, Letters, the guide and the settings. It fits the screen on a phone, a phone on its side and a computer.',
+      'Your museum opens in the entrance hall. The stairs at the bottom go a storey up or down, each named; Menu, the front door or Escape go back to the menu.',
+      'The bell by the door is now a sign: Closed, until you turn it to Open for an opening hour.',
+      'The doors and the stairs have walnut frames instead of pale stone.',
+      'Buttons are plain rounded rectangles everywhere, with words that say what they do.',
+      '"How it works, in pictures" opens as a card that fits the screen, one lesson at a time, instead of making the page scroll. Anything that still has to scroll has the same thin bar.',
+      'The hand cursor is about the size of a usual cursor, and simpler: flat colour and a clean outline.',
+      'Visitors are drawn sharper up close.',
+      'Smoother on slower computers: the play table stops drawing while the museum covers it, a controller is only looked for once one is plugged in, and empty storeys are not drawn again each frame.',
+    ],
+  },
+  {
     version: 'v0.101', date: '13 December 2026', title: 'The house fills up',
     notes: [
       'Furnish, in the cellar, the entrance hall, the studio, the great hall and the lecture corner: buy decor with the donation box, a rug, a bust, a palm, a stove, a globe and more, and it stands in the room.',

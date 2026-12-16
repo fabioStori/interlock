@@ -2,6 +2,22 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { Campaign, type Art } from '../src/core/campaign';
 import { PRESETS } from '../src/core/difficulty';
+/** From the home menu into the museum, as a player would; nothing if already inside. */
+const visit = async (page: import('@playwright/test').Page, sel?: string) => {
+  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
+  if (!sel) return;
+  // then the stairs, a storey at a time, to the room that holds it
+  for (let i = 0; i < 8; i++) {
+    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
+    if (to === null || at === null || to === at) break;
+    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
+    await page.click(`.museum-stairs [data-stairs="${next}"]`);
+    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
+  }
+  // a thing off the side of a narrow screen comes into view when focused, as with the keys
+  await page.focus(sel);
+  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+};
 
 test.describe.configure({ timeout: 150000 });
 const watch = (page: Page) => {
@@ -215,7 +231,7 @@ test('two devices: the host opens a game, the guest joins with the code, and bot
 
 test('the museum offers a friend joining, and the second hand keys can be changed in Settings', async ({ page }) => {
   const errors = await open(page);
-  expect(await page.locator('#duo').textContent()).toContain('A friend joins');
+  expect(await page.locator('#duo').textContent()).toContain('With a friend');
   await page.click('#prefs');
   await page.click('#card .how summary');
   await page.click('[data-bind="grab"]');
@@ -416,6 +432,7 @@ test('a campaign played with a friend counts on this device: listed among past c
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.save') ?? 'null'))).toBeNull(); // the campaign is over
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
+  await visit(page, '#hall');
   await page.click('#hall');
   await expect(page.locator('.past')).toContainText('Studio Painter, with a friend');
   expect(errors).toEqual([]);

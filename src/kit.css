@@ -109,7 +109,7 @@ body { font-weight: 500; }
 
 /* ---- the small buttons under the column: quiet pills */
 #tools { gap: 6px; }
-#tools button { background: var(--paper); color: var(--ink); border-radius: 99px; font-family: var(--font); font-weight: 600; font-size: calc(13px * var(--ts, 1)); padding: 8px 0 9px; box-shadow: 0 2px 0 #0003, 0 6px 14px #0004; }
+#tools button { background: var(--paper); color: var(--ink); border-radius: var(--radius); font-family: var(--font); font-weight: 600; font-size: calc(13px * var(--ts, 1)); padding: 8px 0 9px; box-shadow: 0 2px 0 #0003, 0 6px 14px #0004; }
 #cash { border-radius: 99px; font-family: var(--font); font-weight: 600; }
 
 /* ---- tools and supplies */
@@ -125,8 +125,8 @@ body { font-weight: 500; }
 
 /* ---- buttons: a stroke of paint for the main one, cream for the rest */
 button { font-family: var(--font); font-weight: 600; }
-.big-btn { border-radius: 46% 54% 52% 48% / 60% 44% 56% 40%; padding: 12px 34px 13px; box-shadow: 0 3px 0 color-mix(in srgb, var(--go) 60%, #000), 0 8px 18px #0005; }
-.quiet, .row > button:not(.big-btn):not(.door):not(.mode) { border-radius: 99px; }
+.big-btn { border-radius: var(--radius); padding: 12px 34px 13px; box-shadow: 0 3px 0 color-mix(in srgb, var(--go) 60%, #000), 0 8px 18px #0005; }
+.quiet, .row > button:not(.big-btn):not(.door):not(.mode) { border-radius: var(--radius); }
 [data-look="monet"] .quiet { box-shadow: inset 0 0 0 1px #d9cfba, 0 2px 0 #cfc3a8, 0 6px 12px #0002; }
 
 /* ---- the cards over the game */
@@ -259,7 +259,7 @@ body:not(.phone) #overlay:not(.solid):has(#card > .choose) { -webkit-backdrop-fi
 #guide h3 { font-family: var(--font); font-weight: 600; color: #1f2c4f; }
 #guide section { background: #fffaf0; border-radius: 10px; box-shadow: inset 0 0 0 1px #c9a55a55, 0 2px 6px #0001; }
 #guide nav { background: #f3ead6; }
-#guide nav button { border-radius: 4px 0 0 4px; padding: 6px 22px 7px 12px; clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%); background: #e6dcc6; color: #1f2c4f; font-weight: 600; font-size: calc(14px * var(--ts, 1)); }
+#guide nav button { border-radius: var(--radius); padding: 6px 12px 7px; background: #e6dcc6; color: #1f2c4f; font-weight: 600; font-size: calc(14px * var(--ts, 1)); }
 #guide nav button[aria-selected="true"] { background: #b04f7c; color: #fff7ec; }
 #guide header span { color: #5b6680; opacity: 1; }
 #guide a { color: #2f5a8a; }
@@ -268,7 +268,7 @@ body:not(.phone) #overlay:not(.solid):has(#card > .choose) { -webkit-backdrop-fi
 #settings-panel { border: 0; border-radius: 16px; box-shadow: 0 1px 0 #fff8 inset, 0 16px 40px #050a1c88; font-family: var(--font); font-weight: 500; }
 #settings-panel h3 { font-family: var(--display, var(--font)); }
 .settings { font-weight: 500; }
-.sizes b { border: 0; border-radius: 99px; background: #fffaf0; box-shadow: inset 0 0 0 1px #d9cfba; color: var(--ink); font-weight: 600; }
+.sizes b { border: 0; border-radius: var(--radius); background: #fffaf0; box-shadow: inset 0 0 0 1px #d9cfba; color: var(--ink); font-weight: 600; }
 .sizes input:checked + b { background: var(--ink); color: var(--paper); box-shadow: none; }
 .check input, .slider input { accent-color: #5f8f5a; }
 
@@ -281,7 +281,7 @@ body:not(.phone) #overlay:not(.solid):has(#card > .choose) { -webkit-backdrop-fi
 #coach-dots i { width: 9px; height: 9px; border: 0; opacity: 1; background: var(--track); box-shadow: inset 0 0 0 1px #b59a62; }
 #coach-dots i.past { background: #5f8f5a; box-shadow: none; }
 #coach-dots i.now { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); scale: 1; }
-#coach-next { border-radius: 99px; padding: 6px 16px 7px; }
+#coach-next { border-radius: var(--radius); padding: 6px 16px 7px; }
 #tour .tip { border-radius: 14px; font-family: var(--font); font-weight: 500; box-shadow: var(--kit-shadow); }
 #tour .hole { border-radius: 16px; }
 

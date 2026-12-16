@@ -15,6 +15,8 @@ export const EASEL = { ledge: 16, top: 55 };
 export const DOORWAY = { x0: 300, x1: 316, h: 46 };
 
 export const STONE = ['#e2d3b2', '#d5c39c', '#ecdfc3', '#cbb78f', '#dccaa5'] as const;
+/** The frame round a doorway: walnut, like the doors and the wainscot, so it reads as one with them (no cream border). */
+const FRAME = ['#4a3122', '#3c281b', '#57392a', '#40291c'] as const;
 export const INK = '#4a3a22';
 const GILT = ['#b8862b', '#e0b34a', '#f0d27a', '#a8792a', '#c99a2e'] as const;
 const OAK = ['#7a4c2e', '#6b4127', '#8a5a36', '#74482a'] as const;
@@ -347,7 +349,7 @@ function onWall(t: Thing): { x: number; y: number; w: number; h: number } {
 function doorway(): void {
   const { x0, x1, h } = DOORWAY, [ax, ay] = P(x0, h, 0), [cx, cy] = P(x1, 0, 0), w = cx - ax, r = w / 2;
   const arch = () => { g.beginPath(); g.moveTo(ax, cy); g.lineTo(ax, ay + r); g.arc(ax + r, ay + r, r, Math.PI, 0); g.lineTo(cx, cy); g.closePath(); };
-  g.save(); g.translate(ax + r, cy); g.scale(1.25, 1.06); g.translate(-ax - r, -cy); arch(); g.clip(); lay(ax - 6, ay - 4, w + 12, cy - ay + 4, STONE, Math.PI / 2, 6, 1.4, 0.9); g.restore();
+  g.save(); g.translate(ax + r, cy); g.scale(1.16, 1.04); g.translate(-ax - r, -cy); arch(); g.clip(); lay(ax - 6, ay - 4, w + 12, cy - ay + 4, FRAME, Math.PI / 2, 6, 1.4, 0.9); g.restore();
   g.save(); arch(); g.clip(); g.fillStyle = '#1c1612'; g.fillRect(ax, ay, w, cy - ay);
   // the first steps going up into the dark
   for (let k = 0; k < 7; k++) { const y = cy - (k + 1) * 3.2 * K; g.fillStyle = mix('#6b5a48', '#1c1612', k / 7); g.fillRect(ax, y, w, 1.2 * K); }
@@ -366,7 +368,7 @@ function hall(things: readonly Thing[], sky: HTMLCanvasElement | null): void {
     if (t.kind === 'door') {
       const dw = t.w * m0 * 0.82, dh = t.y1 * m0, [dcx, base] = P(t.x, 0, 0), dx = dcx - dw / 2;
       const door = () => { g.beginPath(); g.moveTo(dx, base); g.lineTo(dx, base - dh + dw / 2); g.arc(dx + dw / 2, base - dh + dw / 2, dw / 2, Math.PI, 0); g.lineTo(dx + dw, base); g.closePath(); };
-      g.save(); g.translate(dx + dw / 2, base); g.scale(1.22, 1.08); g.translate(-dx - dw / 2, -base); door(); g.clip(); lay(dx - 7, base - dh - 7, dw + 14, dh + 7, STONE, Math.PI / 2, 6.5, 1.3, 0.9); g.restore();
+      g.save(); g.translate(dx + dw / 2, base); g.scale(1.14, 1.05); g.translate(-dx - dw / 2, -base); door(); g.clip(); lay(dx - 7, base - dh - 7, dw + 14, dh + 7, FRAME, Math.PI / 2, 6.5, 1.3, 0.9); g.restore();
       g.save(); door(); g.clip(); lay(dx, base - dh, dw, dh, ['#3a2416', '#4a2c1a', '#2e1c10'], Math.PI / 2, 10, 1.6, 0.9);
       g.beginPath(); g.arc(dx + dw / 2, base - dh + dw / 2, dw / 2 - 3 * m0, Math.PI, 0); g.closePath(); g.clip();
       if (sky) g.drawImage(sky, sky.width * 0.2, sky.height * 0.1, sky.width * 0.2, sky.height * 0.1, dx, base - dh, dw, dw / 2);
@@ -408,11 +410,10 @@ function hall(things: readonly Thing[], sky: HTMLCanvasElement | null): void {
       const [sx, sy] = P(t.x, t.y1 - 5, z + 0.07), m = sc(z);
       g.fillStyle = '#1c120a'; g.fillRect(sx - 3.5 * m, sy, 7 * m, 1 * m); g.fillStyle = '#e0b34a'; g.fillRect(sx - 3.8 * m, sy - 0.4 * m, 7.6 * m, 0.4 * m);
     } else if (t.kind === 'bell') {
-      // the bracket; the bell itself is a button that swings
-      const [x, y] = P(t.x, t.y1 + 1.5, 0), m = sc(0);
-      line(x - 5 * m, y, x + 1 * m, y, '#2a1a0e', 1 * m); line(x - 5 * m, y - 3 * m, x - 5 * m, y + 3 * m, '#2a1a0e', 1.2 * m);
-      b.stroke(x, P(0, t.y0 - 10, 0)[1] - (P(0, t.y0, 0)[1] - P(0, t.y0 - 10, 0)[1]) / 2 + 5 * m, Math.PI / 2, 10 * m, 0.5 * m, '#8a6a42', 1, 0.3, 2);
-      b.dot(x, P(0, t.y0 - 10, 0)[1], 1 * m, '#b3261e');
+      // the Open/Closed sign hangs on a cord from a nail; the sign itself is a button
+      const [x, top] = P(t.x, t.y1 + 4, 0), [, edge] = P(t.x, t.y1 - 3, 0), m = sc(0), half = t.w * m * 0.34;
+      line(x, top, x - half, edge, '#2a1a0e', 0.6 * m); line(x, top, x + half, edge, '#2a1a0e', 0.6 * m);
+      b.dot(x, top, 0.9 * m, '#8a6a42');
     } else if (t.kind === 'calendar') {
       const r = onWall(t);
       soft(rect(r.x, r.y, r.w, r.h), 0.45, 1.2, 0.8, 1.2);

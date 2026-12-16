@@ -369,3 +369,14 @@ body.short .pick-row { gap: 8px; }
 body.short .offer.pick { width: auto; }
 body.short #card:has(.picks) h2 { margin-block: 0; }
 body.short .picks .held { display: none; }
+
+/* "How it works, in pictures": a sheet that fits the screen, one lesson at a time; never a scroll */
+details.lessons > .sheet { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background: #0009; cursor: default; }
+details.lessons .sheet-box { width: min(760px, 100%); max-height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 10px; background: var(--panel); color: var(--text); border: var(--panel-line, 0); border-radius: calc(var(--radius) * 2); padding: 16px 18px 14px; box-shadow: 0 8px 0 #0007; text-align: center; }
+details.lessons .sheet-box > .lesson { margin: 0 auto; width: 100%; min-height: 0; }
+details.lessons .sheet-box > .lesson[hidden] { display: none; }
+details.lessons .pager { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+details.lessons .pager > span { min-width: 4.5em; font-weight: 600; }
+details.lessons .pager > .big-btn { flex-basis: 100%; max-width: 240px; font-size: calc(18px * var(--ts, 1)); padding: 10px 20px; }
+details.lessons .pager.one > :not(.big-btn) { display: none; }
+body.phone details.lessons .sheet-box { padding: 12px 12px 10px; }

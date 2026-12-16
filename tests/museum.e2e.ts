@@ -1,4 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
+/** From the home menu into the museum, as a player would; nothing if already inside. */
+const visit = async (page: import('@playwright/test').Page, sel?: string) => {
+  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
+  if (!sel) return;
+  // then the stairs, a storey at a time, to the room that holds it
+  for (let i = 0; i < 8; i++) {
+    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
+    if (to === null || at === null || to === at) break;
+    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
+    await page.click(`.museum-stairs [data-stairs="${next}"]`);
+    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
+  }
+  // a thing off the side of a narrow screen comes into view when focused, as with the keys
+  await page.focus(sel);
+  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+};
 
 const DESK = { width: 1280, height: 800 }, PHONE = { width: 390, height: 760 };
 
@@ -21,9 +37,16 @@ async function open(page: Page, { ready = 1, hung = { irises: 'gold', sunflowers
 const phone = (browser: import('@playwright/test').Browser) => browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true });
 const thing = (page: Page, id: string) => page.locator(`[data-thing="${id}"]`);
 async function into(page: Page, room: string, name: string): Promise<void> {
-  if (await page.locator('#museum-world.inside').count()) await page.click('#museum-whole'); // from the whole building, as a player would
-  await page.focus(`[data-enter="${room}"]`); // a storey above or below the screen comes into view, as with the keyboard or a drag
-  await page.click(`[data-enter="${room}"]`, { position: { x: 6, y: 6 } }); // the corner: things stand over the middle
+  await visit(page); // from the menu into the entrance hall
+  // then the stairs, a storey at a time, as a player would
+  for (let i = 0; i < 8; i++) {
+    if ((await page.locator('.museum-title').textContent()) === name) break;
+    const to = Number(await page.locator(`.storey[data-room="${room}"]`).getAttribute('data-floor'));
+    const at = Number(await page.locator('.storey.here').getAttribute('data-floor'));
+    const next = await page.locator(`.storey[data-floor="${at + (to > at ? 1 : -1)}"]`).getAttribute('data-room');
+    await page.click(`.museum-stairs [data-stairs="${next}"]`);
+    await expect(page.locator('.storey.here')).toHaveAttribute('data-room', next!);
+  }
   await expect(page.locator('.museum-title')).toHaveText(name);
   await expect(page.locator('.bld')).not.toHaveClass(/glide/); // the camera has settled before anything in the room is clicked
 }
@@ -40,8 +63,8 @@ test('a new museum is small: the cellar, the hall and the studio, and the great 
   await into(page, 'sheet', 'The great hall, to build');
   await thing(page, 'build:salon').click();
   await expect(page.locator('.museum-toast')).toContainText('holds 0 of the 20');
-  await page.click('#museum-whole');
-  await expect(page.locator('.museum-title')).toHaveText('Your museum');
+  await page.click('#museum-menu');
+  await expect(page.locator('#museum-world.at-home')).toHaveCount(1);
 });
 
 test('goes down to the cellar, restores at the bench, and steps back out with Escape', async ({ page }) => {
@@ -54,10 +77,10 @@ test('goes down to the cellar, restores at the bench, and steps back out with Es
   await page.click('#restore-back');
   await expect(page.locator('#overlay')).toBeHidden();
   await expect(page.locator('.museum-title')).toHaveText('Restoration');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.museum-title')).toHaveText('Your museum');
-  await page.keyboard.press('Escape'); // the museum is the start: nothing to leave to
-  await expect(page.locator('#museum-world')).toBeVisible();
+  await page.keyboard.press('Escape'); // back to the menu
+  await expect(page.locator('#museum-world.at-home')).toHaveCount(1);
+  await page.keyboard.press('Escape'); // the menu is the start: nothing to leave to
+  await expect(page.locator('#museum-world.at-home')).toBeVisible();
 });
 
 test('on a phone: the hall paintings show their labels, the board tells the collections, and the page never scrolls sideways', async ({ browser }) => {
@@ -87,6 +110,7 @@ test('Restoration opens only at the table now', async ({ page }) => {
   await page.setViewportSize(DESK);
   await open(page, { ready: 2 });
   await expect(page.locator('#restore-menu')).toHaveCount(0);
+  await visit(page, '#hall');
   await page.click('#hall'); // the gallery catalogue, at the desk
   await page.locator('[data-label="irises"]').click();
   await expect(page.locator('#restore-label')).toHaveCount(0);
@@ -140,14 +164,18 @@ test('the museum is the start: each way to play is a thing in it, and a card lef
     const page = await context.newPage();
     await open(page);
     await expect(page.locator('#card h1')).toHaveCount(0);
-    await expect(page.locator('#campaign')).toContainText('Start a campaign');
-    for (const [id, tag] of [['#arcade', 'Arcade'], ['#daily', 'Daily'], ['#duo', 'A friend joins'], ['#custom', 'Custom'], ['#learn', 'Tutorial'], ['#patches', 'News']]) await expect(page.locator(id)).toContainText(tag);
+    await expect(page.locator('#campaign')).toContainText('Start the campaign');
+    for (const [id, tag] of [['#arcade', 'Arcade'], ['#daily', 'Daily'], ['#duo', 'With a friend']]) await expect(page.locator(id)).toContainText(tag);
+    await visit(page);
+    for (const [id, tag] of [['#custom', 'Custom'], ['#learn', 'Tutorial'], ['#patches', 'News']]) await expect(page.locator(id)).toContainText(tag);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(onPhone ? PHONE.width : DESK.width);
+    await visit(page, '#patches');
     await page.click('#patches');
     await expect(page.locator('#card h2')).toHaveText('Patch notes');
     await expect(page.locator('#museum-world')).toHaveCount(0);
     await page.click('#home');
     await expect(page.locator('#museum-world')).toBeVisible();
+    await visit(page, '#ledger');
     await page.click('#ledger');
     await expect(page.locator('#card h2')).toHaveText('The campaign');
     await page.click('#home');
@@ -193,13 +221,14 @@ test('on a phone, a painting beside one by the same painter is joined to it, and
   await context.close();
 });
 
-test('the bell opens the doors for an hour: visitors come in, closing early shows the tally, and the doors stay shut until a campaign', async ({ browser }) => {
+test('the Open/Closed sign opens the doors for an hour: visitors come in, closing early shows the tally, and the doors stay shut until a campaign', async ({ browser }) => {
   for (const onPhone of [false, true]) {
     const context = onPhone ? await phone(browser) : await browser.newContext({ viewport: DESK });
     const page = await context.newPage();
     await open(page);
     await into(page, 'hall', 'Entrance hall');
-    await expect(thing(page, 'bell')).toContainText('Ring to open');
+    await expect(thing(page, 'bell')).toContainText('Closed');
+    await expect(thing(page, 'bell')).toContainText('Open the doors');
     await thing(page, 'bell').click();
     await expect(page.locator('.museum-clock')).toContainText('Open · 2:', { timeout: 5_000 });
     await expect(page.locator('.museum-clock')).toContainText('1 visitor', { timeout: 10_000 });

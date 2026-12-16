@@ -1,4 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
+/** From the home menu into the museum, as a player would; nothing if already inside. */
+const visit = async (page: import('@playwright/test').Page, sel?: string) => {
+  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
+  if (!sel) return;
+  // then the stairs, a storey at a time, to the room that holds it
+  for (let i = 0; i < 8; i++) {
+    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
+    if (to === null || at === null || to === at) break;
+    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
+    await page.click(`.museum-stairs [data-stairs="${next}"]`);
+    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
+  }
+  // a thing off the side of a narrow screen comes into view when focused, as with the keys
+  await page.focus(sel);
+  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+};
 
 test.describe.configure({ timeout: 150000 });
 const open = async (page: Page, query = '', taught = true, lessons = false) => {
@@ -156,7 +172,8 @@ test('save and quit comes back just where it was left in the level', async ({ pa
   const at = (await state(page)).score;
   await page.click('#pause');
   await page.click('#quit');
-  expect(await page.locator('#campaign').textContent()).toContain('1 of 10');
+  expect(await page.locator('#campaign').textContent()).toContain('Continue the campaign');
+  expect(await page.locator('.home-hero').textContent()).toContain('1 of 10');
   await page.reload();
   await page.waitForFunction(() => '__game' in window);
   await page.click('#campaign');
@@ -246,7 +263,8 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await shot(page, 'c6-lost');
   await expect(page.locator('#home')).toHaveText('Back to the museum');
   await page.click('#home');
-  await expect(page.locator('#campaign')).toContainText('Start a campaign');
+  await expect(page.locator('#campaign')).toContainText('Start the campaign');
+  await visit(page, '#ledger');
   await page.click('#ledger');
   await expect(page.locator('.next-steps')).toContainText('Keep Block Print to open The Mosaicist');
   await page.waitForTimeout(1500);
@@ -260,6 +278,7 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await shot(page, 'c6d-book');
   await page.click('#home');
   await page.click('#home');
+  await visit(page, '#hall');
   await page.click('#hall');
   await expect(page.locator('ol.past li')).toHaveCount(1);
   await expect(page.locator('ol.past li').first()).toContainText('Ended at painting 1');
@@ -385,6 +404,7 @@ test('a themed campaign by your own rules: its paintings only, the label beside 
   expect([now.rules.supplies, now.theme]).toEqual([3, 'japan']);
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
+  await visit(page, '#hall');
   await page.click('#hall');
   await page.click('[data-label]');
   await expect(page.locator('#card .label').first()).toBeVisible();
@@ -452,6 +472,7 @@ test('a beaten boss hands over a look, which stays on after a reload', async ({ 
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
   expect(await page.evaluate(() => document.body.dataset.look)).toBe('vangogh');
+  await visit(page, '#looks');
   await page.click('#looks');
   expect(await page.locator('.lookcard:not([disabled])').count()).toBe(2);
   await page.waitForTimeout(600);
@@ -459,6 +480,7 @@ test('a beaten boss hands over a look, which stays on after a reload', async ({ 
   await page.click('.lookcard >> nth=0');
   expect(await page.evaluate(() => document.body.dataset.look)).toBe('monet');
   await page.click('#home');
+  await visit(page, '#hall');
   await page.click('#hall');
   await page.waitForTimeout(500);
   await shot(page, 'c10-gallery');
@@ -476,7 +498,7 @@ test('winning the last boss ends the campaign and clears the save', async ({ pag
   await expect(page.locator('.tracks')).toContainText('1 painting hung this campaign. Your gallery: 1 of');
   await shot(page, 'c11-won');
   await page.click('#home');
-  await expect(page.locator('#campaign')).toContainText('Start a campaign');
+  await expect(page.locator('#campaign')).toContainText('Start the campaign');
   expect(errors).toEqual([]);
 });
 
@@ -537,6 +559,7 @@ test('no ideas on trial: a save with the museum and briefs switched on still ope
   let errors = await open(page);
   expect(await page.locator('#ideas, #museum, [data-idea]').count()).toBe(0);
   for (const id of ['#campaign', '#arcade', '#daily', '#custom', '#duo', '#learn']) await expect(page.locator(id)).toHaveCount(1);
+  await expect(page.locator('#museum-world.at-home')).toHaveCount(1); // the game opens on the menu
   await shot(page, 'c12-menu');
   errors = await open(page, '?seed=20&painting=5&target=3000&auto=campaign');
   await page.waitForSelector('[data-door="1"]');
@@ -712,6 +735,10 @@ test('picture lessons: once a painting is chosen, its rules, the Sunday helper o
   await expect(page.locator('#card details.lessons[open] .lesson')).toHaveCount(rules - 2);
   await page.waitForTimeout(300);
   await shot(page, 'c24-plate');
+  // the rules open as a sheet that fits the screen; Close goes back to the paused card
+  await expect(page.locator('#card details.lessons .sheet-box .lesson:not([hidden])')).toHaveCount(1);
+  await page.click('.pager [data-go="0"]');
+  await expect(page.locator('#card details.lessons[open]')).toHaveCount(0);
   await page.click('#go');
   await page.click('#settings');
   await page.uncheck('#settings-panel [data-set=lessons]');
@@ -760,6 +787,7 @@ test('look-alikes on Sunday: their places outlined while one is held, and a drop
 test('the Exhibition: locked until 5 collections are won, then three of them, one an act, and a closing card', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('interlock.won', localStorage.getItem('interlock.won') ?? '["all","monet","vangogh","japan","water"]'); localStorage.setItem('interlock.paintbox', '["glue"]'); });
   const errors = await open(page, '?seed=5&target=600&painting=10');
+  await visit(page, '#ledger');
   await page.click('#ledger');
   await expect(page.locator('.next-steps')).toContainText('4 of 5 collections won for the Exhibition');
   await page.click('#ledger-go');
@@ -769,6 +797,7 @@ test('the Exhibition: locked until 5 collections are won, then three of them, on
   await page.evaluate(() => localStorage.setItem('interlock.won', '["all","monet","vangogh","japan","water","blue"]'));
   await page.reload();
   await page.waitForFunction(() => '__game' in window);
+  await visit(page, '#ledger');
   await page.click('#ledger');
   await expect(page.locator('.next-steps')).toContainText('The Exhibition is open');
   await page.click('#ledger-go');
@@ -817,6 +846,7 @@ test('boss encores: on the Old Master’s rules the boss comes with its encore, 
 test('the ladder: the setup shows the step and what it adds, a win at the highest step opens the next, the menu counts it', async ({ page }) => {
   await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('interlock.step', '3'); sessionStorage.setItem('seeded', '1'); } });
   const errors = await open(page, '?seed=3&painting=10&target=3000');
+  await visit(page, '#ledger');
   await page.click('#ledger');
   await expect(page.locator('.next-steps')).toContainText('Step 3 of 8 open: win there to open Step 4');
   await page.click('#ledger-go');
@@ -848,9 +878,11 @@ test('the ladder: the setup shows the step and what it adds, a win at the highes
   const begun: Record<string, number> = await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.best-step')!));
   expect(Object.values(begun)).toEqual([3]);
   await page.click('#home');
+  await visit(page, '#ledger');
   await page.click('#ledger');
   await expect(page.locator('.next-steps')).toContainText('Step 4 of 8 open');
   await page.click('#home');
+  await visit(page, '#hall');
   await page.click('#hall');
   await expect(page.locator('#card > p').first()).toContainText('1 in frames of the ladder');
   await expect(page.locator('.wall .hung.framed')).toHaveCount(1);

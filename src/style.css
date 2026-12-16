@@ -398,7 +398,8 @@ body[data-step="supply"] #boosters .chip { outline: 3px solid var(--hint); outli
 #guide dd { margin: 0; }
 #guide .sum { font-size: calc(17px * var(--ts, 1)); }
 #guide .sum b { border-radius: 8px; padding: 2px 14px; }
-#guide, #card { scrollbar-color: #8889 #0000; }
+/* one scroll design wherever a scroll is unavoidable: thin, quiet, the same everywhere */
+html, html * { scrollbar-width: thin; scrollbar-color: #8889 #0000; }
 @media (max-height: 700px) { #guide nav { top: -10px; } #guide { padding: 10px 20px; } #guide section { margin-bottom: 8px; } }
 #guide svg { width: 36px; height: 36px; display: block; }
 #guide nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; position: sticky; top: -18px; background: var(--panel); padding: 6px 0; z-index: 1; }

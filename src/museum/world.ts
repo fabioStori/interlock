@@ -210,13 +210,13 @@ export function buildWorld(saved: Saved): World {
   const ground = floors.length;
   const hall = storey('hall', 'Entrance hall');
   hall.things.push(
-    // a friend comes in at the front door to play along
-    { id: 'door', kind: 'door', x: 28, w: 34, y0: 0, y1: 62, action: 'Two players: a friend joins your campaign', mode: 'duo' },
+    // the front door is the way out, to the menu
+    { id: 'door', kind: 'door', x: 28, w: 34, y0: 0, y1: 62, action: 'The way out: back to the menu' },
     { id: 'coat', kind: 'coat', x: 62, w: 14, y0: 0, y1: 40, z: 0.3, action: 'Looks: how the pieces and the table look', mode: 'looks' },
     { id: 'notice', kind: 'notice', x: 90, w: 16, y0: 44, y1: 64, action: 'Patch notes: what is new', mode: 'patches' },
     { id: 'mailbox', kind: 'mailbox', x: 116, w: 13, y0: 0, y1: 26, z: 0.2, action: 'Read the letters' },
-    // the bell hangs over the mailbox
-    { id: 'bell', kind: 'bell', x: 116, w: 10, y0: 52, y1: 64, action: 'Ring the bell' },
+    // the Open/Closed sign hangs over the mailbox (still a 'bell' to the code)
+    { id: 'bell', kind: 'bell', x: 116, w: 14, y0: 50, y1: 62, action: 'The sign on the door: open the museum to visitors' },
     { id: 'calendar', kind: 'calendar', x: 146, w: 16, y0: 40, y1: 62, action: 'Daily: a new challenge every day', mode: 'daily' },
     { id: 'board', kind: 'board', x: 198, w: 44, y0: 38, y1: 78, action: 'Read the collections board' },
     { id: 'desk', kind: 'desk', x: 198, w: 52, y0: 0, y1: 21, z: 0.32, action: 'Open the catalogue' },

@@ -1,4 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
+/** From the home menu into the museum, as a player would; nothing if already inside. */
+const visit = async (page: import('@playwright/test').Page, sel?: string) => {
+  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
+  if (!sel) return;
+  // then the stairs, a storey at a time, to the room that holds it
+  for (let i = 0; i < 8; i++) {
+    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
+    if (to === null || at === null || to === at) break;
+    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
+    await page.click(`.museum-stairs [data-stairs="${next}"]`);
+    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
+  }
+  // a thing off the side of a narrow screen comes into view when focused, as with the keys
+  await page.focus(sel);
+  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+};
 
 const DESK = { width: 1280, height: 800 }, PHONE = { width: 390, height: 760 };
 const readySave = { pieces: 0, ready: 3, paintings: {} };
@@ -16,10 +32,9 @@ async function open(page: Page, ready = readySave, hung: Record<string, 'gold' |
   await expect(page.locator('#museum-world')).toBeVisible();
 }
 
-/** Restoration opens at the bench in the museum's cellar. */
+/** Restoration opens from the menu, as from the bench in the museum's cellar. */
 async function table(page: Page): Promise<void> {
-  await page.click('[data-enter="cellar"]', { position: { x: 6, y: 6 } });
-  await page.click('[data-thing="table"]');
+  await page.click('#home-restore');
 }
 
 async function started(page: Page): Promise<void> {
@@ -98,6 +113,7 @@ test('restores a painting through cleaning, details and varnish', async ({ page 
 
 test('the pause card no longer opens Restoration: it is done at the table', async ({ page }) => {
   await open(page, { ...readySave, ready: 1 });
+  await visit(page, '#custom');
   await page.click('#custom');
   await page.click('#go');
   await started(page);
@@ -156,6 +172,7 @@ test('Custom slams earn steps; tutorial slams do not', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('interlock.restore')!).ready)).toBe(1);
   await page.goto('/');
   await page.waitForFunction(() => '__game' in window);
+  await visit(page, '#learn');
   await page.click('#learn');
   await page.locator('[data-part="0"]').click();
   await started(page);

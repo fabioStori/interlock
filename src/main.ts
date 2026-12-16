@@ -1,5 +1,5 @@
 import 'pixi.js/unsafe-eval'; // lets the page forbid code built from text
-import { Application } from 'pixi.js';
+import { Application, UPDATE_PRIORITY } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
@@ -46,6 +46,7 @@ import { loadImage, overpainted, preparePicture, type Picture } from './view/pic
 import { earlierCount, overpaints } from './core/earlier';
 import { EYE_COLORS, TableView } from './view/table';
 import { startCursor } from './view/cursor';
+import { startLessonPager } from './lesson-pager';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const EXPLAINED = 'interlock.explained', EXPLAIN_FOR = 3;
@@ -910,7 +911,7 @@ async function main(): Promise<void> {
     $('card').querySelector('input')?.focus();
   }
 
-  /** The start of the game: the museum, where every way to play is a thing to click. The first letter waits the first time. */
+  /** The start of the game: the menu, over the museum; every way to play is a button on it or a thing in the rooms. The first letter waits the first time. */
   function title(): void {
     duo.end();
     halt();
@@ -1086,6 +1087,7 @@ async function main(): Promise<void> {
     if (app.renderer.resolution !== res) { app.renderer.resize(app.screen.width, app.screen.height, res); fit(); }
   };
   startCursor();
+  startLessonPager();
   startSettings((still) => { fx.reduced = still; document.body.classList.toggle('calm', still); }, () => { view.restyle(); dispatchEvent(new Event('resize')); }, (g) => { quality.mode = g; drawLight(g === 'light' || (g === 'auto' && slowSeen)); });
   /** Auto: frames stayed slow, so Light is on for the rest of the visit. */
   const slowFrames = () => {
@@ -1223,6 +1225,15 @@ async function main(): Promise<void> {
     hud(dt);
   });
 
+  // the museum covers the play table completely: the table stops drawing behind it, and starts again on leaving.
+  // Only the drawing stops: the clocks and a friend's connection (a join card can sit over the museum) keep running.
+  let drawing = true;
+  new MutationObserver(() => {
+    const covered = document.body.classList.contains('in-museum');
+    if (covered === !drawing) return;
+    drawing = !covered;
+    if (covered) app.ticker.remove(app.render, app); else app.ticker.add(app.render, app, UPDATE_PRIORITY.LOW);
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   title();
   Object.assign(window, { __game: { view, camp, own, duo, quality, get round() { return round; }, get run() { return run; },
     /** Textures held by the renderer: flat from board to board when nothing is left behind. */

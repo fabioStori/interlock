@@ -1,6 +1,22 @@
 ﻿// The tutorial is learned by playing: these play it by hand and never press the coach's buttons, on a computer and on a
 // phone, and check at every move that the coach says nothing that isn't on the screen.
 import { expect, test, type Page } from '@playwright/test';
+/** From the home menu into the museum, as a player would; nothing if already inside. */
+const visit = async (page: import('@playwright/test').Page, sel?: string) => {
+  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
+  if (!sel) return;
+  // then the stairs, a storey at a time, to the room that holds it
+  for (let i = 0; i < 8; i++) {
+    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
+    if (to === null || at === null || to === at) break;
+    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
+    await page.click(`.museum-stairs [data-stairs="${next}"]`);
+    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
+  }
+  // a thing off the side of a narrow screen comes into view when focused, as with the keys
+  await page.focus(sel);
+  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+};
 
 type Pt = { x: number; y: number };
 test.describe.configure({ timeout: 240000 }); // WebKit plays slower
@@ -129,6 +145,7 @@ test.describe('on a computer', () => {
 
   test('a wrong drop never speaks of an outline that is not drawn', async ({ page }) => {
     const errors = await open(page, true);
+    await visit(page, '#learn');
     await page.click('#learn');
     await page.click('[data-part="2"]');
     await page.click('#go');
@@ -212,6 +229,7 @@ test.describe('on a computer', () => {
   test('End tutorial on each painting leaves nothing behind', async ({ page }) => {
     const errors = await open(page, true);
     for (const part of [0, 1, 2]) {
+      await visit(page, '#learn');
       await page.click('#learn');
       await page.click(`[data-part="${part}"]`);
       if (part === 2) { await page.click('#go'); await page.click('#lesson-ok'); }

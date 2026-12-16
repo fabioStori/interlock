@@ -5,10 +5,10 @@
 import { drawFx, drawHand, HandRig, STYLES, type HandInput, type LookId } from './hand';
 import { quality } from './quality';
 
-/** The hand's size on screen: the "true size" the art was approved at. */
-const SIZE = 0.9;
+/** The hand's size on screen: close to a normal cursor (14 Dec 2026: the big hand felt heavy). */
+const SIZE = 0.42;
 /** The canvas, in CSS pixels, and where the fingertip sits in it: room for the hand at any tilt, its shadow and its paint marks. */
-const W = 230, H = 220, OX = 78, OY = 66;
+const W = 112, H = 108, OX = 38, OY = 32;
 /** Moving this far with the button down turns a press into a grab. */
 const DRAG = 6;
 /** What can be pressed: the finger points at it. */
@@ -62,7 +62,7 @@ function run(): () => void {
     g.clearRect(0, 0, W, H);
     const st = STYLES[look];
     if (rig.fx.length) drawFx(g, rig.fx.map((f) => ({ ...f, x: f.x - inp.x + OX, y: f.y - inp.y + OY })), st, SIZE);
-    drawHand(g, OX, OY, rig.pose, SIZE, st);
+    drawHand(g, OX, OY, rig.pose, SIZE, { ...st, lw: st.lw * 1.6 }, 3, true);
   };
   const frame = (now: number) => {
     raf = 0;

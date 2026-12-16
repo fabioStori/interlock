@@ -84,7 +84,7 @@ body:is(.phone, .short) #guide header span { font-size: calc(12px * var(--ts, 1)
 body:is(.phone, .short) #guide header .shut { translate: none; }
 body:is(.phone, .short) #guide nav { grid-column: 1; grid-row: 2; flex-direction: row; gap: 6px; overflow-x: auto; overflow-y: hidden; margin: 0 -12px; padding: 0 12px 6px; scrollbar-width: none; }
 body:is(.phone, .short) #guide nav::-webkit-scrollbar { display: none; }
-body:is(.phone, .short) #guide nav button, body:is(.phone, .short) #guide nav button[aria-selected="true"] { flex: none; width: auto; margin: 0; padding: 8px 12px 13px; clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%); }
+body:is(.phone, .short) #guide nav button, body:is(.phone, .short) #guide nav button[aria-selected="true"] { flex: none; width: auto; margin: 0; padding: 8px 12px; }
 body:is(.phone, .short) #guide nav button[aria-selected="true"] { padding-bottom: 17px; margin-bottom: -4px; }
 body:is(.phone, .short) #guide .page:not([hidden]) { grid-row: 3; border-radius: 14px; padding: 18px 16px 16px; }
 body:is(.phone, .short) #guide .page-name { font-size: calc(24px * var(--ts, 1)); margin-bottom: 10px; }
@@ -129,7 +129,7 @@ body.calm .settings .check input, body.calm .settings .check input::before { tra
 .settings .sizes { flex-wrap: wrap; gap: 6px; }
 .settings .sizes > span { flex: 1 1 auto; margin-right: auto; }
 .settings .sizes label { flex: none; min-width: 0; }
-.settings .sizes b { padding: 5px 12px 6px; border-radius: 99px; font-weight: 400; }
+.settings .sizes b { padding: 5px 12px 6px; border-radius: var(--radius); font-weight: 400; }
 .settings .sizes > small { flex: 1 0 100%; order: 9; display: block; margin-top: 2px; }
 .settings :is(.check, .sizes) small { font-size: calc(12px * var(--ts, 1)); color: var(--soft, currentColor); opacity: 1; font-weight: 400; }
 

@@ -113,7 +113,7 @@ export class DuoUi {
     try { const c = Campaign.fromJSON(readSave(), this.host.art); return c && !c.forTwo ? c : null; } catch { return null; }
   }
 
-  /** The front door: a friend joins the saved campaign, on this computer or another device; or this device joins a friend's. `old`: an old campaign for two, being finished. */
+  /** With a friend, on the menu: a friend joins the saved campaign, on this computer or another device; or this device joins a friend's. `old`: an old campaign for two, being finished. */
   setup(old: { save: DuoSave; c: Campaign } | null = null): void {
     this.end();
     document.body.classList.add('title');
@@ -194,7 +194,7 @@ export class DuoUi {
     if (this.session) return; // the guest is already here
     const code = room.code, link = `${location.origin}${location.pathname}?join=${code}${tab() ? '&duo=tab' : ''}`;
     this.host.card(`<h2>Two devices</h2>
-      <p>On your friend’s device, open the game, go to the museum’s front door, choose <b>A friend joins</b>, then <b>Join a friend</b>, and type this code:</p>
+      <p>On your friend’s device, open the game, choose <b>With a friend</b> on the menu, then <b>Join a friend</b>, and type this code:</p>
       <p class="code" aria-label="Code ${code.split('').join(' ')}">${code}</p>
       <div class="qr" aria-hidden="true"></div>
       <p>Or open this link there: <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link)}</a></p>
@@ -951,7 +951,7 @@ export class DuoUi {
     this.end();
     document.body.classList.add('title');
     const goOn = hosting && !legacy;
-    this.host.card(`<h2>${esc(other)} left</h2><p>Or the connection dropped.</p><p>${goOn ? 'Your campaign is saved, and goes on alone from here. A friend can join again at the museum’s front door.' : hosting ? 'The campaign for two is saved on this device; finish it from the museum’s front door.' : 'The campaign is kept on your friend’s device.'}</p><div class="row"><button class="${goOn ? 'quiet' : 'big-btn'}" id="home">Museum</button>${goOn ? '<button class="big-btn" id="go">Go on alone</button>' : ''}</div>`);
+    this.host.card(`<h2>${esc(other)} left</h2><p>Or the connection dropped.</p><p>${goOn ? 'Your campaign is saved, and goes on alone from here. A friend can join again with <b>With a friend</b> on the menu.' : hosting ? 'The campaign for two is saved on this device; finish it from the museum’s front door.' : 'The campaign is kept on your friend’s device.'}</p><div class="row"><button class="${goOn ? 'quiet' : 'big-btn'}" id="home">Museum</button>${goOn ? '<button class="big-btn" id="go">Go on alone</button>' : ''}</div>`);
     $('home').onclick = () => this.host.title();
     if (goOn) { $('go').onclick = () => this.host.campaign(); $('go').focus(); }
   };
@@ -1012,7 +1012,7 @@ export class DuoUi {
       try { link = await (tab() ? tabJoin(code) : netJoin(code)); } catch {
         if (t !== this.token) return;
         if (Date.now() < until) { setTimeout(() => { if (t === this.token) void attempt(); }, 2000); return; }
-        this.host.card(`<h2>${esc(other)} could not be reached</h2><p>The campaign is kept on ${esc(other)}’s device. When ${esc(other)} opens the front door for a friend again, join with the new code to go on.</p><div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">Try again</button></div>`);
+        this.host.card(`<h2>${esc(other)} could not be reached</h2><p>The campaign is kept on ${esc(other)}’s device. When ${esc(other)} chooses With a friend on the menu again, join with the new code to go on.</p><div class="row"><button class="quiet" id="home">Museum</button><button class="big-btn" id="go">Try again</button></div>`);
         $('home').onclick = () => this.host.title();
         $('go').onclick = () => { this.code = code; this.joinCard(me, code); };
         return;

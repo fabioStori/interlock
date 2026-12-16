@@ -109,12 +109,16 @@ export function startPad(h: PadHooks): void {
     (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
   };
 
+  // the loop runs only while a pad is plugged in: asking for pads every frame costs on some systems
+  let idle = true;
   const frame = (now: number) => {
+    if (idle && !padNow()) return;
+    idle = false;
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - at) / 1000);
     at = now;
     const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected);
-    if (!pad) { hand.hidden = true; return; }
+    if (!pad) { hand.hidden = true; idle = true; return; }
     const down = Array.from(pad.buttons, (b) => b.pressed || b.value > 0.5);
     const before = [...was], pressed = (i: number) => !!down[i] && !before[i];
     const sx = Math.abs(pad.axes[0] ?? 0) > DEAD ? pad.axes[0]! : 0, sy = Math.abs(pad.axes[1] ?? 0) > DEAD ? pad.axes[1]! : 0;
@@ -160,5 +164,11 @@ export function startPad(h: PadHooks): void {
     if (pressed(B)) back(root);
     if (pressed(START)) { if (h.paused()) h.resume(); else if (focused && root.contains(focused)) focused.click(); }
   };
-  requestAnimationFrame(frame);
+  const wake = () => { if (idle) { idle = false; at = performance.now(); requestAnimationFrame(frame); } };
+  addEventListener('gamepadconnected', wake);
+  // a pad already plugged in is only reported once a button is pressed: one look at the start, and on focus
+  if (padNow()) wake();
+  addEventListener('focus', () => { if (padNow()) wake(); });
 }
+
+const padNow = () => [...(navigator.getGamepads?.() ?? [])].some((p) => p && p.connected);

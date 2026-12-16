@@ -1,11 +1,12 @@
-﻿// The museum is the start of the game: a tall limestone building seen with its front cut away, a room to a storey,
-// that grows upward as collections are won and rooms are built. Click a room to go into it, click a thing to use it,
-// and Whole building (or a click outside it) to step back out.
-// Every way to play is a thing in it: the easel holds the campaign, the sketching stand Arcade, the calendar the daily
-// challenge, the workbench Custom, the stool the tutorial, and a friend comes in at the front door to play along.
+﻿// The game opens on the home menu (home.ts): the campaign, the other ways to play, and the way into the museum.
+// The museum is a tall limestone building seen with its front cut away, a room to a storey,
+// that grows upward as collections are won and rooms are built. Inside a room, the stairs go up and down a storey,
+// and Menu (or the front door, or Escape) goes back out to the home menu.
+// Every way to play is also a thing in it: the easel holds the campaign, the sketching stand Arcade, the calendar the daily
+// challenge, the workbench Custom, the stool the tutorial; the front door is the way out to the menu.
 // The bench in the cellar opens Restoration; a hung painting shows its label; the catalogue desk opens the gallery card;
 // the mailbox holds the patron's letters; the collections board shows how each collection is going.
-// After a campaign, the bell by the door opens the museum for an hour: visitors walk in, and a click helps them.
+// After a campaign, the sign on the door turns from Closed to Open for an hour: visitors walk in, and a click helps them.
 // The rooms are painted with the game's brush once, onto a canvas each, and the things are buttons laid over them.
 import '@fontsource/cormorant-garamond/latin-600.css';
 import '@fontsource/cormorant-garamond/latin-700.css';
@@ -19,6 +20,7 @@ import { paintSharp } from '../view/looks';
 import { answer, audience, closeNow, crowd, guide, over, startHour, straighten, stroll, strollers, talked, tickHour, type Guest, type Hour, type Tally, type Visitor } from './visitors';
 import type { TalkResult } from './talk';
 import { buildWorld, COSTS, isUpgradable, levelVisitors, RW, type Building, type Upgradable, type Mode, type Plan, type Room, type Thing, type World } from './world';
+import { fitHeroArt, homeHtml, homeIcon } from './home';
 import { EASEL, EAVE, FRIEZE, FRONT, lens, paintGrounds, paintRoof, paintStorey, paintVisitor, PEAK, PIL, ROOF, SLAB, storeySize, type StoreyKind } from './paint';
 
 export interface MuseumHost {
@@ -87,6 +89,8 @@ export interface MuseumHost {
 
 /** The ids the ways to play answer to, as the menu's buttons did. */
 const DOM_ID: Partial<Record<string, string>> = { desk: 'hall' };
+/** Ways to play the home menu holds: their things in the rooms still start them, but the id is the menu's. */
+const ON_HOME = new Set<string>(['campaign', 'daily', 'arcade', 'duo']);
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The collections, for what visitors come looking for. */
@@ -155,6 +159,9 @@ export class Museum {
   /** A few people strolling between opening hours, and whether they were drawn standing still (calm). */
   private idle: Visitor[] = [];
   private idleDrawn = false;
+  /** The storeys that had a visitor drawn on them last frame: an empty one is cleared once and then left alone. */
+  private drawn: boolean[] = [];
+  private odd = false;
   /** The room gone into, by id, or null for the whole building. */
   private room: string | null = null;
   /** Pixels per unit now. */
@@ -178,6 +185,10 @@ export class Museum {
   private canvases: HTMLCanvasElement[] = [];
   private asks = new Map<number, HTMLButtonElement>();
   private crookedWas = '';
+  /** The home menu is showing, over the building. */
+  private atHome = false;
+  private homeEl!: HTMLElement;
+  private stairs!: HTMLElement;
   private toastTimer = 0;
   private resizeTimer = 0;
 
@@ -188,6 +199,7 @@ export class Museum {
       if (!this.opened) return;
       if (coarse() !== this.phone) this.render();
       this.fit(false);
+      if (this.atHome) fitHeroArt(this.homeEl);
       clearTimeout(this.resizeTimer);
       this.resizeTimer = window.setTimeout(() => this.paintSky(), 200);
     });
@@ -204,11 +216,58 @@ export class Museum {
     this.root!.inert = false;
     document.body.classList.add('in-museum');
     this.paintSky();
+    this.room = null;
     this.render();
     this.fit(false);
+    this.home();
+  }
+
+  /** The home menu, over the building: the way in to every part of the game. */
+  private home(): void {
+    this.atHome = true;
+    this.hideTip();
+    cancelAnimationFrame(this.raf);
+    this.root!.classList.add('at-home');
+    this.homeEl.hidden = false;
+    this.stairs.hidden = true;
+    this.paintHome();
     this.focusHere();
+  }
+
+  private paintHome(): void {
+    const hung = this.host.hung(), art = this.host.art.find((a) => !hung[a.id]) ?? this.host.art[0];
+    this.homeEl.innerHTML = homeHtml({
+      art, base: this.host.base, campaign: this.host.note('campaign'), daily: this.host.note('daily'), arcade: this.host.note('arcade'),
+      ready: this.host.ready(), sealed: this.host.mail().sealed, open: !!this.hour, hung: Object.keys(hung).length, of: this.host.art.length, box: this.host.box(),
+    });
+    fitHeroArt(this.homeEl);
+  }
+
+  /** Out of the home menu and into the museum, at a room. */
+  private visit(room: string): void {
+    this.atHome = false;
+    this.root!.classList.remove('at-home');
+    this.homeEl.hidden = true;
+    this.room = null;
+    this.enter(room);
     this.last = performance.now();
+    cancelAnimationFrame(this.raf);
     this.loop(this.last);
+  }
+
+  /** What a button on the home menu does. */
+  private homeClick(e: MouseEvent): void {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!b || this.paused || !this.atHome) return;
+    const id = b.id;
+    if (b.matches('[data-guide]')) { this.host.guide(); return; }
+    if (id === 'prefs') { sounds.pick(); this.host.prefs(); return; }
+    sounds.pick();
+    if (id === 'museum-visit') this.visit('hall');
+    else if (id === 'home-restore') { this.pause(); this.host.restore(() => this.resume()); }
+    else if (id === 'home-board') { this.pause(); this.host.board(() => this.resume()); }
+    else if (id === 'home-letters') { this.pause(); this.host.letters(() => this.resume()); }
+    else if (ON_HOME.has(id)) this.host.play(id as Mode);
   }
 
   close(): void {
@@ -233,6 +292,7 @@ export class Museum {
     this.paintSky();
     this.render();
     this.fit(false);
+    if (this.atHome) { this.paintHome(); this.focusHere(); return; }
     this.last = performance.now();
     cancelAnimationFrame(this.raf);
     this.loop(this.last);
@@ -252,11 +312,13 @@ export class Museum {
     root.id = 'museum-world';
     root.hidden = true;
     root.innerHTML = `<canvas class="museum-sky" aria-hidden="true"></canvas><div class="museum-vignette" aria-hidden="true"></div>
+      <div class="museum-home" hidden></div>
       <div class="bld-view"><div class="bld"></div></div>
       <header class="museum-hud">
         <div class="museum-head"><h2 class="museum-title" aria-live="polite"></h2><p class="museum-sub"></p></div>
-        <div class="museum-chips"><button class="quiet" id="museum-whole" hidden>Whole building</button><button class="quiet" id="museum-furnish" hidden>Furnish</button><span class="museum-box" title="The donation box"><i class="coin" aria-hidden="true"></i><span></span></span><button class="quiet" data-guide>Guide</button><button class="quiet" id="prefs">Settings</button></div>
+        <div class="museum-chips"><button class="quiet" id="museum-menu">${homeIcon('out')}Menu</button><button class="quiet" id="museum-furnish" hidden>Furnish</button><span class="museum-box" title="The donation box"><i class="coin" aria-hidden="true"></i><span></span></span></div>
       </header>
+      <nav class="museum-stairs" aria-label="Stairs" hidden></nav>
       <div class="museum-clock" hidden></div>
       <div class="museum-tip" aria-hidden="true" hidden><b></b><span></span></div>
       <div class="museum-toast" role="status" hidden></div>`;
@@ -267,14 +329,16 @@ export class Museum {
     this.bld = root.querySelector('.bld')!;
     this.title = root.querySelector('.museum-title')!;
     this.sub = root.querySelector('.museum-sub')!;
-    this.whole = root.querySelector('#museum-whole')!;
+    this.whole = root.querySelector('#museum-menu')!;
+    this.homeEl = root.querySelector('.museum-home')!;
+    this.stairs = root.querySelector('.museum-stairs')!;
+    this.homeEl.addEventListener('click', (e) => this.homeClick(e));
+    this.stairs.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-stairs]'); if (b && !this.paused) this.enter(b.dataset.stairs!); });
     this.boxChip = root.querySelector('.museum-box > span')!;
     this.clock = root.querySelector('.museum-clock')!;
     this.toast = root.querySelector('.museum-toast')!;
     this.tip = root.querySelector('.museum-tip')!;
-    root.querySelector<HTMLElement>('[data-guide]')!.onclick = () => this.host.guide();
-    root.querySelector<HTMLElement>('#prefs')!.onclick = () => { sounds.pick(); this.host.prefs(); };
-    this.whole.onclick = () => this.enter(null);
+    this.whole.onclick = () => { sounds.room(); this.home(); };
     this.furnishChip = root.querySelector('#museum-furnish')!;
     this.furnishChip.onclick = () => { const r = this.room; if (!r || !isUpgradable(r) || this.paused) return; sounds.pick(); this.pause(); this.host.furnish(r, () => this.resume()); };
     // a drag is not a click: the click that ends it is swallowed before anything hears it
@@ -386,11 +450,12 @@ export class Museum {
       : t.kind === 'board' ? this.boardHtml()
       : t.kind === 'build' ? `<span class="sign"><b>${esc(t.action)}</b><small>${COSTS[t.builds!]} from the donation box</small></span>`
       : t.kind === 'easel' ? this.easelHtml(t, H, b)
+      : t.kind === 'bell' ? `<span class="open-sign${this.hour ? ' open' : ''}">${this.hour ? 'Open' : 'Closed'}</span>`
       : '';
     if (!t.action) return `<div class="thing t-${t.kind}" style="${style}" aria-hidden="true">${inner}</div>`;
     const name = art ? `${t.action}: ${art.title}` : t.action;
     const lit = (t.kind === 'mailbox' && this.host.mail().sealed) || (t.kind === 'table' && this.host.ready()) || (t.kind === 'bell' && !this.hour && this.host.doors());
-    const id = t.mode ?? DOM_ID[t.id], tag = this.tag(t);
+    const id = (t.mode && !ON_HOME.has(t.mode) ? t.mode : undefined) ?? DOM_ID[t.id], tag = this.tag(t);
     return `<button class="thing t-${t.kind}${t.mode ? ' play' : ''}${lit ? (t.kind === 'mailbox' ? ' has' : ' ready') : ''}"${id ? ` id="${id}"` : ''} data-thing="${esc(t.id)}" style="${style}" aria-label="${esc(t.mode && tag ? `${name}. ${tag}` : name)}">${inner}<span class="thing-tag" aria-hidden="true">${esc(tag)}</span></button>`;
   }
 
@@ -421,7 +486,8 @@ export class Museum {
     switch (t.kind) {
       case 'table': return ready ? `Restore · ${ready} ready` : 'Restore';
       case 'mailbox': return mail.sealed ? `Letters · ${mail.sealed} new` : mail.waiting ? `Letters · ${mail.waiting} to answer` : 'Letters';
-      case 'bell': return h ? 'Close the doors' : this.host.doors() ? 'Ring to open' : 'Bell';
+      case 'bell': return h ? 'Close the doors' : this.host.doors() ? 'Open the doors' : '';
+      case 'door': return 'Way out';
       case 'board': return 'Collections';
       case 'crate': return 'Henry’s crate';
       case 'desk': return 'Catalogue';
@@ -457,14 +523,27 @@ export class Museum {
       s.querySelector<HTMLElement>('.room-enter')!.hidden = here;
     }
     this.root!.classList.toggle('inside', !!this.room);
-    this.whole.hidden = !this.room;
+    this.whole.hidden = false;
+    this.stairsFor();
     this.furnishChip.hidden = !this.room || !isUpgradable(this.room) || !!this.hour;
     this.title.textContent = this.room ? this.roomOf(this.room)?.room.name ?? '' : 'Your museum';
     const hung = Object.keys(this.host.hung()).length;
     this.sub.textContent = `${hung} of ${this.host.art.length} hung`;
   }
 
+  /** The stairs from the room gone into: a storey up and a storey down, named. */
+  private stairsFor(): void {
+    const at = this.room ? this.roomOf(this.room) : null;
+    if (!at || this.atHome) { this.stairs.hidden = true; return; }
+    const up = this.world.floors[at.floor + 1]?.rooms[0], down = this.world.floors[at.floor - 1]?.rooms[0];
+    const step = (r: Room | undefined, way: 'up' | 'down') => r ? `<button class="quiet" data-stairs="${esc(r.id)}">${homeIcon(way)}<span><b>${esc(r.sheet ? 'Build a room' : r.name)}</b><small>${way === 'up' ? 'Upstairs' : 'Downstairs'}</small></span></button>` : '<span></span>';
+    this.stairs.innerHTML = step(up, 'up') + step(down, 'down');
+    this.stairs.hidden = false;
+  }
+
   private focusHere(): void {
+    // on the menu the keys start on the campaign; a mouse or a finger is not shown a focus ring it did not ask for
+    if (this.atHome) { if (this.keyed) this.homeEl.querySelector<HTMLElement>('#campaign')?.focus({ preventScroll: true }); return; }
     const first = this.room ? this.bld.querySelector<HTMLElement>(`.room.here button.thing[data-thing]`) : this.bld.querySelector<HTMLElement>('[data-thing="easel"]');
     (first ?? this.whole).focus({ preventScroll: true });
   }
@@ -696,10 +775,11 @@ export class Museum {
   }
 
   private sizeCanvases(): void {
-    const ratio = Math.min(quality.light ? 1 : 2, this.u * Math.min(2, devicePixelRatio || 1));
+    // as sharp as the room is seen (they were capped at 1x and 2x and looked soft up close); Light keeps a lower ceiling
+    const ratio = Math.min(quality.light ? 2 : 3, Math.max(1, Math.ceil(this.u * Math.min(2, devicePixelRatio || 1) * 2) / 2));
     this.canvases.forEach((c, f) => {
       const w = Math.max(1, Math.round(RW * ratio)), h = Math.max(1, Math.round(this.places[f]!.h * ratio));
-      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.drawn[f] = true; }
       c.dataset.ratio = String(ratio);
     });
     this.draw();
@@ -738,7 +818,8 @@ export class Museum {
     else if (t.kind === 'lectern') this.lecture();
     else if (t.kind === 'build' && t.builds) this.raise(t.builds);
     else if (t.kind === 'crate' && t.action) { this.pause(); this.host.openCrate(() => this.resume()); }
-    else if (t.kind === 'bell') { if (this.hour) this.endHour(); else if (this.host.doors()) this.ring(); else this.say('The bell rings again after your next campaign.'); }
+    else if (t.kind === 'door') this.home();
+    else if (t.kind === 'bell') { if (this.hour) this.endHour(); else if (this.host.doors()) this.ring(); else this.say('The museum opens again after your next campaign painting.'); }
     else if (t.mode) this.host.play(t.mode);
   }
 
@@ -751,12 +832,14 @@ export class Museum {
     this.enter(room);
   }
 
-  /** The words under the bell and the lectern, which change as the doors open and close. */
+  /** The words under the Open/Closed sign and the lectern, which change as the doors open and close. */
   private retag(): void {
     for (const t of this.world.floors.flatMap((p) => p.things)) {
       if (t.kind !== 'bell' && t.kind !== 'lectern') continue;
       const el = this.bld.querySelector(`[data-thing="${t.id}"] .thing-tag`);
       if (el) el.textContent = this.tag(t);
+      const sign = this.bld.querySelector(`[data-thing="${t.id}"] .open-sign`);
+      if (sign) { sign.textContent = this.hour ? 'Open' : 'Closed'; sign.classList.toggle('open', !!this.hour); }
     }
   }
 
@@ -783,7 +866,7 @@ export class Museum {
     this.hud();
   }
 
-  /** The hour is over, by the clock or the bell: the tally, then the museum again. */
+  /** The hour is over, by the clock or the sign: the tally, then the museum again. */
   private endHour(quiet = false): void {
     const h = this.hour;
     if (!h) return;
@@ -836,15 +919,18 @@ export class Museum {
   private readonly find = (id: string) => this.host.art.find((a) => a.id === id);
 
   private key(e: KeyboardEvent): void {
-    // the museum is the start: Escape steps out of a room, and no further
-    if (!this.opened || this.paused || e.key !== 'Escape' || !this.room || document.querySelector('dialog[open]')) return;
+    // the home menu is the start: Escape goes back to it from anywhere in the museum, and no further
+    if (!this.opened || this.paused || e.key !== 'Escape' || this.atHome || document.querySelector('dialog[open]')) return;
     e.preventDefault();
-    this.enter(null);
+    sounds.room();
+    this.home();
   }
 
   private loop(now: number): void {
-    if (!this.opened || this.paused) return;
+    if (!this.opened || this.paused || this.atHome) return;
     this.raf = requestAnimationFrame((n) => this.loop(n));
+    // on Light the visitors move at half the frames: the hour keeps its pace all the same
+    if (quality.light && (this.odd = !this.odd)) return;
     // a slow device draws few frames: the hour keeps its pace, in small steps, but a long stall is not made up
     let dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     this.last = now;
@@ -875,6 +961,9 @@ export class Museum {
   private draw(): void {
     const calm = calmNow(), h = this.hour;
     this.canvases.forEach((c, f) => {
+      const here = (h ? h.visitors : this.idle).some((v) => !v.gone && v.floor === f && v.climb <= 0);
+      if (!here && this.drawn[f] === false) return;
+      this.drawn[f] = here;
       const g = c.getContext('2d')!, ratio = Number(c.dataset.ratio ?? 1), H = this.places[f]!.h, L = lens(H, this.phone), s = L.sc(WALK_Z);
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, c.width, c.height);

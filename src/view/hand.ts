@@ -92,8 +92,9 @@ function layer(h: CanvasRenderingContext2D, s: number, draw: (o: CanvasRendering
   h.drawImage(scratch, BOX.x, BOX.y, BOX.w, BOX.h);
 }
 
-/** Draws the hand with its fingertip on (x, y). s is the scale; seed keeps the brushwork still between frames. */
-export function drawHand(h: CanvasRenderingContext2D, x: number, y: number, p: Pose, s: number, st: HandStyle, seed = 3) {
+/** Draws the hand with its fingertip on (x, y). s is the scale; seed keeps the brushwork still between frames.
+ * plain draws it the way a cursor wants it: flat colour, a clean outline, no brushwork, creases or cuff detail. */
+export function drawHand(h: CanvasRenderingContext2D, x: number, y: number, p: Pose, s: number, st: HandStyle, seed = 3, plain = false) {
   const G = build(p), parts = [...G.fingers.map((f) => f.path), G.thumb, G.palm];
   h.save(); h.translate(x, y); h.scale(s, s); h.rotate(p.tilt);
   // squash toward the fingertip, a little wider as it squashes: the hand keeps its volume
@@ -116,12 +117,13 @@ export function drawHand(h: CanvasRenderingContext2D, x: number, y: number, p: P
     layer(h, s, (o) => {
       o.fillStyle = st.skin; for (const q of qs) o.fill(q);
       o.globalCompositeOperation = 'source-atop';
-      paint(o, st, G, p, rng(seed));
+      if (!plain) paint(o, st, G, p, rng(seed));
       if (back) { o.fillStyle = st.shade; o.globalAlpha = 0.28; o.fillRect(BOX.x, BOX.y, BOX.w, BOX.h); o.globalAlpha = 1; }
       o.globalCompositeOperation = 'source-over';
     });
   };
   inkAndPaint([G.thumb], true);
+  if (plain) { inkAndPaint(front, false); cuffAndSleeve(h, s, st, true); h.restore(); return; }
   // the thumbnail, seen from the side, at the tip: covered by the hand when the thumb is tucked
   { const g = G.thumbSegs[1]!, nx = -Math.sin(g.ang), ny = Math.cos(g.ang), tx = g.x1 - Math.cos(g.ang) * 2.6 - nx * 1.6, ty = g.y1 - Math.sin(g.ang) * 2.6 - ny * 1.6; h.strokeStyle = st.line; h.lineWidth = st.lw * 0.7; h.globalAlpha = 0.55; h.beginPath(); h.arc(tx, ty, g.w1 * 0.28, g.ang + 0.6, g.ang + Math.PI * 2 - 0.6, true); h.stroke(); h.globalAlpha = 1; }
   inkAndPaint(front, false);
@@ -232,23 +234,24 @@ function sleeveShape(h: CanvasRenderingContext2D, st: HandStyle, fill = false) {
   else { h.moveTo(-6, 76); h.lineTo(41, 76); h.lineTo(42, 102); h.lineTo(-6, 102); }
   h.closePath(); if (fill) h.fill();
 }
-function cuffAndSleeve(h: CanvasRenderingContext2D, s: number, st: HandStyle) {
+function cuffAndSleeve(h: CanvasRenderingContext2D, s: number, st: HandStyle, plain = false) {
   // the sleeve, its pattern, fading out: the arm is only suggested
   h.save(); narrow(h);
   layer(h, s, (o) => {
     sleeveShape(o, st); o.fillStyle = st.sleeve; o.fill();
     o.save(); sleeveShape(o, st); o.clip();
-    if (st.cuff === 'kimono') { o.strokeStyle = mix(st.sleeve, '#ffffff', 0.35); o.lineWidth = 1; for (let row = 0; row < 4; row++) for (let c = -2; c < 9; c++) { const cx = -16 + c * 9 + (row % 2) * 4.5, cy = 84 + row * 5; for (const r of [4, 2.4]) { o.beginPath(); o.arc(cx, cy, r, Math.PI, 0); o.stroke(); } } }
-    if (st.mode === 'impasto') { for (let k = 0; k < 40; k++) { o.strokeStyle = k % 3 ? mix(st.sleeve, '#0d1a3f', 0.3) : '#3a78c2'; o.lineWidth = 2.2; const x = -6 + (k % 10) * 5, y = 79 + Math.floor(k / 10) * 6; o.beginPath(); o.moveTo(x, y); o.lineTo(x + 2, y + 6); o.stroke(); } }
-    if (st.mode === 'dots') { for (let k = 0; k < 160; k++) { o.fillStyle = k % 4 ? mix(st.sleeve, '#2f6f8f', (k % 3) * 0.25) : st.warm; o.beginPath(); o.arc(-6 + ((k * 37) % 48), 77 + ((k * 13) % 26), 1, 0, TAU); o.fill(); } }
-    if (st.mode === 'facets') { o.fillStyle = mix(st.sleeve, st.trim, 0.35); o.beginPath(); o.moveTo(-6, 82); o.lineTo(14, 78); o.lineTo(10, 102); o.lineTo(-6, 102); o.fill(); o.fillStyle = mix(st.sleeve, '#1c2a3a', 0.35); o.beginPath(); o.moveTo(28, 78); o.lineTo(42, 80); o.lineTo(42, 102); o.lineTo(24, 102); o.fill(); }
-    if (st.mode === 'glaze') { const gr = o.createLinearGradient(-6, 0, 42, 0); gr.addColorStop(0, '#fff3c0'); gr.addColorStop(0.5, st.sleeve); gr.addColorStop(1, '#8a6a20'); o.fillStyle = gr; o.globalAlpha = 0.85; o.fillRect(-20, 74, 80, 30); o.globalAlpha = 1; }
-    else if (st.mode !== 'woodblock') { o.fillStyle = '#ffffff'; o.globalAlpha = 0.14; o.fillRect(-3, 80, 3, 18); o.globalAlpha = 1; }
+    if (plain) { /* a flat sleeve */ }
+    else if (st.cuff === 'kimono') { o.strokeStyle = mix(st.sleeve, '#ffffff', 0.35); o.lineWidth = 1; for (let row = 0; row < 4; row++) for (let c = -2; c < 9; c++) { const cx = -16 + c * 9 + (row % 2) * 4.5, cy = 84 + row * 5; for (const r of [4, 2.4]) { o.beginPath(); o.arc(cx, cy, r, Math.PI, 0); o.stroke(); } } }
+    if (!plain && st.mode === 'impasto') { for (let k = 0; k < 40; k++) { o.strokeStyle = k % 3 ? mix(st.sleeve, '#0d1a3f', 0.3) : '#3a78c2'; o.lineWidth = 2.2; const x = -6 + (k % 10) * 5, y = 79 + Math.floor(k / 10) * 6; o.beginPath(); o.moveTo(x, y); o.lineTo(x + 2, y + 6); o.stroke(); } }
+    if (!plain && st.mode === 'dots') { for (let k = 0; k < 160; k++) { o.fillStyle = k % 4 ? mix(st.sleeve, '#2f6f8f', (k % 3) * 0.25) : st.warm; o.beginPath(); o.arc(-6 + ((k * 37) % 48), 77 + ((k * 13) % 26), 1, 0, TAU); o.fill(); } }
+    if (!plain && st.mode === 'facets') { o.fillStyle = mix(st.sleeve, st.trim, 0.35); o.beginPath(); o.moveTo(-6, 82); o.lineTo(14, 78); o.lineTo(10, 102); o.lineTo(-6, 102); o.fill(); o.fillStyle = mix(st.sleeve, '#1c2a3a', 0.35); o.beginPath(); o.moveTo(28, 78); o.lineTo(42, 80); o.lineTo(42, 102); o.lineTo(24, 102); o.fill(); }
+    if (!plain && st.mode === 'glaze') { const gr = o.createLinearGradient(-6, 0, 42, 0); gr.addColorStop(0, '#fff3c0'); gr.addColorStop(0.5, st.sleeve); gr.addColorStop(1, '#8a6a20'); o.fillStyle = gr; o.globalAlpha = 0.85; o.fillRect(-20, 74, 80, 30); o.globalAlpha = 1; }
+    else if (!plain && st.mode !== 'woodblock') { o.fillStyle = '#ffffff'; o.globalAlpha = 0.14; o.fillRect(-3, 80, 3, 18); o.globalAlpha = 1; }
     o.restore();
     o.strokeStyle = st.line; o.lineWidth = st.lw * 1.4; o.beginPath();
     if (st.cuff === 'kimono') { o.moveTo(-18, 104); o.lineTo(-10, 74); o.lineTo(45, 74); o.lineTo(54, 104); } else { o.moveTo(-6, 102); o.lineTo(-6, 76); o.lineTo(41, 76); o.lineTo(42, 102); }
     o.stroke();
-    if (st.cuff === 'lace') { o.fillStyle = st.trim; o.fillRect(-6, 79, 47, 1.6); }
+    if (!plain && st.cuff === 'lace') { o.fillStyle = st.trim; o.fillRect(-6, 79, 47, 1.6); }
     o.globalCompositeOperation = 'destination-in';
     const fade = o.createLinearGradient(0, 84, 0, 104); fade.addColorStop(0, '#000'); fade.addColorStop(1, '#0000');
     o.fillStyle = fade; o.fillRect(BOX.x, BOX.y, BOX.w, BOX.h);
@@ -256,6 +259,8 @@ function cuffAndSleeve(h: CanvasRenderingContext2D, s: number, st: HandStyle) {
   // the cuff over the wrist
   h.lineWidth = st.lw; h.strokeStyle = st.line;
   const ink = () => { h.stroke(); };
+  // the plain cursor: one flat band, the look's own colour
+  if (plain) { h.beginPath(); h.roundRect(-8, 70, 51, 9, 3); h.fillStyle = st.cuffCol; h.fill(); ink(); h.restore(); return; }
   switch (st.cuff) {
     case 'lace': {
       h.beginPath(); h.moveTo(-8, 80);
