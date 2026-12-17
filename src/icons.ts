@@ -115,3 +115,10 @@ export function tile(id: string, level = 1, badge = true): string {
 }
 /** Three dots, filled up to the level. */
 export const pips = (level: number): string => `<span class="pips" role="img" aria-label="Level ${level} of 3">${[1, 2, 3].map((n) => `<i class="${n <= level ? 'on' : ''}"></i>`).join('')}</span>`;
+
+/** The ways to play beside the campaign, drawn as on the menu: line drawings in the colour of the words. */
+export const WAY_ICONS = {
+  daily: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+  arcade: '<svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/></svg>',
+  custom: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+} as const;

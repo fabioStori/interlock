@@ -4,7 +4,7 @@
 import { marksOn } from './settings';
 import { sounds } from './audio/sounds';
 import { sitting, type Host, type ShopAsk } from './campaign-ui';
-import { adviceFor, choiceHtml, esc, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel } from './cards';
+import { adviceFor, choiceHtml, esc, openedHtml, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel } from './cards';
 import { Campaign, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
 import { difficultyOf, stepName } from './core/difficulty';
@@ -20,7 +20,7 @@ import { bindKeys, keysHtml } from './keys';
 import { levelOver, paintingOver, snapshot, step } from './levels';
 import { cleanCode, netHost, netJoin, newCode, qrSvg, tabHost, tabJoin, type Link, type Room } from './net';
 import * as ask from './params';
-import { bossDown, hang, keepPast, readSave, store, stored, winIn, writeSave } from './store';
+import { bossDown, hang, keepPast, openNow, readSave, store, stored, winIn, writeSave } from './store';
 import { dayKey } from './core/daily';
 import { startOf } from './core/starts';
 import { commissioned, commissionHtml, commissionResult, extrasFor } from './twists-ui';
@@ -693,7 +693,7 @@ export class DuoUi {
     const advice = o.met ? null : adviceFor(r, c.run), boss = this.bossAt();
     if (o.met && boss) bossDown(); // a boss beaten counts on each device, for the paintbox points and the looks
     if (o.lost || o.won) { this.over(o, goal, told, advice); return; }
-    this.host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, r), null, o.met && boss ? boss.name : null, advice, told));
+    this.host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, r), null, o.met && boss ? boss.name : null, advice, told, openedHtml(openNow())));
     stageWall();
     this.host.show(c.run, 'duo');
     $('go').onclick = () => this.shop();
@@ -722,7 +722,7 @@ export class DuoUi {
       ? `${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.`
       : `${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.`;
     if (o.won) sounds.target();
-    this.host.card(`<h2>${o.won ? 'The gallery is complete!' : `${num(Math.max(1, goal - o.score))} short`}</h2>${routeHtml(c)}<p>${text}</p>${advice ? tipHtml(advice) : ''}${told}${wall}${counts}
+    this.host.card(`<h2>${o.won ? 'The gallery is complete!' : `${num(Math.max(1, goal - o.score))} short`}</h2>${routeHtml(c)}<p>${text}</p>${advice ? tipHtml(advice) : ''}${told}${wall}${counts}${openedHtml(openNow())}
       <div class="row"><button class="big-btn" id="home">Menu</button></div>`);
     $('home').onclick = () => this.leave();
     $('home').focus();

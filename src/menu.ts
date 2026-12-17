@@ -8,6 +8,7 @@ import '@fontsource/cormorant-garamond/latin-700-italic.css';
 import '@fontsource/eb-garamond/latin-400.css';
 import type { Art } from './core/campaign';
 import { sounds, unlockAudio } from './audio/sounds';
+import { WAY_ICONS } from './icons';
 import { paintSharp, wornKey } from './view/looks';
 
 /** What the menu's buttons open. */
@@ -25,6 +26,10 @@ export interface MenuFacts {
   progress: string;
   hung: number;
   of: number;
+  /** Ways still closed, with what opens each, in a few words. */
+  closed: Partial<Record<'daily' | 'arcade' | 'custom', string>>;
+  /** Ways opened and not yet tried. */
+  fresh: readonly string[];
 }
 
 export interface MenuHost {
@@ -34,10 +39,8 @@ export interface MenuHost {
 
 const ICON = {
   play: '<svg viewBox="0 0 24 24" class="fill"><path d="M8 5l11 7-11 7z"/></svg>',
-  daily: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
-  arcade: '<svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/></svg>',
+  ...WAY_ICONS,
   duo: '<svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c1-3 3-4 5-4s4 1 5 4M11 19c1-3 3-4 5-4s4 1 5 4"/></svg>',
-  custom: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
   progress: '<svg viewBox="0 0 24 24"><path d="M4 20h16M6 20v-5M10 20V11M14 20V8M18 20V4"/></svg>',
 } as const;
 
@@ -48,8 +51,13 @@ const after = (note: string, fallback: string) => { const s = note.split(' · ')
 export function menuHtml(f: MenuFacts): string {
   const going = f.campaign.startsWith('Continue');
   const pic = f.art ? `${f.base}${f.art.file}` : '';
-  const way = (id: string, icon: keyof typeof ICON, name: string, sub: string, cls = '') =>
-    `<button class="home-way${cls}" id="${id}">${ICON[icon]}<span><b>${name}</b><small>${esc(sub)}</small></span></button>`;
+  const way = (id: string, icon: keyof typeof ICON, name: string, sub: string, cls = '') => {
+    // a way still closed is a plain line on how it opens, not a button (v0.107)
+    const shut = f.closed[id as keyof MenuFacts['closed']];
+    if (shut) return `<div class="home-way closed" id="${id}-closed" role="note">${ICON[icon]}<span><b>${name}</b><small>${esc(shut)}</small></span></div>`;
+    const fresh = f.fresh.includes(id) ? '<i class="home-new">New</i>' : '';
+    return `<button class="home-way${cls}" id="${id}">${ICON[icon]}<span><b>${name}${fresh}</b><small>${esc(sub)}</small></span></button>`;
+  };
   return `<div class="home-top"><div><h1 class="home-title">Interlock</h1><p class="home-sub">${f.hung} of ${f.of} paintings hung</p></div>
       <button class="quiet home-news" id="patches">News</button></div>
     <section class="home-hero" aria-label="The campaign">
@@ -59,7 +67,7 @@ export function menuHtml(f: MenuFacts): string {
         <button class="big-btn home-go" id="campaign">${ICON.play}${going ? 'Continue the campaign' : 'Start the campaign'}</button></div>
     </section>
     <nav class="home-ways" aria-label="Ways to play">
-      ${way('daily', 'daily', 'Daily', after(f.daily, 'New every day'))}
+      ${way('daily', 'daily', 'Daily', after(f.daily, 'A painting a day'))}
       ${way('arcade', 'arcade', 'Arcade', after(f.arcade, 'Quick rounds'))}
       ${way('duo', 'duo', 'With a friend', 'Two players')}
       ${way('custom', 'custom', 'Custom', 'Your own rules')}

@@ -3,7 +3,7 @@ import { Application, UPDATE_PRIORITY } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, boardHtml, looksHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, boardHtml, looksHtml, nextOpenHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
@@ -29,7 +29,8 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, FURTHEST, framed, ladderClimbed, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, deeds, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
+import { isOpened, nextToOpen, OPENINGS } from './core/opens';
 import { Menu, type MenuWay } from './menu';
 import { MOST_POINTS } from './core/paintbox';
 import { TOP_STEP } from './core/difficulty';
@@ -55,6 +56,7 @@ async function main(): Promise<void> {
   await app.init({ backgroundAlpha: 0, resizeTo: window, antialias: readSettings().graphics !== 'light', autoDensity: true, resolution: Math.min(2, devicePixelRatio), preference: 'webgl' });
   $('stage').append(app.canvas);
   warmSparks(app.renderer); // under the menu, before anything is played
+  opened(); // the first time v0.107 or later runs: players from before keep every way to play open
   const fx = new Fx($('words')), view = new TableView(app, fx);
   const art = (await (await fetch(`${base}puzzles/puzzles.json`)).json()) as Art[];
 
@@ -541,6 +543,8 @@ async function main(): Promise<void> {
     if (m === 'hall') { hall(); return; }
     if (m === 'looks') { looks(); return; }
     if (m === 'patches') { patches(); return; }
+    if ((m === 'daily' || m === 'arcade' || m === 'custom') && !isOpened(m, opened())) return; // closed: not a button, but a key could still ask
+    tried(m);
     menu.close();
     if (m === 'campaign') startCampaign();
     else if (m === 'arcade') taught('arcade', stored(ARCADE_SKIP, false) ? newRun : arcadeIntro);
@@ -560,6 +564,7 @@ async function main(): Promise<void> {
         arcade: best ? `Arcade · best ${num(best)}` : 'Arcade',
         progress: `Paintbox ${budget(progress())} of ${MOST_POINTS} · ${ladderClimbed() ? 'Ladder climbed' : `Step ${top} of ${TOP_STEP}`}`,
         hung: Object.keys(hung).length, of: art.length,
+        closed: Object.fromEntries(OPENINGS.filter((o) => !isOpened(o.id, opened())).map((o) => [o.id, o.short])), fresh: freshlyOpened(),
       };
     },
   });
@@ -718,9 +723,9 @@ async function main(): Promise<void> {
   /** Your progress: where the campaign stands, and the next step on each track (the paintbox, the gallery, the collections, the ladder). */
   function ledger(): void {
     const save = camp.saved(), owned = paintbox();
-    const steps = nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id)), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn(), topStep(), ladderClimbed());
+    const steps = nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id)), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn(), topStep(), ladderClimbed(), nextOpenHtml(nextToOpen(deeds(), opened())));
     const where = save ? `Painting ${save.nextUp + 1} of ${STANDARD.length}, ${save.step !== null ? stepName(save.step) : difficultyOf(save.rules).name}` : `${STANDARD.length} paintings, 3 bosses, saved as you go`;
-    card(`<h2>Your progress</h2><section class="camp-panel" aria-label="Campaign">${routeHtml(save)}<p>${where}</p>${steps}</section>
+    card(`<h2>Your progress</h2><section class="camp-panel" aria-label="Campaign">${routeHtml(save)}<p${save ? '' : ' class="camp-blurb"'}>${where}</p>${steps}</section>
       <div class="row"><button class="quiet" id="home">Back</button>${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="big-btn" id="ledger-go">${save ? 'Continue the campaign' : 'Start the campaign'}</button></div>`);
     $('home').onclick = title;
     $('ledger-go').onclick = startCampaign;
@@ -767,6 +772,7 @@ async function main(): Promise<void> {
     closeCard();
     // nothing of the last card stays behind to answer to its buttons' names
     $('card').innerHTML = '';
+    openNow(); // anything earned away from the campaign's cards opens here, marked New on the menu
     menu.open();
     music.play('title');
     music.hush(false);
@@ -1090,6 +1096,8 @@ async function main(): Promise<void> {
     /** Textures held by the renderer: flat from board to board when nothing is left behind. */
     get textures() { return (app.renderer.texture as { managedTextures?: readonly unknown[] }).managedTextures?.filter(Boolean).length ?? -1; }, get resolution() { return app.renderer.resolution; } } });
   const auto = ask.text('auto');
+  // A link still goes where it says, closed or not: it is someone's invitation (v0.107). What it opens counts as tried.
+  if (ask.daily) tried('daily'); else if (auto === 'custom' || ask.custom) tried('custom'); else if (ask.has('auto') && !['campaign', 'duo'].includes(auto ?? '') && !ask.has('join')) tried('arcade');
   if (ask.daily) {
     const asked = ask.text('day'), day = asked && dayNumber(asked) !== null ? asked : undefined;
     if (auto === 'daily') own.playDaily(day); else own.dailyForm(day);

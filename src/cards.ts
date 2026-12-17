@@ -16,6 +16,8 @@ import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
 import { choiceRules, notesOf, type BeginWith, type Choice, type Frame } from './store';
 import { missing, STARTS, type Start, type StartId } from './core/starts';
+import type { Opening, Toward } from './core/opens';
+import { WAY_ICONS } from './icons';
 import { PAST_KEPT, type Past } from './core/progress';
 import { FRAME_ORDER, FRAMES, STEP_FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
@@ -135,14 +137,23 @@ function ownPackHtml(chosen: BeginWith, points: number | false, won = ''): strin
 }
 /** Presets the tools kept would open, said under the keep buttons. */
 /** Presets the tools chosen would open, each shown as it opens. */
+/** Ways to play that opened just now (v0.107), each with what it is and where it is. */
+export const openedHtml = (list: readonly Opening[]): string => list.map((o) => `<div class="unlock big opened"><span class="way-mark" aria-hidden="true">${WAY_ICONS[o.id]}</span><div><b>Opens: ${esc(o.name)}</b><span>${esc(o.what)}. It is on the menu now.</span></div></div>`).join('');
+/** The ways still closed, nearest first, each with every way it opens and how far each is. */
+export function nextOpenHtml(list: readonly Toward[]): string {
+  if (!list.length) return '';
+  const route = (r: Toward['routes'][number]) => `${esc(r.text)}${r.need > 1 ? ` <small>(${r.done} of ${r.need})</small>` : ''}`;
+  // a row of the progress list, like the ladder's: a short screen keeps the nearest only
+  return `<li class="next-open"><b>Next to open</b> <span>${list.map((t) => `<span class="next-one"><b>${esc(t.opening.name)}:</b> ${t.routes.map((r) => route(r).replace(/^./, (c) => c.toLowerCase())).join(', or ')}</span>`).join('')}</span></li>`;
+}
 export const opensHtml = (opened: readonly Start[]): string => opened.map((s) => `<div class="unlock big">${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<div><b>A preset opens: ${esc(s.name)}</b><span>${esc(startText(s))}</span></div></div>`).join('');
 const startText = (s: Start): string => [list(s.tools.map((id) => curio(id).name)), s.rule].filter(Boolean).join('. ');
 
 /** The menu's next step on each track. */
-export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], wonIds: readonly string[], top = 0, climbed = false): string {
+export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], wonIds: readonly string[], top = 0, climbed = false, more = ''): string {
   const won = themedWon(wonIds).length, show = wonIds.includes(EXHIBITION.id) ? ' · The Exhibition won' : exhibitionOpen(wonIds) ? ' · The Exhibition is open' : won ? ` · ${won} of ${EXHIBITION_OPENS} collections won for the Exhibition` : '';
   const box = near ? `Keep ${esc(list(near.need.map((id) => curio(id).name)))} to open ${esc(near.start.name)}` : 'Every preset is open';
-  return `<ul class="next-steps" aria-label="Your progress"><li><button class="link" id="book" aria-label="Paintbox: see every tool">Paintbox</button> ${box} · ${points} of ${MOST_POINTS} points</li><li><button class="link" id="to-hall" aria-label="Gallery: see every painting hung">Gallery</button> ${hung[0]} of ${hung[1]} hung</li><li><button class="link" id="to-board" aria-label="Collections: see each collection">Collections</button> ${won ? `${won} won` : 'none won yet'}${show}</li><li><b>Ladder</b> ${climbed ? `every step won, up to Step ${TOP_STEP}` : `Step ${top} of ${TOP_STEP} open${top < TOP_STEP ? `: win there to open Step ${top + 1}` : ''}`}</li></ul>`;
+  return `<ul class="next-steps" aria-label="Your progress"><li><button class="link" id="book" aria-label="Paintbox: see every tool">Paintbox</button> ${box} · ${points} of ${MOST_POINTS} points</li><li><button class="link" id="to-hall" aria-label="Gallery: see every painting hung">Gallery</button> ${hung[0]} of ${hung[1]} hung</li><li><button class="link" id="to-board" aria-label="Collections: see each collection">Collections</button> ${won ? `${won} won` : 'none won yet'}${show}</li><li><b>Ladder</b> ${climbed ? `every step won, up to Step ${TOP_STEP}` : `Step ${top} of ${TOP_STEP} open${top < TOP_STEP ? `: win there to open Step ${top + 1}` : ''}`}</li>${more}</ul>`;
 }
 
 const dl = (rows: readonly (readonly [string, string])[]): string => `<dl class="plain">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
@@ -284,7 +295,7 @@ const goalLabel = (met: boolean): string => `<span class="kit-label ${met ? 'won
 const scoreBar = (score: number, goal: number): string =>
   `<div class="score-bar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, (score / Math.max(1, goal)) * 100)).toFixed(1)}%"></i></div><div class="score-ends"><span>Score</span><span>Goal ${num(goal)}</span></div>`;
 
-export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: string, unlock: LookId | null, boss: string | null, advice: string | null, wall: string): string {
+export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: string, unlock: LookId | null, boss: string | null, advice: string | null, wall: string, opened = ''): string {
   const p = o.pay, head = boss ? `${esc(boss)} is beaten!` : o.gold ? 'Painting finished!' : 'Painting saved!';
   const why = o.settled ? `You reached the goal of ${num(goal)}, so the rest of the painting placed itself and its time left is paid.` : `You reached the goal of ${num(goal)}.`;
   return `<div class="result">${hungArt(a, img, o.gold, wall)}<div class="result-card">
@@ -293,7 +304,7 @@ export function resultHtml(c: Campaign, o: Outcome, a: Art, goal: number, img: s
     <p class="why">${why}${o.gold ? '' : ' Pieces missed when a clock ran out stay grey.'}</p>${advice ? tipHtml(advice) : ''}
     ${payRows([[boss ? 'Boss' : 'Painting', p.base], ['On pace', p.pace], ['Time left', p.time], ['Nothing left grey', p.whole], ['No mistakes', p.clean], [`Pay at ${c.rules.coins}%`, p.rules]])}
     ${prizeWon(o)}
-    ${unlock ? unlockHtml(unlock) : ''}
+    ${unlock ? unlockHtml(unlock) : ''}${opened}
     <div class="row"><button class="big-btn" id="go">To the shop</button></div></div></div>`;
 }
 const unlockHtml = (id: LookId): string => `<div class="unlock"><img class="mini" src="${miniOf(id)}" alt=""><div><b>New look: ${LOOKS[id].name}</b><span>${LOOKS[id].note}</span></div><button class="quiet" data-wear="${id}">Wear it</button></div>`;
@@ -305,16 +316,16 @@ export function wallLabel(a: Art, open: boolean): string {
 }
 export const noteHtml = (c: Collection, n: number, text: string): string => `<aside class="label note"><b class="kicker">${esc(c.name)} · note ${n} of ${c.notes!.length}</b><p>${esc(text)}</p></aside>`;
 
-export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId | null, base: string, keep: { from: readonly string[]; chosen: readonly string[]; n: number }, advice: string | null, label = '', tracks: Tracks | null = null): string {
+export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId | null, base: string, keep: { from: readonly string[]; chosen: readonly string[]; n: number }, advice: string | null, label = '', tracks: Tracks | null = null, opened = ''): string {
   const lost: [string, string][] = [['Kept', 'Looks, beaten bosses, the gallery and your paintbox'], ['Starts over', 'Coins, supplies, the other tools, their polish and your place']];
   const met = c.gallery.filter((h) => h.met !== false), gold = met.filter((h) => h.gold).length;
   const wall = `<div class="wall">${met.map((h) => { const a = c.art.find((x) => x.id === h.id)!; return `<figure class="hung ${h.gold ? 'gold' : 'patched'}"><img src="${base}${a.file}" alt="${esc(a.title)}"></figure>`; }).join('')}</div>`;
   const closing = c.rooms.length ? `<p class="callout"><b>The Exhibition is hung.</b> ${esc(list(c.rooms.map((id) => collection(id).name)))}: three collections, and their three bosses beaten. This is the end of the road. Every campaign stays open, and the paintbox and the gallery still have more to keep.</p>` : '';
   if (o.won) return `<h2>${c.rooms.length ? 'The Exhibition is hung!' : 'The gallery is complete!'}</h2>${routeHtml(c)}${closing}<p>${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.</p>
-    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks) : ''}<div class="row"><button class="quiet" id="home">Back to the menu</button><button class="big-btn" id="go">New campaign</button></div>`;
+    ${wall}${label}${unlock ? unlockHtml(unlock) : ''}${opened}${keepHtml(keep)}${tracks ? tracksHtml(tracks) : ''}<div class="row"><button class="quiet" id="home">Back to the menu</button><button class="big-btn" id="go">New campaign</button></div>`;
   return `<h2>${num(Math.max(1, goal - o.score))} short</h2>${routeHtml(c)}
     <p>${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.</p>
-    ${advice ? tipHtml(advice) : ''}${keepHtml(keep)}${tracks ? tracksHtml(tracks, lost) : dl(lost)}
+    ${advice ? tipHtml(advice) : ''}${opened}${keepHtml(keep)}${tracks ? tracksHtml(tracks, lost) : dl(lost)}
     ${wall}<div class="row"><button class="quiet" id="home">Back to the menu</button><button class="big-btn" id="go">Try again</button></div>`;
 }
 

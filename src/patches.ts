@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.107', date: '17 December 2026', title: 'One thing at a time',
+    notes: [
+      'A new player meets the ways to play one at a time. The daily opens with your first painting hung, Arcade with your first boss beaten or two campaigns ended, and Custom with a campaign won or three ended. With a friend is there from the start.',
+      'Until it opens, a way on the menu says how. When it opens, the card that opened it tells you, and the menu marks it New until you try it.',
+      'Your progress has a Next to open list: each way still closed, every way it opens, and how far you are.',
+      'Played before? Everything stays open, as it was.',
+      'This is the first step of a new progression on the puzzle itself: next, each collection plays its own way.',
+    ],
+  },
+  {
     version: 'v0.106', date: '17 December 2026', title: 'Back to the puzzle',
     notes: [
       'The museum is put away for now, with Restoration, the letters and the gallery talk, so the game is all about the puzzle and its campaign. What you earned there stays yours: paintbox points from answered letters still count.',

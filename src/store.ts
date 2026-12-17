@@ -7,6 +7,7 @@ import { isDifficulty, MASTER_STEP, rulesOf, stepRules, TOP_STEP, type Difficult
 import { curio } from './core/items';
 import type { Progress } from './core/paintbox';
 import { addPast, before, readBefore, readPast, type Before, type Past } from './core/progress';
+import { readOpened, ready, type Deeds, type Opened, type Opening } from './core/opens';
 import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
@@ -204,6 +205,31 @@ export function playRecord(version: string): object {
 /** The ideas every campaign has. The idea on trial (briefs) is hidden now: switches kept in an old save
  *  (interlock.twists) are left alone and ignored, and only the address can still try one, with ?try=. */
 export const twists = (): Set<TwistId> => new Set([...readTwists([], typeof location === 'undefined' ? '' : location.search), ...BUILT_IN]);
+
+const OPENED = 'interlock.opened', OPENED_NEW = 'interlock.opened-new';
+/** Played here before the ways to play opened one at a time (v0.107): a campaign set up, a painting hung, an Arcade round, a daily or a game of Custom. The tutorial alone is not playing before. */
+const playedBefore = (): boolean => [CHOICE, LOG, DAILY, PAST, BEST, CUSTOM, FURTHEST, PAINTBOX, WON, STEP, 'interlock.museum2'].some((k) => { try { return localStorage.getItem(k) !== null; } catch { return false; } }) || Object.keys(gallery()).length > 0;
+/** What is open. The first time it is asked, players from before get everything, for nothing earned is taken away. */
+export function opened(): Opened {
+  const v = readOpened(stored<unknown>(OPENED, null));
+  if (v !== null) return v;
+  const now: Opened = playedBefore() ? 'all' : [];
+  store(OPENED, now);
+  return now;
+}
+/** What has been done, for what opens. */
+export const deeds = (): Deeds => { const past = pastCampaigns(); return { hung: Object.keys(gallery()).length, bosses: wardrobe().bosses, ended: past.length, won: past.filter((p) => p.won).length }; };
+/** Opens whatever its deeds have earned; what opened now, to be told. */
+export function openNow(): Opening[] {
+  const was = opened(), now = ready(deeds(), was);
+  if (!now.length || was === 'all') return [];
+  store(OPENED, [...was, ...now.map((o) => o.id)]);
+  store(OPENED_NEW, [...freshlyOpened(), ...now.map((o) => o.id)]);
+  return now;
+}
+/** Opened and not yet tried: the menu marks them New. */
+export const freshlyOpened = (): string[] => { const v = stored<unknown>(OPENED_NEW, []); return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []; };
+export const tried = (id: string): void => { const f = freshlyOpened(); if (f.includes(id)) store(OPENED_NEW, f.filter((x) => x !== id)); };
 
 /** Letters answered in the museum before it was put away (v0.106): their paintbox points are kept, since nothing earned is taken away. */
 const lettersAnswered = (): number => { const a = stored<{ letters?: { answered?: unknown } }>('interlock.museum2', {}).letters?.answered; return Array.isArray(a) ? a.length : 0; };

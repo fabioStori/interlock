@@ -83,3 +83,11 @@
 .board-room { grid-column: 2; grid-row: 2; font-size: .82em; opacity: .8; text-align: right; }
 .plaque-notes { text-align: left; padding-left: 1.3em; }
 .plaque-notes li { margin: 6px 0; }
+
+/* a way still closed (v0.107): a plain line on how it opens, quieter than the buttons, never mistaken for one */
+#menu .home-way.closed { background: #f6f2e880; color: var(--ink, #1f2c4f); box-shadow: none; border: 1.5px dashed #1f2c4f66; cursor: default; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+#menu .home-way.closed b { opacity: .8; }
+#menu .home-way.closed small { display: block; opacity: .9; }
+@media (max-width: 640px), (max-height: 519px) { #menu .home-way.closed small { font-size: calc(13px * var(--ts, 1)); line-height: 1.15; } }
+#menu .home-way.closed svg { opacity: .55; }
+.home-new { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: var(--head, #2f5a8a); color: #fff; font: 700 calc(11px * var(--ts, 1))/1.5 var(--font, serif); letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; font-style: normal; }
