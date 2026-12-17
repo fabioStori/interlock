@@ -75,7 +75,8 @@ describe('a campaign’s shop keeps to the schools open when it began', () => {
     const copyist = STARTS.find((s) => s.id === 'copyist')!;
     const near = nearestPreset([], [], (tool) => !copyist.tools.includes(tool));
     expect(near?.start.id).not.toBe('copyist');
-    expect(nearestPreset([], [], () => false)).toBeNull();
+    // with no tool for sale, a preset is still near by its deed (v0.110)
+    expect(nearestPreset([], [], () => false)?.deed).toBeTruthy();
   });
 });
 

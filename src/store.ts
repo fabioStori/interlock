@@ -8,7 +8,7 @@ import { curio, shelvesOf } from './core/items';
 import type { Progress } from './core/paintbox';
 import { addPast, before, readBefore, readPast, type Before, type Past } from './core/progress';
 import { CHOOSABLE, choicesFor, choosableOf, isOpened, offerOf, readOpened, ready, schoolsOpen, type Deeds, type Opened, type Opening } from './core/opens';
-import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
+import { deedDone, isStart, NO_FEATS, presetOpen, STARTS, type Feats, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
 
@@ -135,12 +135,41 @@ export function keptOpen(): StartId[] {
   if (c && !c.start && canPack()) store(CHOICE, { ...c, start: 'custom' });
   return kept;
 }
+// ---- deeds that open presets (v0.110)
+const DEEDS = 'interlock.deeds', TOLD = 'interlock.presets-told';
+const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : 0);
+/** What has been done, for the presets' deeds. */
+export function feats(): Feats {
+  const f = stored<Partial<Feats>>(DEEDS, {}), p = progress();
+  return { ...NO_FEATS, group: count(f.group), clean: count(f.clean), spare: count(f.spare), hung: p.hung, gold: p.gold, bosses: p.bosses, step: Math.max(0, ...Object.values(framed())) };
+}
+/** A deed done in play: kept if it beats the best so far. */
+export function noteFeat(key: 'group' | 'spare', v: number): void {
+  const f = stored<Partial<Feats>>(DEEDS, {});
+  if (v > count(f[key])) store(DEEDS, { ...f, [key]: v });
+}
+/** One more painting hung with no mistakes. */
+export function cleanPainting(): void { const f = stored<Partial<Feats>>(DEEDS, {}); store(DEEDS, { ...f, clean: count(f.clean) + 1 }); }
+/** A preset a deed has opened and no card has told yet; told now, one a card (one thing at a time). Those opened by their tools are told where the tools are kept. */
+export function tellPresets(): Start[] {
+  const f = feats(), owned = paintbox(), kept = keptOpen(), byDeed = STARTS.filter((s) => !s.always && !kept.includes(s.id) && !s.tools.every((id) => owned.includes(id)) && deedDone(s, f));
+  const was = stored<unknown>(TOLD, null), told = Array.isArray(was) ? was : null;
+  if (!told) { store(TOLD, byDeed.map((s) => s.id)); return []; } // the first time asked, what was open already is not news
+  const now = byDeed.filter((s) => !told.includes(s.id)).slice(0, 1);
+  if (now.length) store(TOLD, [...told, now[0]!.id]);
+  return now;
+}
+/** The first time v0.110 runs, presets a deed opened already are noted as told: not news. Later, nothing. */
+export const seedTold = (): void => { if (stored<unknown>(TOLD, null) === null) tellPresets(); };
 /** The presets open now. */
-export const openPresets = (kept = keptOpen(), owned = paintbox()): Start[] => STARTS.filter((s) => presetOpen(s, owned, kept));
+export const openPresets = (kept = keptOpen(), owned = paintbox(), f = feats()): Start[] => STARTS.filter((s) => presetOpen(s, owned, kept, f));
 /** Presets opened since the last time the setup was shown; this time counts as seen. */
 export function newPresets(): StartId[] {
   const seen = stored<unknown>(SEEN, []), open = openPresets().map((s) => s.id);
   store(SEEN, open);
+  // seen here, marked New: no card need tell it after (v0.110)
+  const told = stored<unknown>(TOLD, null);
+  if (Array.isArray(told)) store(TOLD, [...new Set([...told, ...open])]);
   return Array.isArray(seen) ? open.filter((id) => !seen.includes(id)) : [];
 }
 

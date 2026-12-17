@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.110', date: '17 December 2026', title: 'Painters open by what you do',
+    notes: [
+      'Every preset but the Apprentice now opens one of two ways: its tools kept in your paintbox, as before, or a deed in the way it plays. The Mosaicist: place a group of 6 joined pieces. The Miniaturist: hang 3 paintings with no mistakes. The Watercolourist: finish a level with 30 seconds left. The Restorer: hang 5 paintings. The Framer: hang 5 paintings in gold. The Copyist: hang a painting at Step 3. The Action Painter: beat 5 bosses.',
+      'A closed preset says both ways, and how far you are, on the setup and in your paintbox. Your progress names the preset you are nearest, and the nearer of its two ways.',
+      'A preset a deed opens is told on the next card of a campaign, one a card, or marked New on the setup if you get there first.',
+      'Groups and time left count in every way to play except the tutorial; with a friend, only your own groups. Paintings hung, in gold and bosses beaten before this version count already.',
+    ],
+  },
+  {
     version: 'v0.109', date: '17 December 2026', title: 'Choose what opens next',
     notes: [
       'Every campaign you end, won or lost, now offers three things still closed: choose one to open, or two after a win. Each is a collection, with its own way of playing, or a school of tools for the campaign’s shop.',

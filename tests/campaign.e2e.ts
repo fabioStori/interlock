@@ -259,7 +259,7 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await expect(page.locator('#campaign')).toContainText('Start the campaign');
   await visit(page, '#ledger');
   await page.click('#ledger');
-  await expect(page.locator('.next-steps')).toContainText('Keep Block Print to open The Mosaicist');
+  await expect(page.locator('.next-steps')).toContainText('The Mosaicist: keep Block Print');
   await page.waitForTimeout(1500);
   await shot(page, 'c6a-menu');
   await page.click('#book');
@@ -458,7 +458,7 @@ test('a beaten boss hands over a look, which stays on after a reload', async ({ 
   await page.click('[data-door="0"]');
   await started(page);
   await painting(page);
-  expect(await page.locator('.unlock').textContent()).toContain('Starry Night');
+  expect(await page.locator('.unlock:not(.big)').textContent()).toContain('Starry Night'); // presets a deed opens come as big notes beside it
   await shot(page, 'c8-unlock');
   await page.click('.unlock [data-wear]');
   expect(await page.evaluate(() => document.body.dataset.look)).toBe('vangogh');
@@ -862,7 +862,7 @@ test('the ladder: the setup shows the step and what it adds, a win at the highes
   await page.click('[data-door="0"]');
   await started(page);
   await painting(page);
-  await expect(page.locator('.unlock.big')).toContainText('Step 4 opens');
+  await expect(page.locator('.unlock.big', { hasText: 'Step 4 opens' })).toBeVisible(); // a preset a deed opened may be told beside it
   await expect(page.locator('.unlock.big .step-mark')).toHaveText('4');
   await page.waitForTimeout(300);
   await shot(page, 'c18-ladder-opened');

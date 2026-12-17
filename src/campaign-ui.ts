@@ -19,7 +19,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import { stageWall } from './view/gallery-wall';
 import * as ask from './params';
-import { openNow, openedNow, canKeep, freshlyOpened, tried, bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
+import { openNow, openedNow, canKeep, feats, cleanPainting, tellPresets, freshlyOpened, tried, bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { bindChoice, choiceAfter } from './opens-ui';
 import { isOpened, schoolsOpen } from './core/opens';
@@ -139,7 +139,7 @@ export class CampaignUi {
     let first = true, open = newcomer();
     const sample = new Campaign(seed, this.host.art), hung = gallery();
     // A preset, or the paintbox (Custom), never both.
-    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn(), top: topStep(), best: bestSteps(), closed: shut, canKeep, newly: freshlyOpened().filter((id) => id.startsWith('collection:')).map((id) => id.slice(11)) };
+    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn(), top: topStep(), best: bestSteps(), closed: shut, canKeep, feats: feats(), newly: freshlyOpened().filter((id) => id.startsWith('collection:')).map((id) => id.slice(11)) };
     const draw = (focus = '') => {
       sample.levelCount = choice.levels;
       const html = setupHtml(sample, choice, hung, this.host.base, begin, open);
@@ -381,14 +381,16 @@ export class CampaignUi {
 
   private result(o: Outcome, painted: Art, goal: number, unlock: LookId | null, boss: string | null, advice: string | null, told: string): void {
     const c = this.c!, { host } = this;
+    if (o.met && o.pay.clean) cleanPainting(); // a painting hung with no mistakes: the Miniaturist's deed (v0.110)
     if (o.lost || o.won) {
       // The dearest tools, unless the player chooses others.
       const before = paintbox(), from = c.run.curios.filter((id) => !before.includes(id)), n = keeps(c.beaten);
       let chosen = [...from].sort((a, b) => curio(b).price - curio(a).price).slice(0, n);
+      const byDeed = opensHtml(tellPresets()); // told before tools are kept, so a preset both open is told once, here
       const was = openPresets().map((s) => s.id), opens = () => { $('opens').innerHTML = opensHtml(openPresets(keptOpen(), paintbox()).filter((s) => !was.includes(s.id))); };
       keep([...before, ...chosen]);
       const tracks = this.tracks(o.won); // the campaign is counted first, so what its end opens is told on this card
-      host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice, told, tracks, openedHtml(openNow()) + choiceAfter(c.seed, o.won, host.art, host.base)));
+      host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice, told, tracks, openedHtml(openNow()) + byDeed + choiceAfter(c.seed, o.won, host.art, host.base)));
       bindChoice($('card'), host.art, host.base);
       if (o.won && this.wall) $('card').querySelector('h1, h2')?.insertAdjacentHTML('afterend', `<figure class="abyme"><img src="${snapshot(this.picture!, this.round!)}" alt="Your campaign, on one wall"></figure>`);
       const buttons = [...$('card').querySelectorAll<HTMLElement>('[data-keep]')];
@@ -405,7 +407,7 @@ export class CampaignUi {
       $('home').onclick = () => host.title();
       $('go').onclick = () => this.fresh(Math.floor(Math.random() * 2 ** 31), true);
     } else {
-      host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice, told, openedHtml(openNow())));
+      host.card(resultHtml(c, o, painted, goal, snapshot(this.picture!, this.round!), unlock, boss, advice, told, openedHtml(openNow()) + opensHtml(tellPresets())));
       stageWall();
       host.show(c.run, 'campaign');
       $('go').onclick = () => this.shop();

@@ -29,7 +29,7 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, canKeep, choiceWaiting, deeds, openedNow, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, canKeep, feats, noteFeat, seedTold, choiceWaiting, deeds, openedNow, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
 import { CHOOSABLE, isOpened, nextToOpen, OPENINGS } from './core/opens';
 import { bindChoice } from './opens-ui';
 import { Menu, type MenuWay } from './menu';
@@ -58,6 +58,7 @@ async function main(): Promise<void> {
   $('stage').append(app.canvas);
   warmSparks(app.renderer); // under the menu, before anything is played
   opened(); // the first time v0.107 or later runs: players from before keep every way to play open
+seedTold(); // the first time v0.110 or later runs: presets a deed opened already are not news
   const fx = new Fx($('words')), view = new TableView(app, fx);
   const art = (await (await fetch(`${base}puzzles/puzzles.json`)).json()) as Art[];
 
@@ -252,6 +253,13 @@ async function main(): Promise<void> {
   view.onGrab = () => { if (view.duo) return; if (round && !round.running && !round.over && !round.between && !view.blocked) { round.running = true; $('banner').hidden = true; } };
   view.onEvents = (events) => {
     const closing = events.some((e) => e.type === 'level' || e.type === 'end');
+    // deeds that open presets (v0.110): any real play counts, never the tutorial
+    // (a painting hung with no mistakes is noted on its result card)
+    if (mode !== 'practice') for (const e of events) {
+      if (e.type === 'slam' && (mode !== 'duo' || e.by === undefined || e.by === duo.session?.me)) noteFeat('group', e.size); // for two, only your own
+      else if (e.type === 'level' && e.missing === 0) noteFeat('spare', e.seconds);
+      else if (e.type === 'settled') noteFeat('spare', e.seconds); // the level that reaches the goal
+    }
     for (const e of events) {
       if (e.type === 'slam') {
         formula(e.chips, e.mult, e.pot ? `palette ${num(e.pot)} used` : `${e.pieces.length} ${e.pieces.length === 1 ? 'piece' : 'pieces'}`);
@@ -724,7 +732,7 @@ async function main(): Promise<void> {
   /** Your progress: where the campaign stands, and the next step on each track (the paintbox, the gallery, the collections, the ladder). */
   function ledger(): void {
     const save = camp.saved(), owned = paintbox();
-    const steps = nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id), canKeep), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn(), topStep(), ladderClimbed(), nextOpenHtml(nextToOpen(deeds(), opened())) + (choiceWaiting() ? '' : chooseRowHtml(false, ...closedCounts())), choiceWaiting() ? chooseRowHtml(true, 0, 0) : '');
+    const steps = nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id), canKeep, feats()), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn(), topStep(), ladderClimbed(), nextOpenHtml(nextToOpen(deeds(), opened())) + (choiceWaiting() ? '' : chooseRowHtml(false, ...closedCounts())), choiceWaiting() ? chooseRowHtml(true, 0, 0) : '');
     const where = save ? `Painting ${save.nextUp + 1} of ${STANDARD.length}, ${save.step !== null ? stepName(save.step) : difficultyOf(save.rules).name}` : `${STANDARD.length} paintings, 3 bosses, saved as you go`;
     card(`<h2>Your progress</h2><section class="camp-panel" aria-label="Campaign">${routeHtml(save)}<p${save ? '' : ' class="camp-blurb"'}>${where}</p>${steps}</section>
       <div class="row"><button class="quiet" id="home">Back</button>${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="big-btn" id="ledger-go">${save ? 'Continue the campaign' : 'Start the campaign'}</button></div>`);
@@ -732,7 +740,7 @@ async function main(): Promise<void> {
     $('ledger-go').onclick = startCampaign;
     if (save) $('fresh').onclick = () => { if ($('fresh').dataset.sure) newCampaign(); else { $('fresh').dataset.sure = '1'; $('fresh').textContent = 'Give up the saved one? Press again'; } };
     document.getElementById('book')?.addEventListener('click', () => {
-      card(bookHtml(owned, openPresets(keptOpen(), owned).map((s) => s.id), budget(progress())));
+      card(bookHtml(owned, openPresets(keptOpen(), owned).map((s) => s.id), budget(progress()), feats()));
       $('home').onclick = ledger;
       $('home').focus({ preventScroll: true });
     });

@@ -15,7 +15,7 @@ import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
 import { choiceRules, notesOf, shopSchools as schools, type BeginWith, type Choice, type Frame } from './store';
-import { missing, STARTS, type Start, type StartId } from './core/starts';
+import { counted, deedSoFar, missing, NO_FEATS, STARTS, type Feats, type Start, type StartId } from './core/starts';
 import { choosableOf, type Opening, type Toward } from './core/opens';
 import type { OpenChoice } from './store';
 import { traitOf, type Trait } from './core/traits';
@@ -124,7 +124,7 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
 export const wayHtml = (t: Trait, from: string): string => `<p class="way-line"><b>The way of ${esc(from)} · ${esc(t.name)}.</b> ${esc(t.text)}.</p>`;
 const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together on a clock 10% shorter, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock, 20% shorter; goals 35% lower']];
 /** What the ways to begin need to know: the presets open, the tools kept, those opened since last time, and the points for Custom (false: nothing to pack yet; left out: no Custom, as for two players). */
-export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[]; /** The highest step of the ladder open. */ top?: number; /** The highest step won with each way of beginning. */ best?: Record<string, number>; /** Collections not yet open (v0.109). */ closed?: readonly string[]; /** Collections opened by a choice and not yet played: marked New. */ newly?: readonly string[]; /** Whether a campaign's shop can offer a tool now (its school open). */ canKeep?: (tool: string) => boolean }
+export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[]; /** The highest step of the ladder open. */ top?: number; /** The highest step won with each way of beginning. */ best?: Record<string, number>; /** Collections not yet open (v0.109). */ closed?: readonly string[]; /** Collections opened by a choice and not yet played: marked New. */ newly?: readonly string[]; /** Whether a campaign's shop can offer a tool now (its school open). */ canKeep?: (tool: string) => boolean; /** What has been done, for the presets' deeds. */ feats?: Feats }
 /** The ways to begin: Bare canvas, the presets, and Custom; a locked preset names the tools it still needs. */
 export const startsHtml = (chosen: BeginWith, b: Begins): string => `<div class="stocks starts">${startHtml(null, chosen, b)}${STARTS.map((s) => startHtml(s, chosen, b)).join('')}${b.points === undefined ? '' : ownPackHtml(chosen, b.points, stepWon(b, 'custom'))}</div>`;
 const list = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
@@ -135,7 +135,8 @@ function startHtml(s: Start | null, chosen: BeginWith, b: Begins): string {
   const what = [`${list(s.tools.map((id) => curio(id).name))}${s.polish ? ', polished' : ''}`, s.supplies ? `${list(s.supplies.map((id) => booster(id).name))} in the supplies` : '', s.rule ?? ''].filter(Boolean).join('. ');
   // a tool whose school is still closed (v0.109) cannot be kept yet: the chip names the school to choose first
   const need = missing(s, b.owned), shut = [...new Set(need.filter((id) => b.canKeep && !b.canKeep(id)).map((id) => SHELVES[shelvesOf(id)[0] ?? shelfOf(id)].name))];
-  const how = `Opens: keep ${esc(list(need.map((id) => curio(id).name)))} in your paintbox${shut.length ? `, once ${esc(list(shut))} ${shut.length > 1 ? 'are' : 'is'} open` : ''}`;
+  const deed = s.deed ? `; or ${esc(lower(s.deed.text))}${counted(s) ? ` (${deedSoFar(s, b.feats ?? NO_FEATS)} of ${s.deed.need})` : ''}` : '';
+  const how = `Opens: keep ${esc(list(need.map((id) => curio(id).name)))} in your paintbox${shut.length ? `, once ${esc(list(shut))} ${shut.length > 1 ? 'are' : 'is'} open` : ''}${deed}`;
   return `<button class="stock start" data-start="${s.id}" aria-pressed="${chosen === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : how}</small><small class="count">${fresh}${esc(s.suits)}${stepWon(b, s.id) ? ` · ${stepWon(b, s.id)}` : ''}</small></span></button>`;
 }
 /** The mark of the highest step won with a way of beginning. */
@@ -188,9 +189,12 @@ export const opensHtml = (opened: readonly Start[]): string => opened.map((s) =>
 const startText = (s: Start): string => [list(s.tools.map((id) => curio(id).name)), s.rule].filter(Boolean).join('. ');
 
 /** The menu's next step on each track. */
-export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], wonIds: readonly string[], top = 0, climbed = false, more = '', first = ''): string {
+export function nextStepsHtml(near: { start: Start; need: readonly string[]; tools?: boolean; viaDeed?: boolean; deed?: { text: string; done: number; need: number } | null } | null, points: number, hung: [number, number], wonIds: readonly string[], top = 0, climbed = false, more = '', first = ''): string {
   const won = themedWon(wonIds).length, show = wonIds.includes(EXHIBITION.id) ? ' · The Exhibition won' : exhibitionOpen(wonIds) ? ' · The Exhibition is open' : won ? ` · ${won} of ${EXHIBITION_OPENS} collections won for the Exhibition` : '';
-  const box = near ? `Keep ${esc(list(near.need.map((id) => curio(id).name)))} to open ${esc(near.start.name)}` : 'Every preset is open';
+  // the nearer of its two ways, short enough for a phone: its deed (v0.110), or its tools if the shop can sell them (v0.109); the setup names both
+  const deed = near?.deed ? `${esc(lower(near.deed.text))}${near.deed.need > 1 ? ` (${near.deed.done} of ${near.deed.need})` : ''}` : '';
+  const how = !near ? '' : (near.viaDeed || near.tools === false) && deed ? deed : `keep ${esc(list(near.need.map((id) => curio(id).name)))}`;
+  const box = near ? `${esc(near.start.name)}: ${how}` : 'Every preset is open';
   return `<ul class="next-steps" aria-label="Your progress">${first}<li><button class="link" id="book" aria-label="Paintbox: see every tool">Paintbox</button> ${box} · ${points} of ${MOST_POINTS} points</li><li><button class="link" id="to-hall" aria-label="Gallery: see every painting hung">Gallery</button> ${hung[0]} of ${hung[1]} hung</li><li><button class="link" id="to-board" aria-label="Collections: see each collection">Collections</button> ${won ? `${won} won` : 'none won yet'}${show}</li><li><b>Ladder</b> ${climbed ? `every step won, up to Step ${TOP_STEP}` : `Step ${top} of ${TOP_STEP} open${top < TOP_STEP ? `: win there to open Step ${top + 1}` : ''}`}</li>${more}</ul>`;
 }
 
@@ -228,17 +232,17 @@ export const bookToolsHtml = (owned: readonly string[]): string => CURIO_SHELVES
   return `<h4>${esc(SHELVES[s].name)} <small>${esc(SHELVES[s].text)} · ${n} of ${ids.length}</small></h4><ul class="book">${ids.map((id) => page(id, owned)).join('')}</ul>`;
 }).join('');
 /** The paintbox as a book: every tool, kept or not, and each preset with what it still needs. */
-export function bookHtml(owned: readonly string[], open: readonly StartId[], points: number): string {
+export function bookHtml(owned: readonly string[], open: readonly StartId[], points: number, feats: Feats = NO_FEATS): string {
   const kept = BOOK.filter((id) => owned.includes(id)).length;
   const preset = (s: Start) => {
     const on = open.includes(s.id), need = missing(s, owned);
     const tiles = s.tools.map((id) => owned.includes(id) || on ? tile(id, s.polish?.[id] ?? 1) : `<span class="tile kind-${shelfOf(id)} blank" aria-hidden="true"></span>`).join('');
-    const what = on ? [s.always ? 'Open from the start' : 'Open', startText(s)].join('. ') : `Keep ${list(need.map((id) => curio(id).name))} to open it`;
+    const what = on ? [s.always ? 'Open from the start' : 'Open', startText(s)].join('. ') : `Keep ${list(need.map((id) => curio(id).name))} to open it${s.deed ? `; or ${lower(s.deed.text)}${counted(s) ? ` (${deedSoFar(s, feats)} of ${s.deed.need})` : ''}` : ''}`;
     return `<li class="${on ? 'kept' : 'blank'}"><span class="pair">${tiles}</span><span><b>${esc(s.name)}</b><small>${esc(what)}</small></span></li>`;
   };
   return `<h2>Your paintbox</h2>
     <p class="book-count"><b>Kept ${kept} of ${BOOK.length}</b> tools · ${points} of ${MOST_POINTS} points · ${open.length} of ${STARTS.length} presets open</p>
-    <p class="book-how">Finish a campaign, won or lost, to keep a tool, one more for each boss beaten. A preset opens once all its tools are kept.</p>
+    <p class="book-how">Finish a campaign, won or lost, to keep a tool, one more for each boss beaten. A preset opens once all its tools are kept, or once you do the deed it names.</p>
     <h3>Presets</h3><ul class="book presets">${STARTS.map(preset).join('')}</ul>
     <h3>Tools <small>each under its first school</small></h3>${bookToolsHtml(owned)}
     <div class="row"><button class="big-btn" id="home">Back</button></div>`;
@@ -371,7 +375,7 @@ export function overHtml(c: Campaign, o: Outcome, goal: number, unlock: LookId |
 function keepHtml(k: { from: readonly string[]; chosen: readonly string[]; n: number }): string {
   if (!k.from.length) return '<p class="callout">No new tool for the paintbox this time.</p>';
   const n = Math.min(k.n, k.from.length);
-  return `<div class="giftbox"><b>Keep ${n === 1 ? 'a tool' : `${n} tools`} for good</b><p>${n === 1 ? 'It goes' : 'They go'} into your paintbox, to pack with Custom. A preset opens once all its tools are there.</p>
+  return `<div class="giftbox"><b>Keep ${n === 1 ? 'a tool' : `${n} tools`} for good</b><p>${n === 1 ? 'It goes' : 'They go'} into your paintbox, to pack with Custom. A preset opens once all its tools are there, or by its deed.</p>
     <div class="stocks">${k.from.map((id) => `<button class="stock kind-${shelfOf(id)}" data-keep="${id}" aria-pressed="${k.chosen.includes(id)}">${tile(id)}<span><b>${esc(curio(id).name)}</b><small>${textOf(curio(id), true)}</small></span></button>`).join('')}</div><div class="opened" id="opens" aria-live="polite"></div></div>`;
 }
 

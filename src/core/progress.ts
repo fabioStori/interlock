@@ -1,7 +1,7 @@
 // Progress across campaigns: what each campaign gave, the next step on each track, and the campaigns played before.
 import { curio } from './items.ts';
 import { budget, MOST_POINTS, sources, type Progress } from './paintbox.ts';
-import { isStart, missing, STARTS, type Start, type StartId } from './starts.ts';
+import { counted, deedSoFar, isStart, missing, NO_FEATS, STARTS, type Feats, type Start, type StartId } from './starts.ts';
 
 /** How a campaign began. */
 export type Begun = StartId | 'custom' | 'bare';
@@ -35,10 +35,16 @@ export function readPast(x: unknown): Past[] {
 export const addPast = (list: readonly Past[], p: Past): Past[] => [...list, p].slice(-PAST_KEPT);
 
 /** The closed preset nearest to opening: fewest tools still to keep, then in the order presets are listed. */
-export function nearestPreset(owned: readonly string[], open: readonly StartId[], canKeep: (tool: string) => boolean = () => true): { start: Start; need: string[] } | null {
-  // a preset whose tools the shop cannot offer yet (their school still closed, v0.109) is not the next step
-  const shut = STARTS.filter((s) => !open.includes(s.id)).map((start) => ({ start, need: missing(start, owned) })).filter((x) => x.need.every(canKeep));
-  return shut.sort((a, b) => a.need.length - b.need.length)[0] ?? null;
+export function nearestPreset(owned: readonly string[], open: readonly StartId[], canKeep: (tool: string) => boolean = () => true, f: Feats = NO_FEATS): { start: Start; need: string[]; tools: boolean; /** Its deed is further along than its tools: Your progress names that way. */ viaDeed: boolean; deed: { text: string; done: number; need: number } | null } | null {
+  // nearest by either way it opens: its tools (only if the shop can offer them now: their school open, v0.109) or its deed (v0.110)
+  const shut = STARTS.filter((s) => !open.includes(s.id)).map((start) => {
+    const need = missing(start, owned), can = need.every(canKeep), tools = can ? 1 - need.length / start.tools.length : -1;
+    const deed = start.deed ? { text: start.deed.text, done: deedSoFar(start, f), need: counted(start) ? start.deed.need : 0 } : null;
+    const byDeed = start.deed ? deedSoFar(start, f) / start.deed.need : -1;
+    return { start, need, can, deed, viaDeed: byDeed > tools, share: Math.max(tools, byDeed) };
+  }).filter((x) => x.share >= 0);
+  const near = shut.sort((a, b) => b.share - a.share)[0];
+  return near ? { start: near.start, need: near.need, tools: near.can, deed: near.deed, viaDeed: near.viaDeed } : null;
 }
 
 /** What progress stood at when a campaign began, to tell what it gave. */
