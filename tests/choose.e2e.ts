@@ -137,13 +137,14 @@ test('Your progress with a choice waiting on a tall touch phone: every button 44
   await ctx.close();
 });
 
-test('a player from before is offered nothing, and every collection stays open', async ({ page }) => {
+test('a player from before is offered only the new kinds of canvas (v0.111), and every collection stays open', async ({ page }) => {
   const errors = await open(page, { 'interlock.gallery': JSON.stringify({ irises: 'gold' }) });
   await page.waitForSelector('#campaign');
   await page.click('#campaign');
   await expect(page.locator('#card .stock.theme.closed')).toHaveCount(0);
   await page.click('#home');
   await page.click('#ledger');
-  await expect(page.locator('#card .choose-row')).toHaveCount(0);
+  await expect(page.locator('#card .choose-row')).toContainText('3 kinds of canvas still closed');
+  await expect(page.locator('#card .choose-row')).not.toContainText('collection');
   expect(errors).toEqual([]);
 });

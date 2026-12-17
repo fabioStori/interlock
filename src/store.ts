@@ -1,5 +1,5 @@
 // What is kept between visits, all in local storage.
-import type { Save } from './core/campaign';
+import { CANVAS_KINDS, type CanvasKind, type Save } from './core/campaign';
 import type { RoundSnap } from './core/round';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
@@ -7,7 +7,7 @@ import { isDifficulty, MASTER_STEP, rulesOf, stepRules, TOP_STEP, type Difficult
 import { curio, shelvesOf } from './core/items';
 import type { Progress } from './core/paintbox';
 import { addPast, before, readBefore, readPast, type Before, type Past } from './core/progress';
-import { CHOOSABLE, choicesFor, choosableOf, isOpened, offerOf, readOpened, ready, schoolsOpen, type Deeds, type Opened, type Opening } from './core/opens';
+import { allBut, CHOOSABLE, choicesFor, choosableOf, isCanvasId, isOpened, offerOf, readOpened, ready, schoolsOpen, type Deeds, type Opened, type Opening } from './core/opens';
 import { deedDone, isStart, NO_FEATS, presetOpen, STARTS, type Feats, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
@@ -279,12 +279,21 @@ export function openedNow(): Opened {
   store(OPENED, now); store(KEPT_PLAYED, true);
   return now;
 }
+const CANVASES = 'interlock.canvases';
+/** What is open, as a list: for a player from before, everything but the canvases, and those they chose (v0.111). */
+export function openedList(): readonly string[] {
+  const o = openedNow();
+  if (o !== 'all') return o;
+  const v = stored<unknown>(CANVASES, []);
+  return allBut(Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []);
+}
+/** The new kinds of canvas open, for a campaign beginning now. */
+export const canvasKindsOpen = (): CanvasKind[] => { const o = openedList(); return CANVAS_KINDS.filter((k) => isOpened(`canvas:${k}`, o)); };
 /** The choice waiting, if any is left to make. */
 export const choiceWaiting = (): OpenChoice | null => { const o = readOffer(); return o && o.left > 0 && o.ids.some((id) => !o.chosen.includes(id)) ? o : null; };
 /** A campaign ended: its choice, made once per campaign. A choice still waiting gains this one's picks instead (at most all it offers). Null when nothing is closed. */
 export function offerAfter(seed: number, won: boolean): OpenChoice | null {
-  const was = openedNow(), now = readOffer();
-  if (was === 'all') return null;
+  const was = openedList(), now = readOffer();
   if (now && now.from === seed) return now;
   const waiting = choiceWaiting();
   if (waiting) {
@@ -304,8 +313,9 @@ export function offerAfter(seed: number, won: boolean): OpenChoice | null {
 /** Opens one of the things offered; the offer as it stands after. */
 export function chooseOpen(id: string): OpenChoice | null {
   const o = readOffer(), was = openedNow();
-  if (!o || o.left <= 0 || !o.ids.includes(id) || o.chosen.includes(id) || was === 'all') return o;
-  if (!isOpened(id, was)) store(OPENED, [...was, id]);
+  if (!o || o.left <= 0 || !o.ids.includes(id) || o.chosen.includes(id) || (was === 'all' && !isCanvasId(id))) return o;
+  if (was === 'all') store(CANVASES, [...new Set([...openedList().filter(isCanvasId), id])]); // a player from before keeps 'all', and the canvases beside it
+  else if (!isOpened(id, was)) store(OPENED, [...was, id]);
   if (id.startsWith('collection:')) store(OPENED_NEW, [...freshlyOpened(), id]); // marked New on the setup until played
   const after = { ...o, left: o.left - 1, chosen: [...o.chosen, id] };
   store(OFFER, after);

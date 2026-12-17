@@ -8,7 +8,7 @@ import { collection, COLLECTIONS, EXHIBITION, exhibitionOpen, paintingsIn } from
 import { dayKey } from './core/daily';
 import { difficultyOf } from './core/difficulty';
 import { pointsLine } from './core/progress';
-import { Campaign, drawRooms, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
+import { Campaign, drawRooms, isCanvasKind, STANDARD, type Art, type Canvas, type Outcome } from './core/campaign';
 import { stepName, stepOf, STEPS, TOP_STEP, type DifficultyId, type Rules } from './core/difficulty';
 import { isStart, startOf } from './core/starts';
 import { curio, practiceText, type ShelfId } from './core/items';
@@ -19,7 +19,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import { stageWall } from './view/gallery-wall';
 import * as ask from './params';
-import { openNow, openedNow, canKeep, feats, cleanPainting, tellPresets, freshlyOpened, tried, bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
+import { openNow, openedNow, canvasKindsOpen, canKeep, feats, cleanPainting, tellPresets, freshlyOpened, tried, bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { bindChoice, choiceAfter } from './opens-ui';
 import { isOpened, schoolsOpen } from './core/opens';
@@ -125,7 +125,9 @@ export class CampaignUi {
       if (intro && choice.collection === EXHIBITION.id && exhibitionOpen(wonIn())) c.useRooms(drawRooms(wonIn(), seed, this.host.art));
       if (intro && isStart(choice.start)) c.useStart(choice.start);
       if (intro && choice.start === 'custom') c.packed = true;
-      if (intro) { markBefore(); c.schools = schoolsOpen(now); tried(`collection:${c.collection}`); }
+      if (intro) { markBefore(); c.schools = schoolsOpen(now); c.canvasKinds = canvasKindsOpen(); tried(`collection:${c.collection}`); }
+      const door = ask.text('door'); // for tests: ?door=study makes a door a Study whenever it may be one
+      if (isCanvasKind(door)) { c.canvasKinds = [door]; c.kindChance = 1; }
       if (intro) c.levelCount = choice.levels;
       if (intro && choice.difficulty === 'studio') c.step = choice.step;
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
@@ -290,7 +292,8 @@ export class CampaignUi {
     document.body.classList.add('title');
     this.host.card(`${head}${topics.map((t) => lessonHtml(t, at)).join('')}<p class="small">These pictures come once you choose a painting, before it starts. Turn them off in Settings: <b>Picture lessons</b>.</p><div class="row"><button class="big-btn" id="lesson-ok">Got it</button></div>`);
     const ok = $('lesson-ok');
-    ok.focus();
+    ok.focus({ preventScroll: true }); // the card opens at its top: the first picture is the newest thing
+    $('card').scrollTop = 0;
     ok.onclick = () => { markSeen(topics); if (boss?.encore) markEncore(boss.id); this.readFor = c.index; sounds.pick(); this.host.once(() => this.paint()); };
   }
 
@@ -308,12 +311,12 @@ export class CampaignUi {
     const board = { art: this.host.art, base: this.host.base, info: art, picture: plain, layout, parts: walled ? noParts() : c.parts(x), cutSeed: c.boardSeed, cut: x.cut };
     const extra = await extrasFor(on, { ...board, commission: walled ? undefined : x.commission });
     const picture = extra.picture;
-    const time = ask.whole('time', 1, 9999), levels = c.levels(x, picture.colors);
+    const time = ask.whole('time', 1, 9999), levels = c.levels(x, picture.colors), helps = c.helps;
     if (time) for (const l of levels) l.time = time;
     const round = new Round({
-      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...(c.rules.helper ? { helper: c.rules.helper } : {}), ...(c.rules.gift ? { gift: c.rules.gift } : {}), ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
+      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: helps.alike, ...(helps.helper ? { helper: helps.helper } : {}), ...(helps.gift ? { gift: helps.gift } : {}), ...(c.bare ? { bare: true } : {}), ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo, ...(boss?.encore ? { rules: boss.rules, ...(boss.by ? { by: boss.by } : {}) } : practice ? { rules, ...(ahead!.by ? { by: ahead!.by } : {}) } : {}),
-      levels, settle: true, kinds: c.kinds(), ...(c.startMods() ? { start: c.startMods() } : {}), ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
+      levels, settle: true, kinds: c.kinds(), ...(c.paintMods() ? { start: c.paintMods() } : {}), ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
     const mid = readMid(), back = !!mid && mid.seed === c.seed && mid.index === c.index && mid.art === x.art && mid.level === round.level && !round.targetHit && round.restore(mid.round);
     if (mid && !back) writeMid(null);

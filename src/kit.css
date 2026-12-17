@@ -110,6 +110,8 @@ body { font-weight: 500; }
 /* ---- tools and supplies */
 .chip { background: var(--paper); font-family: var(--font); font-weight: 600; padding: 5px 12px 5px 6px; gap: 7px; }
 .chip .tip { border-radius: 12px; font-family: var(--font); font-weight: 500; box-shadow: 0 8px 22px #0006; }
+/* A Master copy (v0.111): supplies held wait for the next painting. */
+#boosters .chip.shut .icon, #boosters .chip.shut .name { opacity: .4; filter: grayscale(1); }
 :is(#curios, #boosters)::before { color: var(--on-ground); opacity: .8; text-shadow: 0 1px 4px #000a; font-size: calc(11px * var(--ts, 1)); }
 
 /* ---- words over the table: the display serif, a soft edge rather than a thick outline */
@@ -181,7 +183,9 @@ button { font-family: var(--font); font-weight: 600; }
 .choose .door .goal::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 30%, #fffaf0 34% 52%, var(--accent) 56%); flex: none; }
 .choose .door .prize { flex-direction: row; margin: 0; padding-top: 4px; }
 .choose .door .prize small { font-size: calc(12px * var(--ts, 1)); color: var(--soft); opacity: 1; }
-.choose .door .prize > span { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+/* the prize flows as words, its tools inline: a flex row squeezed each run of words into a narrow column (v0.111) */
+.choose .door .prize > span { display: block; font-weight: 600; text-wrap: balance; }
+.choose .door .prize .named { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; white-space: nowrap; }
 .choose .door .odd { flex: 0 0 100%; color: #f0d27a; text-shadow: 0 1px 4px #0009; }
 .choose .door.special { outline: 0; }
 .choose .door.special > :is(.covered, img) { box-shadow: 0 0 0 3px var(--accent), 0 12px 30px #0009; }

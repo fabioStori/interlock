@@ -29,7 +29,7 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, canKeep, feats, noteFeat, seedTold, choiceWaiting, deeds, openedNow, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, openedList, canKeep, feats, noteFeat, seedTold, choiceWaiting, deeds, openedNow, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
 import { CHOOSABLE, isOpened, nextToOpen, OPENINGS } from './core/opens';
 import { bindChoice } from './opens-ui';
 import { Menu, type MenuWay } from './menu';
@@ -407,7 +407,7 @@ seedTold(); // the first time v0.110 or later runs: presets a deed opened alread
     $('ticket').classList.toggle('ahead', !!ahead && clockTime >= formulaUntil);
     setText('clock', clockless && r.frozen <= 0 ? '∞' : r.frozen > 0 ? `❄ ${r.frozen.toFixed(1)}` : r.clock < 10 ? r.clock.toFixed(1) : String(Math.ceil(r.clock)));
     $('clock-box').classList.toggle('low', !clockless && r.running && r.clock < 10 && r.frozen <= 0);
-    if (!clockless && r.running && r.clock < 15 && run.boosters.length) tip('booster', `Short of time? Use a <b>supply</b>: ${say('click it, or press <kbd>1</kbd>', 'tap it')}.`);
+    if (!clockless && r.running && r.clock < 15 && run.boosters.length && !r.spec.bare) tip('booster', `Short of time? Use a <b>supply</b>: ${say('click it, or press <kbd>1</kbd>', 'tap it')}.`);
     $('clock-box').classList.toggle('ice', r.frozen > 0);
     const sec = Math.ceil(r.clock);
     music.rush(playing && !paused && !clockless && r.running && r.clock < 10 && r.frozen <= 0);
@@ -455,9 +455,10 @@ seedTold(); // the first time v0.110 or later runs: presets a deed opened alread
       const body = `<span class="icon">${tile(c.id, level)}</span><span class="name">${esc(c.name)}</span>${tip}`;
       return c.eye ? `<button class="chip eye" data-id="${c.id}" data-eye="${c.eye}" aria-pressed="${!eyesOff.has(c.eye)}" style="--eye:#${EYE_COLORS[c.eye].toString(16)}">${body}</button>` : `<div class="chip" tabindex="0" data-id="${c.id}">${body}</div>`;
     }).join('');
+    const bare = !!round?.spec.bare && !round.over; // a Master copy (v0.111): supplies wait for the next painting
     $('boosters').innerHTML = run.boosters.map((id, i) => {
       const b = booster(id), level = run.grade(id);
-      return `<button class="chip" data-slot="${i}"><span class="icon">${tile(b.id, level)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)} ${level > 1 ? pips(level) : ''}</b>${textOf(b, mode !== 'arcade', level)}</span></button>`;
+      return `<button class="chip${bare ? ' shut' : ''}" data-slot="${i}"${bare ? ' aria-disabled="true"' : ''}><span class="icon">${tile(b.id, level)}</span><span class="name">${esc(b.name)} <kbd>${i + 1}</kbd></span><span class="tip"><b class="who">${esc(b.name)} ${level > 1 ? pips(level) : ''}</b>${textOf(b, mode !== 'arcade', level)}</span></button>`;
     }).join('');
     if (mode === 'duo') duo.session?.decorate();
     squeeze();
@@ -485,6 +486,7 @@ seedTold(); // the first time v0.110 or later runs: presets a deed opened alread
     const id = run.boosters[i];
     if (!id || !round || !playing || paused || view.blocked) return;
     unlockAudio();
+    if (round.spec.bare) { sounds.deny(); tip('bare', 'No supplies on a <b>Master copy</b>: they wait for the next painting.'); return; }
     const s = mode === 'duo' ? duo.session : null;
     if (s) { // a supply takes both hands: the same one, pressed by each within about a second
       s.act(['u', s.me, id]);
@@ -760,10 +762,10 @@ seedTold(); // the first time v0.110 or later runs: presets a deed opened alread
     });
     $('ledger-go').focus({ preventScroll: true });
   }
-  /** Collections and schools still closed, to be opened by choice. */
-  function closedCounts(): [number, number] {
-    const o = openedNow(), shut = CHOOSABLE.filter((c) => !isOpened(c.id, o));
-    return [shut.filter((c) => c.kind === 'collection').length, shut.filter((c) => c.kind === 'school').length];
+  /** Collections, schools and kinds of canvas still closed, to be opened by choice. */
+  function closedCounts(): [number, number, number] {
+    const o = openedList(), shut = CHOOSABLE.filter((c) => !isOpened(c.id, o));
+    return [shut.filter((c) => c.kind === 'collection').length, shut.filter((c) => c.kind === 'school').length, shut.filter((c) => c.kind === 'canvas').length];
   }
   /** The notices by the door: the patch notes, a copy of the play log to send, and the credits. */
   function patches(): void {

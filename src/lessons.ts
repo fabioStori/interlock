@@ -1,7 +1,7 @@
 // For one player: before each painting, a few small pictures of its rules. Bonus pieces, the helper and ideas are shown
 // only the first time. Settings can turn them off; the pause card and the door card keep them a click away.
 import { esc } from './cards';
-import { IDEA_FROM, type Campaign } from './core/campaign';
+import { IDEA_FROM, STUDY, UNDER, type Campaign, type CanvasKind } from './core/campaign';
 import { HELP_SPARES } from './core/difficulty';
 import { earlierCount } from './core/earlier';
 import { veilPeriod, type Boss, type BossRules } from './core/items';
@@ -10,7 +10,7 @@ import { arrow, bird, canvas, GREY, hand as pointer, INK, LEAF, no, painting, pi
 import { store, stored } from './store';
 
 /** What a lesson is about: a bonus piece, a kind rule, an idea, or a rule of a boss. */
-export type Topic = 'sunday' | 'twins' | 'splash' | 'swatch' | 'commission' | 'briefs' | Exclude<keyof BossRules, 'strength'>;
+export type Topic = 'sunday' | 'twins' | 'splash' | 'swatch' | 'commission' | 'briefs' | CanvasKind | Exclude<keyof BossRules, 'strength'>;
 interface Lesson { title: string; steps: [string, string][] }
 /** What a lesson needs to know about the painting it comes before. */
 export interface At { rules: BossRules; by?: Boss['by']; helper: number; gift: number; /** Help with look-alikes, as in `Rules.alike`. */ alike: number }
@@ -23,13 +23,15 @@ const RULES: readonly Topic[] = ['forgeries', 'thief', 'shuffle', 'dark', 'veil'
 /** The rules of a boss, or of a painting before one, that have pictures. */
 export const topicsOf = (rules: BossRules): Topic[] => RULES.filter((k) => { const v = rules[k as keyof BossRules]; return v !== undefined && v !== false; });
 export function atOf(c: Campaign, i = c.index): At {
-  const b = c.boss(i), ahead = c.ahead(i);
-  return { rules: b ? b.rules : (c.rulesAt(i) ?? {}), by: (b ?? ahead)?.by, helper: c.rules.helper, gift: c.rules.gift, alike: c.rules.alike };
+  const b = c.boss(i), ahead = c.ahead(i), h = i === c.index ? c.helps : c.rules; // none on a Master copy
+  return { rules: b ? b.rules : (c.rulesAt(i) ?? {}), by: (b ?? ahead)?.by, helper: h.helper, gift: h.gift, alike: h.alike };
 }
 /** Everything a painting asks the player to know. */
 export function topicsAt(c: Campaign, on: ReadonlySet<TwistId>, i = c.index): Topic[] {
   const at = atOf(c, i), kinds = c.kinds(i);
+  const kind = i === c.index && c.phase === 'level' ? c.canvas?.kind : undefined;
   return [
+    ...(kind ? [kind] : []),
     ...(at.helper || at.gift ? ['sunday' as const] : []),
     ...(at.alike ? ['twins' as const] : []),
     ...(kinds.includes('bomb') ? ['splash' as const] : []),
@@ -301,6 +303,26 @@ function lesson(t: Topic, at: At): Lesson {
         ],
       };
     }
+    case 'study': return {
+      title: 'A Study',
+      steps: [[svg(canvas(12, 14, 64, 64) + arrow(84, 46, 100, 46) + canvas(108, 22, 40, 40) + word(128, 90, `$${STUDY.coins}`, GOLD, 15)),
+        `A smaller canvas: a row and a column fewer, on shorter clocks, and a smaller goal. Its prize is $${STUDY.coins}.`]],
+    };
+    case 'copy': {
+      const supply = (x: number) => `<rect x="${x}" y="30" width="34" height="34" rx="7" fill="#fff" stroke="${INK}" stroke-width="2.5"/>` + piece(x + 9, 39, SAND);
+      return {
+        title: 'A Master copy',
+        steps: [
+          [svg(supply(30) + supply(96) + no(64, 30) + no(130, 30)), 'No supplies on this painting, and no helps: a piece dropped on a look-alike’s place is a mistake, and on easier rules no helper paints pieces in and no bonus marks are given. Your tools work as usual.'],
+          [svg(canvas(14, 14, 64, 64) + painting(14, 14, 64, 64) + arrow(86, 46, 104, 46) + piece(112, 30, LEAF) + word(136, 42, 'or', INK, 12) + piece(112, 54, SKY)), 'Its prize: one of two tools you do not have yet, yours for the rest of the campaign.'],
+        ],
+      };
+    }
+    case 'under': return {
+      title: 'An Underpainting',
+      steps: [[svg(canvas(40, 10, 80, 80) + piece(40, 10, SAND) + piece(88, 26, SAND) + piece(56, 58, SAND) + glow(104, 58) + piece(104, 58, SAND) + word(20, 54, `+${UNDER.assist}`, GOLD, 15)),
+        `As each level starts, ${UNDER.assist} pieces are painted in for you, so the goal is a little lower. Tools that pay for pieces painted in pay for these too.`]],
+    };
     case 'grow': return {
       title: 'A bigger canvas',
       steps: [[svg(canvas(14, 30, 48, 48) + arrow(70, 54, 88, 54) + canvas(96, 14, 64, 80)),

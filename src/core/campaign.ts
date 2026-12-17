@@ -56,13 +56,30 @@ const ODD_SPOTS = [4, 5, 7, 8];
 /** Painting score that earns a coin after levels 1 and 2, as a share of the goal. */
 export const PACE = [0.28, 0.6] as const;
 
+// ---- New canvases on the doors (v0.111): each opened by a choice at a campaign's end; for one player, never on a boss.
+export type CanvasKind = 'study' | 'copy' | 'under';
+export const CANVAS_KINDS: readonly CanvasKind[] = ['study', 'copy', 'under'];
+export const isCanvasKind = (v: unknown): v is CanvasKind => CANVAS_KINDS.includes(v as CanvasKind);
+/** From this painting on (0 is the first), one door is one of the kinds open this often, when the others are plain canvases. */
+export const KINDS_FROM = 1, KIND_CHANCE = 0.5;
+/** A Study: a row and a column fewer, its clocks by its size, its goal a little under its size (fewer pieces build less flow), and coins for its prize. */
+export const STUDY = { less: 1, goal: 0.85, coins: 5 } as const;
+/** A Master copy asks a little less, for its lack of supplies. */
+export const COPY = { goal: 0.92 } as const;
+/** A new kind of canvas, said as its painting begins. */
+export const KIND_NEWS: Record<CanvasKind, string> = { study: 'A Study: a smaller canvas on shorter clocks', copy: 'A Master copy: no supplies and no helps', under: 'An Underpainting: pieces painted in for you as each level starts' };
+/** An Underpainting: pieces painted in as each level starts; its goal a little lower, since fewer pieces are left to place (tools/canvas-check.mjs). */
+export const UNDER = { assist: 3, goal: 0.95 } as const;
+
 export interface Art { id: string; title: string; artist: string; date: string; file: string; subject: string; w: number; h: number; marks: Marks; /** The track it plays, if not its own. */ music?: string; /** The collections it hangs in. */ tags?: string[]; /** For its label on the wall. */ facts?: string[]; museum?: string; source?: string }
 export type Reward = { kind: 'coins'; coins: number } | { kind: 'booster'; id: string } | { kind: 'reroll' } | { kind: 'curios'; ids: string[] };
 export interface Canvas { art: number; shape: Shape; split: 'fitted' | 'outside'; special: boolean; cut?: CutStyle; goal: number; secs: [number, number, number]; reward: Reward;
   /** The prizes it could give: an Infrared Camera polished to level 3 chooses among them. */
   prizes?: Reward[];
   /** A patron's request, when one was made. */
-  commission?: Commission }
+  commission?: Commission;
+  /** A Study, a Master copy or an Underpainting (v0.111); a plain canvas has none. */
+  kind?: CanvasKind }
 export interface Hung { id: string; score: number; gold: boolean; /** The goal was met. */ met?: boolean }
 export type Phase = 'choice' | 'level' | 'shop' | 'done';
 export interface Save {
@@ -91,6 +108,8 @@ export interface Save {
   levels?: number;
   /** The step of the ladder it was begun at. */
   step?: number;
+  /** The new kinds of canvas open when it began (v0.111). */
+  kinds?: CanvasKind[];
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; /** More, or less, by the rules of the campaign. */ rules: number; total: number }
 export interface Outcome { met: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number;
@@ -217,10 +236,20 @@ export class Campaign {
   ways = true;
   /** The shop's schools open when this campaign began (v0.109); null for all of them. */
   schools: ShelfId[] | null = null;
+  /** The new kinds of canvas open when this campaign began (v0.111). */
+  canvasKinds: CanvasKind[] = [];
+  /** How often a door may be one of them (tests ask for always). */
+  kindChance: number = KIND_CHANCE;
+  /** A Master copy: no supplies and no helps on this painting. */
+  get bare(): boolean { return this.phase === 'level' && this.canvas?.kind === 'copy'; }
   /** Hands the shop the rules the campaign adds for its whole length (its supplies and discount). */
   private stand(): void { this.run.standing = this.startMods(this.nextUp) ?? {}; }
   /** What the start and the collection add to every painting's rules. */
   startMods(i = this.index): Partial<Mods> | undefined { return addMods(startOf(this.start)?.mods, this.trait(i)?.mods); }
+  /** What the painting being played adds to its rules: the start's and the way's, and an Underpainting's pieces painted in. */
+  paintMods(): Partial<Mods> | undefined { return addMods(this.startMods(), this.phase === 'level' && this.canvas?.kind === 'under' ? { assist: UNDER.assist } : undefined); }
+  /** The helps of the campaign's rules for the painting being played: none on a Master copy. */
+  get helps(): { alike: number; helper: number; gift: number } { return this.bare ? { alike: 0, helper: 0, gift: 0 } : { alike: this.rules.alike, helper: this.rules.helper, gift: this.rules.gift }; }
   boss(i = this.index): Boss | null {
     const at = Math.min(i, STANDARD.length - 1), n = STANDARD.slice(0, at + 1).filter((p) => p.boss).length;
     const b = this.actBoss(n - 1)!;
@@ -285,7 +314,38 @@ export class Campaign {
 
   layout(c: Canvas, i = this.index): Layout {
     const p = this.plan(i);
-    return c.shape === 'rect' ? makeLayout(p.rows, p.cols) : shapeLayout(c.shape, i >= 4);
+    const less = c.kind === 'study' ? STUDY.less : 0;
+    return c.shape === 'rect' ? makeLayout(p.rows - less, p.cols - less) : shapeLayout(c.shape, i >= 4);
+  }
+  /** The kind one door is, if any: seeded on its own, so the doors are drawn as before. */
+  private kindAt(): CanvasKind | null {
+    if (this.duo || !this.canvasKinds.length || this.index < KINDS_FROM || this.plan().boss || this.specials.has(this.index)) return null;
+    const rng = makeRng(mix(this.seed, 400 + this.index)), hit = rng() < this.kindChance, pick = rng();
+    // no Master copy where fakes first come: the Loupe given with them could not be used
+    const firstFakes = !!this.rulesAt()?.forgeries && !(this.index > 0 && !this.boss(this.index - 1) && this.rulesAt(this.index - 1)?.forgeries);
+    const kinds = this.canvasKinds.filter((k) => k !== 'copy' || !firstFakes);
+    return hit && kinds.length ? kinds[Math.floor(pick * kinds.length)]! : null;
+  }
+  /** Two tools not held, of the schools open, that this collection can show: a special canvas's prize, and a Master copy's. */
+  private rareTools(rng: () => number): string[] {
+    const mine = new Set(this.run.curios);
+    return shuffled([...CURIOS, ...EYES].filter((c) => !mine.has(c.id) && this.fits(c.subject) && this.schooled(c)), rng).slice(0, 2).map((c) => c.id);
+  }
+  /** Makes a plain canvas one of the new kinds. */
+  private dress(x: Canvas, kind: CanvasKind, p: PaintingPlan): void {
+    const rng = makeRng(mix(this.seed, 500 + this.index));
+    x.kind = kind;
+    if (kind === 'study') {
+      const ratio = ((p.rows - STUDY.less) * (p.cols - STUDY.less)) / (p.rows * p.cols);
+      x.goal = Math.round((p.goal * ratio * STUDY.goal) / 100) * 100;
+      x.secs = p.secs.map((s) => Math.max(25, Math.round((s * ratio) / 5) * 5)) as [number, number, number];
+      x.reward = { kind: 'coins', coins: STUDY.coins };
+    } else if (kind === 'copy') {
+      x.goal = Math.round((p.goal * COPY.goal) / 100) * 100;
+      const ids = this.rareTools(rng);
+      x.reward = ids.length ? { kind: 'curios', ids } : { kind: 'coins', coins: STUDY.coins };
+    } else x.goal = Math.round((p.goal * UNDER.goal) / 100) * 100;
+    if (kind !== 'under') delete x.prizes;
   }
 
   /** Covered canvases, two unless a tool says otherwise. The same every time they are looked at. */
@@ -311,11 +371,12 @@ export class Campaign {
       const n = this.layout(second).cells.length, full = p.rows * p.cols, ratio = n / full;
       second.goal = Math.round((p.goal * ratio * SPECIAL_GOAL) / 500) * 500;
       second.secs = second.split === 'outside' ? [p.secs[0] + 10, p.secs[1] + 10, p.secs[2]] : (p.secs.map((s) => Math.max(30, Math.round((s * ratio) / 5) * 5)) as [number, number, number]);
-      const mine = new Set(this.run.curios);
       delete second.prizes;
-      second.reward = { kind: 'curios', ids: shuffled([...CURIOS, ...EYES].filter((c) => !mine.has(c.id) && this.fits(c.subject) && this.schooled(c)), rng).slice(0, 2).map((c) => c.id) };
+      second.reward = { kind: 'curios', ids: this.rareTools(rng) };
     }
-    const list = [normal(0), second, ...(doors > 2 ? [normal(2)] : [])];
+    const first = normal(0), kind = this.kindAt();
+    if (kind) this.dress(first, kind, p);
+    const list = [first, second, ...(doors > 2 ? [normal(2)] : [])];
     return shuffled(list, rng);
   }
   /** How much the canvases show before one is chosen: 0 covered, 1 in grey, 2 in colour, 3 in colour with the prize to choose. */
@@ -364,6 +425,7 @@ export class Campaign {
   news(on: ReadonlySet<TwistId>, i = this.index): string[] {
     return [
       ...this.wayNews(i),
+      ...(i === this.index && this.phase === 'level' && this.canvas?.kind ? [KIND_NEWS[this.canvas.kind]] : []),
       ...(i === TAUGHT.splash ? ['New: placing a 2×2 block makes a Splash'] : []),
       ...(i === TAUGHT.swatch ? ['New: placing 5 or more at once makes a Swatch'] : []),
       ...(on.has('commission') && i === IDEA_FROM.commission ? ['New: a patron may ask for a commission on one of the canvases'] : []),
@@ -479,7 +541,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, ...(this.ways ? { ways: true } : {}), ...(this.schools ? { schools: this.schools } : {}), bosses: this.bosses.map((b) => b.id), ...(this.forTwo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id), ...(this.acts.length ? { pair: this.acts } : {}), ...(this.duo ? { together: true } : {}) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, ...(this.ways ? { ways: true } : {}), ...(this.schools ? { schools: this.schools } : {}), ...(this.canvasKinds.length ? { kinds: this.canvasKinds } : {}), bosses: this.bosses.map((b) => b.id), ...(this.forTwo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id), ...(this.acts.length ? { pair: this.acts } : {}), ...(this.duo ? { together: true } : {}) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -518,6 +580,8 @@ export class Campaign {
       if (isStart(copy.start)) { c.start = copy.start; c.run.toolSlots += startOf(c.start)!.slots ?? 0; }
       c.ways = copy.ways === true;
       if (Array.isArray(copy.schools)) c.schools = copy.schools.filter((s) => (CURIO_SHELVES as readonly string[]).includes(s));
+      if (Array.isArray(copy.kinds)) c.canvasKinds = copy.kinds.filter(isCanvasKind);
+      if (copy.canvas && copy.canvas.kind !== undefined && !isCanvasKind(copy.canvas.kind)) delete copy.canvas.kind;
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0 });
       c.stand(); // after the index: in the Exhibition the way is the act's
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));

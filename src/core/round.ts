@@ -109,6 +109,8 @@ export interface RoundSpec { board: BoardSpec; time: number; target: number; cur
   resume?: Resume;
   /** Reaching the goal ends a painting in levels: what is left places itself. */
   settle?: boolean;
+  /** A Master copy (v0.111): supplies cannot be used. */
+  bare?: boolean;
   /** Help with look-alikes: 0 none, 1 (the usual) a drop on a look-alike's place goes back at no cost, 2 as well their places are outlined while one is held. */
   alike?: number;
   /** Seconds between pieces a helper paints in, never the last few of a level. */
@@ -1028,7 +1030,7 @@ export class Round {
 
   /** Uses a supply, as strong as its level. */
   use(id: string, level = 1): GameEvent[] | null {
-    if (this.over || this.between) return null;
+    if (this.over || this.between || this.spec.bare) return null;
     const loose = this.loose().filter((c) => !this.fake(c)), n = booster(id) ? powerOf(booster(id), level) : 0;
     switch (id) {
       case 'loupe': {

@@ -47,11 +47,14 @@ export const openingOf = (id: string): Opening | undefined => OPENINGS.find((o) 
 
 // ---- chosen (v0.109): after every campaign, choose what opens next, among the collections and the schools of the shop
 
-/** A thing opened by choice: a collection to play, or a school of tools in the campaign's shop. */
-export interface Choosable { id: string; kind: 'collection' | 'school'; key: string; name: string; text: string }
+/** A thing opened by choice: a collection to play, a school of tools in the campaign's shop, or a new kind of canvas on the doors (v0.111). */
+export interface Choosable { id: string; kind: 'collection' | 'school' | 'canvas'; key: string; name: string; text: string }
 export const CHOOSABLE: readonly Choosable[] = [
   ...COLLECTIONS.filter((c) => c.tag).map((c): Choosable => ({ id: `collection:${c.id}`, kind: 'collection', key: c.id, name: c.name, text: c.text })),
   ...CURIO_SHELVES.map((s): Choosable => ({ id: `school:${s}`, kind: 'school', key: s, name: SHELVES[s].name, text: SHELVES[s].text })),
+  { id: 'canvas:study', kind: 'canvas', key: 'study', name: 'The Study', text: 'A smaller canvas on shorter clocks, with coins for its prize' },
+  { id: 'canvas:copy', kind: 'canvas', key: 'copy', name: 'The Master copy', text: 'No supplies and no helps, with a tool for its prize' },
+  { id: 'canvas:under', kind: 'canvas', key: 'under', name: 'The Underpainting', text: 'Pieces painted in for you as each level starts' },
 ];
 export const choosableOf = (id: string): Choosable | undefined => CHOOSABLE.find((c) => c.id === id);
 /** Open from the start for a new player: the whole gallery and two collections, and the four schools the shop has from the first painting. */
@@ -70,7 +73,11 @@ export const schoolsOpen = (opened: Opened): ShelfId[] | null => (opened === 'al
 
 /** What is open: everything, for players from before, or the ids opened so far (with STARTING always). */
 export type Opened = 'all' | readonly string[];
-export const isOpened = (id: string, opened: Opened): boolean => opened === 'all' || opened.includes(id) || STARTING.includes(id) || (!openingOf(id) && !choosableOf(id));
+/** A new kind of canvas (v0.111) opens only by choice, for players from before too: 'all' does not hold them. */
+export const isCanvasId = (id: string): boolean => id.startsWith('canvas:');
+export const isOpened = (id: string, opened: Opened): boolean => (isCanvasId(id) ? opened !== 'all' && opened.includes(id) : opened === 'all' || opened.includes(id) || STARTING.includes(id) || (!openingOf(id) && !choosableOf(id)));
+/** Everything a player from before has open, as a list, with the canvases they have chosen since. */
+export const allBut = (canvases: readonly string[]): string[] => [...OPENINGS.map((o) => o.id), ...CHOOSABLE.filter((c) => !isCanvasId(c.id)).map((c) => c.id), ...canvases.filter(isCanvasId)];
 /** Ready to open now: not yet open, and one of its routes done. */
 export const ready = (d: Deeds, opened: Opened): Opening[] => OPENINGS.filter((o) => !isOpened(o.id, opened) && o.routes.some((r) => r.count(d) >= r.need));
 

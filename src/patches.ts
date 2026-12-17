@@ -3,6 +3,15 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.111', date: '17 December 2026', title: 'New canvases on the doors',
+    notes: [
+      'Three new kinds of canvas can be behind a door. The Study: a row and a column fewer, on shorter clocks, with $5 for its prize. The Master copy: no supplies and no helps, with one of two tools you do not have for its prize. The Underpainting: 3 pieces painted in for you as each level starts.',
+      'Each opens by choice at a campaign’s end, like the collections and schools. Played before? Everything else is open already: the three new canvases are what you choose among now.',
+      'Once open, one of the doors is now and then one of them, from the second painting on, for one player and never on a boss. The others are plain canvases, as before.',
+      'Each kind brings its lesson in pictures the first time you choose it, and keeps it on the pause card. On a Master copy your supplies are greyed out and wait for the next painting.',
+    ],
+  },
+  {
     version: 'v0.110', date: '17 December 2026', title: 'Painters open by what you do',
     notes: [
       'Every preset but the Apprentice now opens one of two ways: its tools kept in your paintbox, as before, or a deed in the way it plays. The Mosaicist: place a group of 6 joined pieces. The Miniaturist: hang 3 paintings with no mistakes. The Watercolourist: finish a level with 30 seconds left. The Restorer: hang 5 paintings. The Framer: hang 5 paintings in gold. The Copyist: hang a painting at Step 3. The Action Painter: beat 5 bosses.',

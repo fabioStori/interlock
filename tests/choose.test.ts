@@ -37,7 +37,8 @@ describe('choose what opens next (v0.109): the things', () => {
     const allButOne = CHOOSABLE.filter((c) => c.id !== 'school:frame').map((c) => c.id);
     expect(offerOf(allButOne, 3)).toEqual(['school:frame']);
     expect(offerOf(CHOOSABLE.map((c) => c.id), 3)).toEqual([]);
-    expect(offerOf('all', 3)).toEqual([]);
+    // a player from before has everything open but the new kinds of canvas (v0.111)
+    expect(offerOf('all', 3).sort()).toEqual(['canvas:copy', 'canvas:study', 'canvas:under']);
   });
   it('a win gives two choices, any other end one', () => {
     expect(choicesFor(true)).toBe(2);
@@ -108,10 +109,11 @@ describe('the choice, kept in storage', () => {
     expect(more.ids.slice(0, 3)).toEqual(won.ids);
     expect(new Set(more.ids).size).toBe(5);
   });
-  it('players from before have nothing to choose; collections played before v0.109 stay open', async () => {
+  it('players from before choose only among the new kinds of canvas (v0.111); collections played before v0.109 stay open', async () => {
     const s = await import('../src/store');
     localStorage.setItem('interlock.opened', '"all"');
-    expect(s.offerAfter(5, true)).toBeNull();
+    expect(s.offerAfter(5, true)!.ids.every((id) => id.startsWith('canvas:'))).toBe(true);
+    localStorage.removeItem('interlock.offer');
     localStorage.setItem('interlock.opened', '[]');
     localStorage.setItem('interlock.past', JSON.stringify([{ day: '2026-12-17', collection: 'monet', begun: 'bare', rules: 'Step 0', score: 1, reached: 3, won: false, tools: [] }]));
     expect(isOpened('collection:monet', s.openedNow())).toBe(true);

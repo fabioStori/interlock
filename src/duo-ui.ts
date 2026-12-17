@@ -544,9 +544,9 @@ export class DuoUi {
     const picture = extra.picture, levels = c.levels(x, picture.colors), time = ask.whole('time', 1, 9999);
     if (time) for (const l of levels) l.time = time;
     const spec: RoundSpec = {
-      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks: c.marks(x), ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...extra.spec,
+      board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks: c.marks(x), ...(x.cut ? { cut: x.cut } : {}) }, alike: c.helps.alike, ...(c.bare ? { bare: true } : {}), ...extra.spec,
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo,
-      levels, settle: true, kinds: c.kinds(), ...duoRules(this.at(), layout), ...(c.startMods() ? { start: c.startMods() } : {}), ...(c.resume ? { resume: c.resume } : {}),
+      levels, settle: true, kinds: c.kinds(), ...duoRules(this.at(), layout), ...(c.paintMods() ? { start: c.paintMods() } : {}), ...(c.resume ? { resume: c.resume } : {}),
     };
     // Both tables play the spec as it was sent; the run's own lists go in, as they do for one player.
     const packed = packSpec(spec), mine = unpackSpec(packed);

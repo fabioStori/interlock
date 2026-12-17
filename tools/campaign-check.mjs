@@ -43,7 +43,7 @@ const looksFor = (n, rng) => { const sky = .05 + rng() * .3; return Array.from({
 export function paint(camp, canvas, sk, rng, curios, boosters) {
   const layout = camp.layout(canvas), n = layout.rows * layout.cols, rand = () => Math.floor(rng() * 2 ** 24);
   const board = { rows: layout.rows, cols: layout.cols, seed: rand(), layout, cut: canvas.cut, looks: looksFor(n, rng) };
-  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, settle: camp.deals, curios, polish: camp.run.polish, alike: camp.rules.alike, helper: camp.rules.helper, gift: camp.rules.gift, boss: camp.boss()?.id ?? null, ...(camp.rulesAt() ? { rules: camp.rulesAt(), by: camp.ahead()?.by } : {}), memo: camp.deals ? camp.run.memo : {}, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap, kinds: camp.kinds(), ...(camp.startMods() ? { start: camp.startMods() } : {}) });
+  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, settle: camp.deals, curios, polish: camp.run.polish, alike: camp.helps.alike, helper: camp.helps.helper, gift: camp.helps.gift, ...(camp.bare ? { bare: true } : {}), boss: camp.boss()?.id ?? null, ...(camp.rulesAt() ? { rules: camp.rulesAt(), by: camp.ahead()?.by } : {}), memo: camp.deals ? camp.run.memo : {}, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap, kinds: camp.kinds(), ...(camp.paintMods() ? { start: camp.paintMods() } : {}) });
   if (!camp.deals) boosters = [...boosters]; let done = 0, used = 0;
   for (;;) { const t0 = r.clock; bot(r, sk, rng, boosters); if ([...r.active].every((p) => r.table.clusterOf(p).locked)) done++; used += t0 - r.clock; if (r.over) break; r.patch(); r.nextLevel(); }
   return { score: r.score, done, used, round: r };
@@ -58,12 +58,17 @@ export function whole(seed, sk, rules) {
   const camp = new Campaign(seed, ART, PACKED, rules, process.env.COLLECTION ?? 'all'), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
   if (process.env.LEVELS) camp.levelCount = +process.env.LEVELS; // to try fewer levels: LEVELS=1
   if (process.env.START) camp.useStart(process.env.START); // to try a start: START=mosaicist
+  if (process.env.CANVAS) { camp.canvasKinds = [process.env.CANVAS]; camp.kindChance = 1; } // to try a kind of canvas whenever it can be: CANVAS=study
   for (const k of [1, 2, 3]) if (process.env['BOSS' + k]) camp.bosses[k - 1] = bossOf(process.env['BOSS' + k]); // to try a boss: BOSS2=forger (BOSS1 and BOSS3 too)
   const want = (o) => (o.kind === 'curio' ? (LIKED.includes(o.id) ? 2 : 1) : 0);
   for (let g = 0; camp.phase !== 'done' && g < 40; g++) {
-    if (camp.phase === 'choice') { const two = camp.choices(); camp.choose(two.find((c) => !c.special) ?? two[0]); }
+    let offered = false;
+    if (camp.phase === 'choice') { const two = camp.choices(); offered = two.some((c) => c.kind); const kind = two.find((c) => c.kind), other = two.find((c) => c !== kind && !c.special);
+      // PLAIN=1: the door a kind was made from, left plain (its cut and painting, the plain goal, clocks and prize), for a like-for-like check
+      const pick = kind && process.env.PLAIN && other ? { ...kind, kind: undefined, goal: other.goal, secs: [...other.secs], reward: other.reward } : kind;
+      camp.choose(pick ?? two.find((c) => !c.special) ?? two[0]); }
     const index = camp.index, o = paint(camp, camp.canvas, sk, rng, run.curios, run.boosters), end = camp.finish(o.round);
-    log.push({ index, met: end.met, ratio: o.score / camp.canvas.goal, done: o.done, early: end.met && o.round.level < 2 });
+    log.push({ index, kind: camp.canvas.kind, offered, met: end.met, ratio: o.score / camp.canvas.goal, done: o.done, early: end.met && o.round.level < 2 });
     if (camp.phase !== 'shop') break;
     if (camp.gift.length) camp.take(camp.gift[0]);
     for (let turn = 0; turn < 3; turn++) {

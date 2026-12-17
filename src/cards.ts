@@ -1,5 +1,5 @@
 // What the cards say. Pure text: main.ts, campaign-ui.ts and custom-ui.ts wire the buttons.
-import { ACT_ENDS, STANDARD, START_BOOSTERS, type Art, type Campaign, type Canvas, type Outcome, type Reward } from './core/campaign';
+import { ACT_ENDS, STANDARD, START_BOOSTERS, type Art, type Campaign, type Canvas, type CanvasKind, type Outcome, type Reward } from './core/campaign';
 import { COLLECTIONS, collection, EXHIBITION, EXHIBITION_OPENS, exhibitionOpen, paintingsIn, themedWon, type Collection } from './core/collections';
 import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custom';
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
@@ -149,6 +149,14 @@ function ownPackHtml(chosen: BeginWith, points: number | false, won = ''): strin
 /** Presets the tools chosen would open, each shown as it opens. */
 /** Ways to play that opened just now (v0.107), each with what it is and where it is. */
 export const openedHtml = (list: readonly Opening[]): string => list.map((o) => `<div class="unlock big opened"><span class="way-mark" aria-hidden="true">${WAY_ICONS[o.id]}</span><div><b>Opens: ${esc(o.name)}</b><span>${esc(o.what)}. It is on the menu now.</span></div></div>`).join('');
+/** A new kind of canvas, drawn small: a Study smaller, a Master copy with its painting, an Underpainting with pieces in. */
+const canvasMark = (k: CanvasKind): string => {
+  const frame = (x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="#f4ecd8" stroke="#c9962b" stroke-width="3"/>`;
+  const body = k === 'study' ? frame(10, 10, 20, 20)
+    : k === 'copy' ? frame(4, 6, 32, 28) + '<rect x="6" y="8" width="28" height="13" fill="#8db9dc"/><rect x="6" y="21" width="28" height="11" fill="#d8b27a"/><circle cx="27" cy="13" r="3" fill="#f6e27a"/>'
+      : frame(4, 6, 32, 28) + '<rect x="6" y="8" width="9" height="8" fill="#d8b27a"/><rect x="24" y="16" width="9" height="8" fill="#d8b27a"/><rect x="12" y="24" width="9" height="8" fill="#d8b27a"/>';
+  return `<svg viewBox="0 0 40 40" aria-hidden="true">${body}</svg>`;
+};
 /** After a campaign, won or lost: choose what opens next (v0.109). Tiles like the setup's collections; a chosen one says it is open. */
 export function chooseHtml(o: OpenChoice, art: readonly Art[], base: string, hung: Record<string, Frame>, title: 'h2' | 'h3' = 'h3'): string {
   const tile = (id: string) => {
@@ -158,6 +166,9 @@ export function chooseHtml(o: OpenChoice, art: readonly Art[], base: string, hun
       const list = paintingsIn(c.key, art).map((i) => art[i]!), face = list.find((a) => hung[a.id]) ?? list[0];
       pic = face ? `<img src="${base}${face.file}" alt="" loading="lazy">` : '';
       more = `${plural(list.length, 'painting')}${traitOf(c.key) ? `, played its own way: ${traitOf(c.key)!.name}` : ''}`;
+    } else if (c.kind === 'canvas') {
+      pic = `<span class="school-mark canvas-mark">${canvasMark(c.key as CanvasKind)}</span>`;
+      more = 'Now and then on a door, from painting 2, for one player';
     } else {
       pic = `<span class="school-mark">${shelfIcon(c.key as ShelfId)}</span>`;
       // the tools it adds: not pairings, not already sold on a shelf that is open
@@ -172,9 +183,9 @@ export function chooseHtml(o: OpenChoice, art: readonly Art[], base: string, hun
   return `<section class="choose-open" data-title="${title}" aria-label="Choose what opens next"><${title}>${head}</${title}><div class="stocks">${o.ids.map(tile).join('')}</div></section>`;
 }
 /** A row of Your progress (v0.109): a choice still waiting, or what is left to open by choice. Empty once all is open. */
-export function chooseRowHtml(waiting: boolean, collections: number, schools: number): string {
-  if (!waiting && !collections && !schools) return '';
-  const left = [collections ? plural(collections, 'collection') : '', schools ? plural(schools, 'school') : ''].filter(Boolean).join(' and ');
+export function chooseRowHtml(waiting: boolean, collections: number, schools: number, canvases = 0): string {
+  if (!waiting && !collections && !schools && !canvases) return '';
+  const left = list([collections ? plural(collections, 'collection') : '', schools ? plural(schools, 'school') : '', canvases ? plural(canvases, 'kind') + ' of canvas' : ''].filter(Boolean));
   if (waiting) return '<li class="choose-row waiting"><button class="quiet" id="choose-open">Choose what opens next</button></li>';
   return `<li class="choose-row"><b>Choose what opens next</b> <span>After each campaign, won or lost: ${left} still closed</span></li>`;
 }
@@ -286,6 +297,8 @@ const samePrize = (a: Reward, b: Reward): boolean => JSON.stringify(a) === JSON.
 /** The prize a canvas gives, with the one chosen for it if any. */
 export const prizeOf = (x: Canvas, pick?: number): Reward => (pick === undefined ? x.reward : x.prizes?.[pick] ?? x.reward);
 
+/** A new kind of canvas on a door, in a line (v0.111). */
+export const KIND_LINE: Record<CanvasKind, string> = { study: 'A Study: smaller, on shorter clocks', copy: 'A Master copy: no supplies, no helps', under: 'An Underpainting: pieces painted in for you' };
 /** The canvases to choose from. Under cloths, unless an Infrared Camera shows them: in grey, in colour, then with the prize to choose too (`picks`, where the screen allows it). */
 export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, boss = c.boss(), picks: readonly (number | undefined)[] | null = null): string {
   const needs = SUBJECTS.filter((s) => c.run.curios.some((id) => curio(id).subject === s));
@@ -296,7 +309,8 @@ export function choiceHtml(c: Campaign, pair: readonly Canvas[], base: string, b
     const a = c.art[x.art]!, sees = c.seeing, choosing = !!picks && sees >= 3 && !!x.prizes?.length;
     const at = choosing ? picks![i] ?? x.prizes!.findIndex((r) => samePrize(r, x.reward)) : -1;
     const look = sees ? `<img class="covered seen${sees < 2 ? ' grey' : ''}" src="${base}${a.file}" alt="">` : covered(l);
-    const door = `<button class="door ${x.special ? 'special' : ''}" data-door="${i}">${look}<b>${esc(sees ? a.title : a.subject)}</b>${x.special ? '<em class="odd">Special canvas: a harder goal, a tool for a prize</em>' : ''}<span>${kind}, ${l.cells.length} pieces${cut}</span>
+    const odd = x.special ? 'Special canvas: a harder goal, a tool for a prize' : x.kind ? KIND_LINE[x.kind] : '';
+    const door = `<button class="door ${odd ? 'special' : ''}" data-door="${i}"${x.kind ? ` data-kind="${x.kind}"` : ''}>${look}<b>${esc(sees ? a.title : a.subject)}</b>${odd ? `<em class="odd">${odd}</em>` : ''}<span>${kind}, ${l.cells.length} pieces${cut}</span>
       <small>${sizes.map((n, k) => `${n} in ${c.levelSecs(x)[k]}s`).join(' · ')}</small><span class="goal">Goal ${num(x.goal)}</span>${eyes}<span class="prize"><small>${choosing ? 'Prize you chose, if you reach the goal' : 'Prize if you reach the goal'}</small><span>${prizeText(choosing ? prizeOf(x, at) : x.reward)}</span></span></button>`;
     if (!choosing) return door;
     return `<div class="door-col">${door}<div class="prize-picks" role="group" aria-label="Its prize">${x.prizes!.map((r, k) => `<button class="prize-pick" data-prize="${i}:${k}" aria-pressed="${k === at}">${prizeShort(r)}</button>`).join('')}</div></div>`;
