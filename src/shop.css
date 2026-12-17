@@ -308,13 +308,26 @@ body.phone .next-steps { font-size: calc(12.5px * var(--ts, 1)); margin: -2px au
 .next-steps .link { font: inherit; color: var(--head); font-size: calc(11.5px * var(--ts, 1)); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-right: 6px; padding: 0; text-underline-offset: 3px; }
 /* A finger needs 44 px: on a touch screen each word is a button that tall, so the rows stand apart. */
 @media (pointer: coarse) {
-  .next-steps { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 8px; text-align: left; }
+  .next-steps { display: grid; grid-template-columns: fit-content(45%) 1fr; column-gap: 10px; row-gap: 8px; text-align: left; }
   .next-steps li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
   .next-steps li > :first-child { justify-self: stretch; margin-right: 0; }
   /* the game's quiet button, all three as wide as the widest; the Ladder beside them is a plain label */
   .next-steps .link { min-height: 44px; min-width: 44px; padding: 0 12px; background: var(--quiet); color: var(--quiet-text); border-radius: var(--radius); box-shadow: inset 0 0 0 1px #0000001f; text-decoration: none;
     font-size: calc(14px * var(--ts, 1)); font-weight: 600; letter-spacing: 0; text-transform: none; }
   .next-steps li > b { text-align: center; }
+  /* a choice waiting is one wide row, first: its button centred */
+  .next-steps li.choose-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; text-align: center; }
+  .next-steps li.choose-row .quiet { min-height: 44px; }
+  .next-steps li.choose-row.waiting { order: -1; }
+}
+/* A short touch screen (a small phone, a phone sideways): the rows closer, so Your progress fits without a scroll. */
+@media (pointer: coarse) and (max-height: 700px) {
+  .next-steps { row-gap: 4px; margin-bottom: 4px; grid-template-columns: fit-content(40%) 1fr; column-gap: 8px; }
+  .next-steps .link { padding: 0 8px; }
+  .next-steps li { line-height: 1.25; }
+  .camp-panel .route { margin-top: 0; margin-bottom: 2px; }
+  #card .camp-panel:has(.next-steps) { padding-bottom: 6px; margin-bottom: 6px; }
+  #card:has(> .camp-panel .next-steps) > h2 { margin-top: 0; margin-bottom: 4px; }
 }
 .prefs-paused { margin: -2px 0 8px; text-align: left; font-size: calc(14px * var(--ts, 1)); opacity: .8; }
 .book-count { text-align: center; margin: 0 0 4px; }
@@ -399,11 +412,32 @@ body.phone details.lessons .sheet-box { padding: 12px 12px 10px; }
 .next-steps .next-one { display: block; }
 .next-steps .next-one b { color: inherit; font-size: inherit; letter-spacing: 0; text-transform: none; margin: 0; }
 @media (max-height: 700px) { .next-steps .next-one + .next-one, .camp-blurb { display: none; } }
+.next-steps .choose-row.waiting { text-align: center; margin-bottom: 4px; }
+/* what is left to open by choice: a short screen shows it only when a choice is waiting */
+@media (max-height: 700px) { .next-steps .choose-row:not(.waiting) { display: none; } }
 .way-mark { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--inset); color: var(--head); }
 .way-mark svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .unlock.big .way-mark { display: grid; width: 64px; height: 64px; background: var(--panel); }
 .unlock.big .way-mark svg { width: 34px; height: 34px; }
 /* each collection's way (v0.108): named on its chip, told in full above the collections and on the pause card */
 .stock.theme small.way { font-weight: 600; color: var(--head); opacity: 1; }
+/* v0.109: a collection still closed is a pale, dashed note, not a button (DESIGN-RULES §2e) */
+.stock.theme.closed { background: transparent; box-shadow: none; border: 1.5px dashed color-mix(in srgb, var(--ink) 40%, transparent); cursor: default; }
+.stock.theme.closed img { filter: grayscale(.85) opacity(.55); border-color: color-mix(in srgb, var(--ink) 25%, transparent); }
+.stock.theme.closed b, .stock.theme.closed small:not(.way) { opacity: .7; }
+.stock.theme.closed small.way { font-weight: 500; color: var(--ink); opacity: .85; }
+.new-mark { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--head); color: var(--paper, #fff); font: 700 calc(10px * var(--ts, 1))/1.6 var(--font, sans-serif); letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; font-style: normal; }
+/* Choose what opens next: three tiles like the setup's collections; a school shows its mark where a collection shows a painting */
+.choose-open { margin: 12px auto 4px; max-width: 900px; }
+.choose-open h3 { margin: 0 0 6px; }
+.choose-open h3 small { white-space: nowrap; }
+.choose-open h2 { margin: 0 0 8px; }
+.choose-open h2 small { display: block; font-size: calc(15px * var(--ts, 1)); font-weight: 400; color: var(--ink); }
+.choose-open .stock { justify-content: flex-start; }
+.choose-open .stock > span:last-child { flex: 1; }
+.choose-open .stocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.choose-open .stock > span.school-mark { width: 76px; height: 60px; flex: none; display: grid; place-items: center; }
+.choose-open .school-mark .tile { width: 52px; height: 52px; }
+.choose-open .stock.chosen small.count { font-weight: 700; color: var(--go); opacity: 1; }
 #card p.way-line { width: 100%; max-width: none; box-sizing: border-box; text-wrap: pretty; margin: 4px 0 10px; padding: 8px 12px; border-radius: var(--radius); background: var(--inset); text-align: left; font-size: calc(14px * var(--ts, 1)); line-height: 1.35; }
 .way-line b { color: var(--head); }

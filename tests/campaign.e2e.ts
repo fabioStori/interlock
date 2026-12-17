@@ -586,7 +586,7 @@ test('presets: the Apprentice open, the rest locked until their tools are kept; 
   expect(await page.locator('[data-start]:disabled').count()).toBe(8);
   await expect(page.locator('[data-start="apprentice"]')).toBeEnabled();
   await expect(page.locator('[data-start="custom"]')).toBeDisabled();
-  expect(await page.locator('[data-start="copyist"]').textContent()).toContain('Keep Face Eye and Colour Eye in your paintbox');
+  expect(await page.locator('[data-start="copyist"]').textContent()).toContain('Opens: keep Face Eye and Colour Eye in your paintbox');
   await page.evaluate(() => localStorage.setItem('interlock.paintbox', JSON.stringify(['glue', 'block'])));
   await page.goto('/?seed=7');
   await page.waitForFunction(() => '__game' in window);

@@ -10,6 +10,7 @@ import { collection } from './core/collections';
 import { difficultyOf, stepName } from './core/difficulty';
 import { awards, CHALLENGE_NAMES, challengeLines, challengeNames, creditLine, type DuoAt, DEFAULT_NAMES, DUO_TWISTS, duoRules, PLAYER_CSS, roleLines, swappable } from './core/duo';
 import { lessonHtml, lessonsAt, nameTag, newRules, tagged, type Fresh } from './duo-lessons';
+import { bindChoice, choiceAfter } from './opens-ui';
 import { booster, curio, SHELVES, type Boss, type ShelfId } from './core/items';
 import type { Commission } from './core/mix';
 import { Round, type LevelEnd, type RoundSpec, type RoundSnap } from './core/round';
@@ -725,8 +726,9 @@ export class DuoUi {
       ? `${plural(met.length, 'painting')} hung, ${gold} in gold frames. Campaign score ${num(c.score)}.`
       : `${num(o.score)} of ${num(goal)}: the goal was missed, so the campaign ends at painting ${c.index + 1} of ${STANDARD.length}, with a score of ${num(c.score)}.`;
     if (o.won) sounds.target();
-    this.host.card(`<h2>${o.won ? 'The gallery is complete!' : `${num(Math.max(1, goal - o.score))} short`}</h2>${routeHtml(c)}<p>${text}</p>${advice ? tipHtml(advice) : ''}${told}${wall}${counts}${openedHtml(openNow())}
+    this.host.card(`<h2>${o.won ? 'The gallery is complete!' : `${num(Math.max(1, goal - o.score))} short`}</h2>${routeHtml(c)}<p>${text}</p>${advice ? tipHtml(advice) : ''}${told}${wall}${counts}${openedHtml(openNow())}${choiceAfter(c.seed, o.won, this.host.art, this.host.base)}
       <div class="row"><button class="big-btn" id="home">Menu</button></div>`);
+    bindChoice($('card'), this.host.art, this.host.base);
     $('home').onclick = () => this.leave();
     $('home').focus();
   }

@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.109', date: '17 December 2026', title: 'Choose what opens next',
+    notes: [
+      'Every campaign you end, won or lost, now offers three things still closed: choose one to open, or two after a win. Each is a collection, with its own way of playing, or a school of tools for the campaign’s shop.',
+      'A new player begins with the whole gallery, Waters and Gold, and four schools in the campaign’s shop: Mosaic, Pointillism, Alla prima and Studio. The other collections say how they open, and open one choice at a time.',
+      'A choice you leave waits on Your progress. Arcade, the daily and Custom still have every tool.',
+      'Played before? Everything stays open, as it was; a collection you have played stays open too.',
+      'Presets still closed now say how they open ("Opens: keep … in your paintbox"), and which school must open first. On a small phone, Your progress fits without a scroll.',
+    ],
+  },
+  {
     version: 'v0.108', date: '17 December 2026', title: 'Each collection plays its own way',
     notes: [
       'Every collection now plays a little differently: a small give and a small take, from what its paintings are known for. Van Gogh’s thick paint pays bonus pieces more, Monet’s open air lets the flow last longer, the Old Masters’ slow glazes give longer clocks but fewer pieces in hand, Hokusai’s prints make the shop cheaper, and so on for all fifteen.',

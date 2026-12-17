@@ -4,7 +4,7 @@ import { atOf, beforeAt, encoreSeen, lessonHtml, markEncore, markSeen, rulesAt, 
 import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
 import { adviceFor, choiceHtml, openedHtml, wayHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, prizeOf, prizeText, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
-import { collection, EXHIBITION, exhibitionOpen, paintingsIn } from './core/collections';
+import { collection, COLLECTIONS, EXHIBITION, exhibitionOpen, paintingsIn } from './core/collections';
 import { dayKey } from './core/daily';
 import { difficultyOf } from './core/difficulty';
 import { pointsLine } from './core/progress';
@@ -19,8 +19,10 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import { stageWall } from './view/gallery-wall';
 import * as ask from './params';
-import { openNow, bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
+import { openNow, openedNow, canKeep, freshlyOpened, tried, bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
+import { bindChoice, choiceAfter } from './opens-ui';
+import { isOpened, schoolsOpen } from './core/opens';
 import { loadImage, preparePicture, type Picture } from './view/picture';
 import type { TableView } from './view/table';
 import type { LookId } from './view/looks';
@@ -114,13 +116,16 @@ export class CampaignUi {
     const owned = paintbox(), have = progress(), asked = ask.curiosAsked(CURIO_SLOTS);
     const packs = !asked && canPack();
     let choice = lastChoice();
+    // what is open (v0.109): a collection still closed cannot be chosen, and the shop keeps to the schools open now
+    const now = openedNow(), shut = COLLECTIONS.filter((x) => !isOpened(`collection:${x.id}`, now)).map((x) => x.id);
+    if (shut.includes(choice.collection)) choice = { ...choice, collection: COLLECTIONS[0]!.id };
     const rules = () => choiceRules(choice);
     const start = (pack: Pack) => {
       const c = intro ? new Campaign(seed, this.host.art, pack, rules(), choice.collection) : new Campaign(seed, this.host.art, pack);
       if (intro && choice.collection === EXHIBITION.id && exhibitionOpen(wonIn())) c.useRooms(drawRooms(wonIn(), seed, this.host.art));
       if (intro && isStart(choice.start)) c.useStart(choice.start);
       if (intro && choice.start === 'custom') c.packed = true;
-      if (intro) markBefore();
+      if (intro) { markBefore(); c.schools = schoolsOpen(now); tried(`collection:${c.collection}`); }
       if (intro) c.levelCount = choice.levels;
       if (intro && choice.difficulty === 'studio') c.step = choice.step;
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
@@ -134,7 +139,7 @@ export class CampaignUi {
     let first = true, open = newcomer();
     const sample = new Campaign(seed, this.host.art), hung = gallery();
     // A preset, or the paintbox (Custom), never both.
-    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn(), top: topStep(), best: bestSteps() };
+    const begin = { open: openPresets().map((s) => s.id), owned, fresh: newPresets(), points: packs ? budget(have) : false as const, won: wonIn(), top: topStep(), best: bestSteps(), closed: shut, canKeep, newly: freshlyOpened().filter((id) => id.startsWith('collection:')).map((id) => id.slice(11)) };
     const draw = (focus = '') => {
       sample.levelCount = choice.levels;
       const html = setupHtml(sample, choice, hung, this.host.base, begin, open);
@@ -383,7 +388,8 @@ export class CampaignUi {
       const was = openPresets().map((s) => s.id), opens = () => { $('opens').innerHTML = opensHtml(openPresets(keptOpen(), paintbox()).filter((s) => !was.includes(s.id))); };
       keep([...before, ...chosen]);
       const tracks = this.tracks(o.won); // the campaign is counted first, so what its end opens is told on this card
-      host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice, told, tracks, openedHtml(openNow())));
+      host.card(overHtml(c, o, goal, unlock, host.base, { from, chosen, n }, advice, told, tracks, openedHtml(openNow()) + choiceAfter(c.seed, o.won, host.art, host.base)));
+      bindChoice($('card'), host.art, host.base);
       if (o.won && this.wall) $('card').querySelector('h1, h2')?.insertAdjacentHTML('afterend', `<figure class="abyme"><img src="${snapshot(this.picture!, this.round!)}" alt="Your campaign, on one wall"></figure>`);
       const buttons = [...$('card').querySelectorAll<HTMLElement>('[data-keep]')];
       if (buttons.length) opens();

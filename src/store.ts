@@ -4,10 +4,10 @@ import type { RoundSnap } from './core/round';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
 import { isDifficulty, MASTER_STEP, rulesOf, stepRules, TOP_STEP, type DifficultyId, type Rules } from './core/difficulty';
-import { curio } from './core/items';
+import { curio, shelvesOf } from './core/items';
 import type { Progress } from './core/paintbox';
 import { addPast, before, readBefore, readPast, type Before, type Past } from './core/progress';
-import { readOpened, ready, type Deeds, type Opened, type Opening } from './core/opens';
+import { CHOOSABLE, choicesFor, choosableOf, isOpened, offerOf, readOpened, ready, schoolsOpen, type Deeds, type Opened, type Opening } from './core/opens';
 import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
@@ -230,6 +230,62 @@ export function openNow(): Opening[] {
 /** Opened and not yet tried: the menu marks them New. */
 export const freshlyOpened = (): string[] => { const v = stored<unknown>(OPENED_NEW, []); return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : []; };
 export const tried = (id: string): void => { const f = freshlyOpened(); if (f.includes(id)) store(OPENED_NEW, f.filter((x) => x !== id)); };
+
+// ---- choose what opens next (v0.109)
+const OFFER = 'interlock.offer', KEPT_PLAYED = 'interlock.opened-played';
+/** The choice a campaign's end gave: what it offers, how many may still be chosen, and what was. `from` is the campaign's seed, so one end gives one choice. */
+export interface OpenChoice { from: number; ids: string[]; left: number; chosen: string[] }
+const readOffer = (): OpenChoice | null => {
+  const v = stored<Partial<OpenChoice> | null>(OFFER, null);
+  if (!v || typeof v.from !== 'number' || !Array.isArray(v.ids) || typeof v.left !== 'number') return null;
+  const ids = v.ids.filter((id): id is string => typeof id === 'string' && !!choosableOf(id));
+  return { from: v.from, ids, left: Math.max(0, Math.min(ids.length, Math.round(v.left))), chosen: Array.isArray(v.chosen) ? v.chosen.filter((id): id is string => ids.includes(id)) : [] };
+};
+/** What is open now, with every collection already played here kept open (for players who began between v0.107 and v0.109: nothing earned is taken away). */
+export function openedNow(): Opened {
+  const was = opened();
+  if (was === 'all' || stored<boolean>(KEPT_PLAYED, false)) return was;
+  const played = [...pastCampaigns().map((p) => p.collection), readSave()?.collection, ...wonIn()].map((id) => `collection:${id}`).filter((id) => choosableOf(id) && !isOpened(id, was));
+  const now = [...was, ...new Set(played)];
+  store(OPENED, now); store(KEPT_PLAYED, true);
+  return now;
+}
+/** The choice waiting, if any is left to make. */
+export const choiceWaiting = (): OpenChoice | null => { const o = readOffer(); return o && o.left > 0 && o.ids.some((id) => !o.chosen.includes(id)) ? o : null; };
+/** A campaign ended: its choice, made once per campaign. A choice still waiting gains this one's picks instead (at most all it offers). Null when nothing is closed. */
+export function offerAfter(seed: number, won: boolean): OpenChoice | null {
+  const was = openedNow(), now = readOffer();
+  if (was === 'all') return null;
+  if (now && now.from === seed) return now;
+  const waiting = choiceWaiting();
+  if (waiting) {
+    // its picks add up; past the tiles left, more closed things join it, so no pick is lost
+    const want = waiting.left + choicesFor(won), unchosen = waiting.ids.length - waiting.chosen.length;
+    const ids = want <= unchosen ? waiting.ids : [...waiting.ids, ...offerOf(was, seed, CHOOSABLE.length).filter((id) => !waiting.ids.includes(id)).slice(0, want - unchosen)];
+    const o = { ...waiting, ids, from: seed, left: Math.min(want, ids.length - waiting.chosen.length) };
+    store(OFFER, o);
+    return o;
+  }
+  const ids = offerOf(was, seed);
+  if (!ids.length) return null;
+  const o: OpenChoice = { from: seed, ids, left: Math.min(ids.length, choicesFor(won)), chosen: [] };
+  store(OFFER, o);
+  return o;
+}
+/** Opens one of the things offered; the offer as it stands after. */
+export function chooseOpen(id: string): OpenChoice | null {
+  const o = readOffer(), was = openedNow();
+  if (!o || o.left <= 0 || !o.ids.includes(id) || o.chosen.includes(id) || was === 'all') return o;
+  if (!isOpened(id, was)) store(OPENED, [...was, id]);
+  if (id.startsWith('collection:')) store(OPENED_NEW, [...freshlyOpened(), id]); // marked New on the setup until played
+  const after = { ...o, left: o.left - 1, chosen: [...o.chosen, id] };
+  store(OFFER, after);
+  return after;
+}
+/** The schools a new campaign's shop has; null for all. */
+export const shopSchools = () => schoolsOpen(openedNow());
+/** Whether a campaign's shop can offer this tool now: one of its schools is open. */
+export const canKeep = (tool: string): boolean => { const s = shopSchools(); return !s || shelvesOf(tool).some((x) => s.includes(x)); };
 
 /** Letters answered in the museum before it was put away (v0.106): their paintbox points are kept, since nothing earned is taken away. */
 const lettersAnswered = (): number => { const a = stored<{ letters?: { answered?: unknown } }>('interlock.museum2', {}).letters?.answered; return Array.isArray(a) ? a.length : 0; };

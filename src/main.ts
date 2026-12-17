@@ -3,7 +3,7 @@ import { Application, UPDATE_PRIORITY } from 'pixi.js';
 import { music, onTrack, trackLine, trackNow } from './audio/music';
 import { sounds, unlockAudio } from './audio/sounds';
 import { CampaignUi, sitting, type Begin, type Host, type Mode, type ShopOptions } from './campaign-ui';
-import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, boardHtml, looksHtml, nextOpenHtml, nextStepsHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
+import { adviceFor, arcadeIntroHtml, picksHtml, bookHtml, esc, galleryHtml, labelHtml, boardHtml, looksHtml, nextOpenHtml, nextStepsHtml, chooseHtml, chooseRowHtml, num, patchesHtml, plural, routeHtml, shopHtml, textOf, tipHtml, type Service } from './cards';
 import { difficultyOf, stepName } from './core/difficulty';
 import { budget } from './core/paintbox';
 import { nearestPreset } from './core/progress';
@@ -29,8 +29,9 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, deeds, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
-import { isOpened, nextToOpen, OPENINGS } from './core/opens';
+import { ARCADE_SKIP, BEST, canKeep, choiceWaiting, deeds, openedNow, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
+import { CHOOSABLE, isOpened, nextToOpen, OPENINGS } from './core/opens';
+import { bindChoice } from './opens-ui';
 import { Menu, type MenuWay } from './menu';
 import { MOST_POINTS } from './core/paintbox';
 import { TOP_STEP } from './core/difficulty';
@@ -723,7 +724,7 @@ async function main(): Promise<void> {
   /** Your progress: where the campaign stands, and the next step on each track (the paintbox, the gallery, the collections, the ladder). */
   function ledger(): void {
     const save = camp.saved(), owned = paintbox();
-    const steps = nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id)), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn(), topStep(), ladderClimbed(), nextOpenHtml(nextToOpen(deeds(), opened())));
+    const steps = nextStepsHtml(nearestPreset(owned, openPresets(keptOpen(), owned).map((s) => s.id), canKeep), budget(progress()), [Object.keys(gallery()).length, art.length], wonIn(), topStep(), ladderClimbed(), nextOpenHtml(nextToOpen(deeds(), opened())) + (choiceWaiting() ? '' : chooseRowHtml(false, ...closedCounts())), choiceWaiting() ? chooseRowHtml(true, 0, 0) : '');
     const where = save ? `Painting ${save.nextUp + 1} of ${STANDARD.length}, ${save.step !== null ? stepName(save.step) : difficultyOf(save.rules).name}` : `${STANDARD.length} paintings, 3 bosses, saved as you go`;
     card(`<h2>Your progress</h2><section class="camp-panel" aria-label="Campaign">${routeHtml(save)}<p${save ? '' : ' class="camp-blurb"'}>${where}</p>${steps}</section>
       <div class="row"><button class="quiet" id="home">Back</button>${save ? '<button class="quiet" id="fresh">New campaign</button>' : ''}<button class="big-btn" id="ledger-go">${save ? 'Continue the campaign' : 'Start the campaign'}</button></div>`);
@@ -741,7 +742,20 @@ async function main(): Promise<void> {
       $('back').onclick = ledger;
       $('back').focus({ preventScroll: true });
     });
+    document.getElementById('choose-open')?.addEventListener('click', () => {
+      const o = choiceWaiting();
+      if (!o) { ledger(); return; }
+      card(`${chooseHtml(o, art, base, gallery(), 'h2')}<div class="row"><button class="quiet" id="back">Back</button></div>`);
+      bindChoice($('card'), art, base);
+      $('back').onclick = ledger;
+      $('card').querySelector<HTMLElement>('[data-open-pick]:not([disabled])')?.focus({ preventScroll: true });
+    });
     $('ledger-go').focus({ preventScroll: true });
+  }
+  /** Collections and schools still closed, to be opened by choice. */
+  function closedCounts(): [number, number] {
+    const o = openedNow(), shut = CHOOSABLE.filter((c) => !isOpened(c.id, o));
+    return [shut.filter((c) => c.kind === 'collection').length, shut.filter((c) => c.kind === 'school').length];
   }
   /** The notices by the door: the patch notes, a copy of the play log to send, and the credits. */
   function patches(): void {

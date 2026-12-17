@@ -5,7 +5,7 @@ import { CUTS, makeRng, type CutStyle } from './cut.ts';
 import { TOP_STEP, USUAL, readRules, type Rules } from './difficulty.ts';
 /** On the ladder's step 7, the painting that brings the second boss's rule early, and how strongly. */
 export const EARLY_AT = 1, EARLY_STRENGTH = 0.6;
-import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, booster, bossOf, curio, BOOSTERS, bossesFor, encored, THEMED, type Boss, type BossRules, type Curio, type Mods, type ShelfId } from './items.ts';
+import { CHAIN_CAP, CURIOS, CURIO_SHELVES, EYES, gentle, PAIRS, SHELVES, shelvesOf, booster, bossOf, curio, BOOSTERS, bossesFor, encored, THEMED, type Boss, type BossRules, type Curio, type Mods, type ShelfId } from './items.ts';
 import { atScreen, CHALLENGES, drawActs, isChallenge, type Challenge, type DuoAt } from './duo.ts';
 import { TWISTS, type TwistId } from './twists.ts';
 import { makeLayout, MASKS, shapeLayout, type Layout, type Shape } from './layout.ts';
@@ -66,7 +66,7 @@ export interface Canvas { art: number; shape: Shape; split: 'fitted' | 'outside'
 export interface Hung { id: string; score: number; gold: boolean; /** The goal was met. */ met?: boolean }
 export type Phase = 'choice' | 'level' | 'shop' | 'done';
 export interface Save {
-  version: 1; /** Set from v0.108: the collections' ways apply. */ ways?: boolean; seed: number; index: number; phase: Phase; score: number; canvas: Canvas | null; resume: Resume | null;
+  version: 1; /** Set from v0.108: the collections' ways apply. */ ways?: boolean; /** The shop's schools, when not all (v0.109). */ schools?: ShelfId[]; seed: number; index: number; phase: Phase; score: number; canvas: Canvas | null; resume: Resume | null;
   coins: number; curios: string[]; boosters: string[]; memo: Record<string, number>; offers: Offer[]; shelves?: ShelfId[]; shelf?: ShelfId | null; rerollCost: number; rerolls: number; freeRerolls: number;
   gallery: Hung[]; used: number[]; won: boolean; gift: string[];
   polish?: Record<string, number>; strength?: Record<string, number>; extra?: number; guard?: number; lifted?: boolean;
@@ -215,6 +215,8 @@ export class Campaign {
   wayFrom(i = this.index): string { return this.rooms.length ? this.rooms[this.act(i)]! : this.collection; }
   /** False for a campaign saved before the collections had ways (v0.108): it goes on the way it began. */
   ways = true;
+  /** The shop's schools open when this campaign began (v0.109); null for all of them. */
+  schools: ShelfId[] | null = null;
   /** Hands the shop the rules the campaign adds for its whole length (its supplies and discount). */
   private stand(): void { this.run.standing = this.startMods(this.nextUp) ?? {}; }
   /** What the start and the collection add to every painting's rules. */
@@ -311,7 +313,7 @@ export class Campaign {
       second.secs = second.split === 'outside' ? [p.secs[0] + 10, p.secs[1] + 10, p.secs[2]] : (p.secs.map((s) => Math.max(30, Math.round((s * ratio) / 5) * 5)) as [number, number, number]);
       const mine = new Set(this.run.curios);
       delete second.prizes;
-      second.reward = { kind: 'curios', ids: shuffled([...CURIOS, ...EYES].filter((c) => !mine.has(c.id) && this.fits(c.subject)), rng).slice(0, 2).map((c) => c.id) };
+      second.reward = { kind: 'curios', ids: shuffled([...CURIOS, ...EYES].filter((c) => !mine.has(c.id) && this.fits(c.subject) && this.schooled(c)), rng).slice(0, 2).map((c) => c.id) };
     }
     const list = [normal(0), second, ...(doors > 2 ? [normal(2)] : [])];
     return shuffled(list, rng);
@@ -423,9 +425,11 @@ export class Campaign {
     const left = this.deck.filter((i) => !this.used.includes(i));
     return left.filter((i) => (this.art[i]!.marks[s]?.length ?? 0) > 0).length >= left.length * 0.3;
   }
-  private get pool(): Curio[] { return [...CURIOS, ...EYES, ...(this.index >= PAIRS_FROM ? PAIRS : [])].filter((c) => this.fits(c.subject)); }
+  /** A tool of a school this campaign has open; a pairing needs both its schools open. */
+  private schooled(c: Curio): boolean { const s = this.schools; return !s || (c.pair ? c.pair.every((k) => s.includes(k)) : shelvesOf(c.id).some((k) => s.includes(k))); }
+  private get pool(): Curio[] { return [...CURIOS, ...EYES, ...(this.index >= PAIRS_FROM ? PAIRS : [])].filter((c) => this.fits(c.subject) && this.schooled(c)); }
   private shopRng(n: number): () => number { return makeRng(mix(this.seed, n + this.index * 40 + this.rerolls)); }
-  private stock(): void { this.run.stock(this.pool, this.shopRng(1000), CURIO_SHELVES.filter((s) => this.index >= SHELF_FROM[s])); }
+  private stock(): void { this.run.stock(this.pool, this.shopRng(1000), CURIO_SHELVES.filter((s) => this.index >= SHELF_FROM[s] && (!this.schools || this.schools.includes(s)))); }
   open(id: ShelfId): boolean { return this.run.open(id, this.pool, this.shopRng(60000)); }
   /** Bosses beaten so far in this campaign. */
   get beaten(): number { return this.gallery.filter((h, i) => i < STANDARD.length - 1 && STANDARD[i]!.boss && h.met !== false).length + (this.won ? 1 : 0); }
@@ -475,7 +479,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, ...(this.ways ? { ways: true } : {}), bosses: this.bosses.map((b) => b.id), ...(this.forTwo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id), ...(this.acts.length ? { pair: this.acts } : {}), ...(this.duo ? { together: true } : {}) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, ...(this.ways ? { ways: true } : {}), ...(this.schools ? { schools: this.schools } : {}), bosses: this.bosses.map((b) => b.id), ...(this.forTwo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id), ...(this.acts.length ? { pair: this.acts } : {}), ...(this.duo ? { together: true } : {}) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -513,6 +517,7 @@ export class Campaign {
       if (copy.packed === true) c.packed = true;
       if (isStart(copy.start)) { c.start = copy.start; c.run.toolSlots += startOf(c.start)!.slots ?? 0; }
       c.ways = copy.ways === true;
+      if (Array.isArray(copy.schools)) c.schools = copy.schools.filter((s) => (CURIO_SHELVES as readonly string[]).includes(s));
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0 });
       c.stand(); // after the index: in the Exhibition the way is the act's
       const polish = Object.fromEntries(Object.entries(copy.polish ?? {}).filter(([id]) => copy.curios.includes(id)));

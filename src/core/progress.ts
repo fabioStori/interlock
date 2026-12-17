@@ -35,8 +35,9 @@ export function readPast(x: unknown): Past[] {
 export const addPast = (list: readonly Past[], p: Past): Past[] => [...list, p].slice(-PAST_KEPT);
 
 /** The closed preset nearest to opening: fewest tools still to keep, then in the order presets are listed. */
-export function nearestPreset(owned: readonly string[], open: readonly StartId[]): { start: Start; need: string[] } | null {
-  const shut = STARTS.filter((s) => !open.includes(s.id)).map((start) => ({ start, need: missing(start, owned) }));
+export function nearestPreset(owned: readonly string[], open: readonly StartId[], canKeep: (tool: string) => boolean = () => true): { start: Start; need: string[] } | null {
+  // a preset whose tools the shop cannot offer yet (their school still closed, v0.109) is not the next step
+  const shut = STARTS.filter((s) => !open.includes(s.id)).map((start) => ({ start, need: missing(start, owned) })).filter((x) => x.need.every(canKeep));
   return shut.sort((a, b) => a.need.length - b.need.length)[0] ?? null;
 }
 

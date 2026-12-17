@@ -1,5 +1,9 @@
 // What opens as you play (v0.107): the ways to play beside the campaign open one at a time, each by any of a few deeds,
 // so a new player meets one thing at a time (PLAN §3.4b). Players from before keep everything open.
+// Since v0.109 the collections and the shop's schools open too, by a choice after each campaign.
+import { COLLECTIONS } from './collections.ts';
+import { makeRng } from './cut.ts';
+import { CURIO_SHELVES, SHELVES, type ShelfId } from './items.ts';
 
 /** What has been done, over all campaigns. */
 export interface Deeds {
@@ -41,9 +45,32 @@ export const OPENINGS: readonly Opening[] = [
 ];
 export const openingOf = (id: string): Opening | undefined => OPENINGS.find((o) => o.id === id);
 
-/** What is open: every opening, for players from before, or the ids opened so far. */
+// ---- chosen (v0.109): after every campaign, choose what opens next, among the collections and the schools of the shop
+
+/** A thing opened by choice: a collection to play, or a school of tools in the campaign's shop. */
+export interface Choosable { id: string; kind: 'collection' | 'school'; key: string; name: string; text: string }
+export const CHOOSABLE: readonly Choosable[] = [
+  ...COLLECTIONS.filter((c) => c.tag).map((c): Choosable => ({ id: `collection:${c.id}`, kind: 'collection', key: c.id, name: c.name, text: c.text })),
+  ...CURIO_SHELVES.map((s): Choosable => ({ id: `school:${s}`, kind: 'school', key: s, name: SHELVES[s].name, text: SHELVES[s].text })),
+];
+export const choosableOf = (id: string): Choosable | undefined => CHOOSABLE.find((c) => c.id === id);
+/** Open from the start for a new player: the whole gallery and two collections, and the four schools the shop has from the first painting. */
+export const STARTING: readonly string[] = ['collection:water', 'collection:gold', 'school:mosaic', 'school:singles', 'school:flow', 'school:studio'];
+/** A campaign won offers two choices, any other end one. */
+export const choicesFor = (won: boolean): number => (won ? 2 : 1);
+/** Three things still closed to choose among, at least one a collection while any is closed. Seeded by the campaign, so a reload offers the same. */
+export function offerOf(opened: Opened, seed: number, n = 3): string[] {
+  const closed = CHOOSABLE.filter((c) => !isOpened(c.id, opened)), rng = makeRng(seed ^ 0x0be7);
+  const mixed = <T>(list: readonly T[]): T[] => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!]; } return a; };
+  const first = mixed(closed.filter((c) => c.kind === 'collection'))[0];
+  return [...(first ? [first] : []), ...mixed(closed.filter((c) => c !== first))].slice(0, n).map((c) => c.id);
+}
+/** The schools a new campaign's shop has; null for all of them. */
+export const schoolsOpen = (opened: Opened): ShelfId[] | null => (opened === 'all' ? null : CURIO_SHELVES.filter((s) => isOpened(`school:${s}`, opened)));
+
+/** What is open: everything, for players from before, or the ids opened so far (with STARTING always). */
 export type Opened = 'all' | readonly string[];
-export const isOpened = (id: string, opened: Opened): boolean => opened === 'all' || opened.includes(id) || !openingOf(id);
+export const isOpened = (id: string, opened: Opened): boolean => opened === 'all' || opened.includes(id) || STARTING.includes(id) || (!openingOf(id) && !choosableOf(id));
 /** Ready to open now: not yet open, and one of its routes done. */
 export const ready = (d: Deeds, opened: Opened): Opening[] => OPENINGS.filter((o) => !isOpened(o.id, opened) && o.routes.some((r) => r.count(d) >= r.need));
 
@@ -65,5 +92,5 @@ export const howItOpens = (o: Opening): string => o.routes.map((r, i) => (i ? r.
 /** A stored value read safely: 'all', or the ids of openings. */
 export function readOpened(v: unknown): Opened | null {
   if (v === 'all') return 'all';
-  return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string' && !!openingOf(id)) : null;
+  return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string' && (!!openingOf(id) || !!choosableOf(id))) : null;
 }

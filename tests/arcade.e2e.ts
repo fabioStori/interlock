@@ -350,6 +350,7 @@ test('finishing a painting in the tutorial deals another and keeps teaching', as
 });
 
 test('the guide opens anywhere, and stops the clock in play', async ({ page }) => {
+  test.setTimeout(150000); // a screenshot of every page: GitHub's Safari took over 60 s once the guide grew (v0.108)
   const errors = await open(page, '?seed=7');
   const guide = page.locator('#guide');
   await page.click('[data-guide]');

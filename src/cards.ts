@@ -5,7 +5,7 @@ import { ALL_BOSSES, BOARDS, boardName, SPLITS, type Custom } from './core/custo
 import { CUT_NAMES, CUTS, type CutStyle } from './core/cut';
 import type { DailyLog } from './core/daily';
 import { DIFFICULTIES, difficultyOf, HELP_SPARES, RULE_NAMES, ruleValue, STEP_ADDS, stepName, STEPS, TOP_STEP, type Rules } from './core/difficulty';
-import { BOOSTERS, booster, CURIO_SHELVES, curio, fill, polishCost, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
+import { BOOSTERS, booster, CURIO_SHELVES, curio, shelvesOf, fill, polishCost, practiceText, shelfOf, SHELVES, worth, type Boss, type Booster, type Curio, type ShelfId } from './core/items';
 import { SHAPE_NAMES, type Layout } from './core/layout';
 import { SUBJECTS, type Subject } from './core/marks';
 import { budget, COINS_PER_POINT, cost, levelOf, polishPoints, MOST_COINS, MOST_POINTS, POINTS, sources, type Pack, type Progress } from './core/paintbox';
@@ -14,9 +14,10 @@ import { arcadePlan, BOOSTER_SLOTS, CURIO_SLOTS, SHELF_SIZE, type Offer, type Pi
 import { say } from './device';
 import { pips, shelfIcon, tile } from './icons';
 import { PATCHES, VERSION } from './patches';
-import { choiceRules, notesOf, type BeginWith, type Choice, type Frame } from './store';
+import { choiceRules, notesOf, shopSchools as schools, type BeginWith, type Choice, type Frame } from './store';
 import { missing, STARTS, type Start, type StartId } from './core/starts';
-import type { Opening, Toward } from './core/opens';
+import { choosableOf, type Opening, type Toward } from './core/opens';
+import type { OpenChoice } from './store';
 import { traitOf, type Trait } from './core/traits';
 import { WAY_ICONS } from './icons';
 import { PAST_KEPT, type Past } from './core/progress';
@@ -93,10 +94,12 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
   const rules = choiceRules(pick), kinds = [...new Set(COLLECTIONS.map((x) => x.kind))];
   const chip = (x: Collection) => {
     const list = paintingsIn(x.id, c.art).map((i) => c.art[i]!), n = list.filter((a) => hung[a.id]).length, face = list.find((a) => hung[a.id]) ?? list[0]!;
-    return `<button class="stock theme" data-theme="${x.id}" aria-pressed="${x.id === pick.collection}"><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${esc(x.name)}</b><small>${esc(x.text)}</small>${traitOf(x.id) ? `<small class="way">${esc(traitOf(x.id)!.name)}${x.id === pick.collection ? `: ${esc(traitOf(x.id)!.text)}` : ''}</small>` : ''}<small class="count">${n} of ${list.length} hung${x.notes ? ` · notes ${notesOf(x)} of ${x.notes.length}` : ''}</small></span></button>`;
+    // closed: a plain note on how it opens, not a button (DESIGN-RULES §2e)
+    if (begin.closed?.includes(x.id)) return `<div class="stock theme closed" data-closed="${x.id}" role="note"><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${esc(x.name)}</b><small>${esc(x.text)}</small><small class="way">Opens: your choice after a campaign</small></span></div>`;
+    return `<button class="stock theme" data-theme="${x.id}" aria-pressed="${x.id === pick.collection}"><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${esc(x.name)}${begin.newly?.includes(x.id) ? ' <i class="new-mark">New</i>' : ''}</b><small>${esc(x.text)}</small>${traitOf(x.id) ? `<small class="way">${esc(traitOf(x.id)!.name)}${x.id === pick.collection ? `: ${esc(traitOf(x.id)!.text)}` : ''}</small>` : ''}<small class="count">${n} of ${list.length} hung${x.notes ? ` · notes ${notesOf(x)} of ${x.notes.length}` : ''}</small></span></button>`;
   };
   const won = begin.won ?? [], n = Math.min(EXHIBITION_OPENS, themedWon(won).length), open = exhibitionOpen(won), face = c.art.find((a) => hung[a.id] === 'gold') ?? c.art.find((a) => hung[a.id]) ?? c.art[0]!;
-  const exhibit = `<button class="stock theme exhibit" data-theme="${EXHIBITION.id}" aria-pressed="${pick.collection === EXHIBITION.id}" ${open ? '' : 'disabled'}><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${EXHIBITION.name}</b><small>${open ? `${EXHIBITION.text}. Its paintings come from those three, each act’s boss from its own collection, and painting 10 closes it` : `Locked. Win a campaign in ${EXHIBITION_OPENS} different collections to open it`}</small><small class="count">${n} of ${EXHIBITION_OPENS} collections won${won.includes(EXHIBITION.id) ? ' · Won' : ''}</small></span></button>`;
+  const exhibit = `<button class="stock theme exhibit" data-theme="${EXHIBITION.id}" aria-pressed="${pick.collection === EXHIBITION.id}" ${open ? '' : 'disabled'}><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${EXHIBITION.name}</b><small>${open ? `${EXHIBITION.text}. Its paintings come from those three, each act’s boss from its own collection, and painting 10 closes it` : `Opens: win a campaign in ${EXHIBITION_OPENS} different collections`}</small><small class="count">${n} of ${EXHIBITION_OPENS} collections won${won.includes(EXHIBITION.id) ? ' · Won' : ''}</small></span></button>`;
   const top = begin.top ?? 0, step = pick.step;
   const level = (d: (typeof DIFFICULTIES)[number]) => d.id === 'studio'
     ? `<button class="stock level" data-level="studio" aria-pressed="${pick.difficulty === 'studio'}"><span><b>The ladder</b><small>The usual rules at step 0, and a step harder each time you win at the highest open. Step ${top} of ${TOP_STEP} open</small></span></button>`
@@ -121,7 +124,7 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
 export const wayHtml = (t: Trait, from: string): string => `<p class="way-line"><b>The way of ${esc(from)} · ${esc(t.name)}.</b> ${esc(t.text)}.</p>`;
 const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together on a clock 10% shorter, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock, 20% shorter; goals 35% lower']];
 /** What the ways to begin need to know: the presets open, the tools kept, those opened since last time, and the points for Custom (false: nothing to pack yet; left out: no Custom, as for two players). */
-export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[]; /** The highest step of the ladder open. */ top?: number; /** The highest step won with each way of beginning. */ best?: Record<string, number> }
+export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[]; /** The highest step of the ladder open. */ top?: number; /** The highest step won with each way of beginning. */ best?: Record<string, number>; /** Collections not yet open (v0.109). */ closed?: readonly string[]; /** Collections opened by a choice and not yet played: marked New. */ newly?: readonly string[]; /** Whether a campaign's shop can offer a tool now (its school open). */ canKeep?: (tool: string) => boolean }
 /** The ways to begin: Bare canvas, the presets, and Custom; a locked preset names the tools it still needs. */
 export const startsHtml = (chosen: BeginWith, b: Begins): string => `<div class="stocks starts">${startHtml(null, chosen, b)}${STARTS.map((s) => startHtml(s, chosen, b)).join('')}${b.points === undefined ? '' : ownPackHtml(chosen, b.points, stepWon(b, 'custom'))}</div>`;
 const list = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
@@ -130,18 +133,50 @@ function startHtml(s: Start | null, chosen: BeginWith, b: Begins): string {
   if (!s) return `<button class="stock start" data-start="none" aria-pressed="${chosen === null}"><span><b>Bare canvas</b><small>No tools to begin with: buy them all in the shop</small>${stepWon(b, 'bare') ? `<small class="count">${stepWon(b, 'bare')}</small>` : ''}</span></button>`;
   const open = b.open.includes(s.id), fresh = b.fresh?.includes(s.id) ? '<b class="fresh">New</b> · ' : '';
   const what = [`${list(s.tools.map((id) => curio(id).name))}${s.polish ? ', polished' : ''}`, s.supplies ? `${list(s.supplies.map((id) => booster(id).name))} in the supplies` : '', s.rule ?? ''].filter(Boolean).join('. ');
-  return `<button class="stock start" data-start="${s.id}" aria-pressed="${chosen === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : `Locked. Keep ${esc(list(missing(s, b.owned).map((id) => curio(id).name)))} in your paintbox to open it`}</small><small class="count">${fresh}${esc(s.suits)}${stepWon(b, s.id) ? ` · ${stepWon(b, s.id)}` : ''}</small></span></button>`;
+  // a tool whose school is still closed (v0.109) cannot be kept yet: the chip names the school to choose first
+  const need = missing(s, b.owned), shut = [...new Set(need.filter((id) => b.canKeep && !b.canKeep(id)).map((id) => SHELVES[shelvesOf(id)[0] ?? shelfOf(id)].name))];
+  const how = `Opens: keep ${esc(list(need.map((id) => curio(id).name)))} in your paintbox${shut.length ? `, once ${esc(list(shut))} ${shut.length > 1 ? 'are' : 'is'} open` : ''}`;
+  return `<button class="stock start" data-start="${s.id}" aria-pressed="${chosen === s.id}" ${open ? '' : 'disabled'}>${tile(s.tools[0]!, s.polish?.[s.tools[0]!] ?? 1)}<span><b>${esc(s.name)}</b><small>${open ? esc(what) : how}</small><small class="count">${fresh}${esc(s.suits)}${stepWon(b, s.id) ? ` · ${stepWon(b, s.id)}` : ''}</small></span></button>`;
 }
 /** The mark of the highest step won with a way of beginning. */
 const stepWon = (b: Begins, id: string): string => (b.best?.[id] ? `<b class="step-won">Won to Step ${b.best[id]}</b>` : '');
 /** Custom: the paintbox, packed with points. */
 function ownPackHtml(chosen: BeginWith, points: number | false, won = ''): string {
-  return `<button class="stock start" data-start="custom" aria-pressed="${chosen === 'custom'}" ${points === false ? 'disabled' : ''}><span><b>Custom</b><small>${points === false ? 'Locked. Finish a campaign, won or lost, to keep tools for it' : 'Your paintbox: spend points on tools you have kept, supplies and coins. No rule of its own'}</small>${points === false ? '' : `<small class="count">${points} points${won ? ` · ${won}` : ''}</small>`}</span></button>`;
+  return `<button class="stock start" data-start="custom" aria-pressed="${chosen === 'custom'}" ${points === false ? 'disabled' : ''}><span><b>Custom</b><small>${points === false ? 'Opens: finish a campaign, won or lost, to keep tools for it' : 'Your paintbox: spend points on tools you have kept, supplies and coins. No rule of its own'}</small>${points === false ? '' : `<small class="count">${points} points${won ? ` · ${won}` : ''}</small>`}</span></button>`;
 }
 /** Presets the tools kept would open, said under the keep buttons. */
 /** Presets the tools chosen would open, each shown as it opens. */
 /** Ways to play that opened just now (v0.107), each with what it is and where it is. */
 export const openedHtml = (list: readonly Opening[]): string => list.map((o) => `<div class="unlock big opened"><span class="way-mark" aria-hidden="true">${WAY_ICONS[o.id]}</span><div><b>Opens: ${esc(o.name)}</b><span>${esc(o.what)}. It is on the menu now.</span></div></div>`).join('');
+/** After a campaign, won or lost: choose what opens next (v0.109). Tiles like the setup's collections; a chosen one says it is open. */
+export function chooseHtml(o: OpenChoice, art: readonly Art[], base: string, hung: Record<string, Frame>, title: 'h2' | 'h3' = 'h3'): string {
+  const tile = (id: string) => {
+    const c = choosableOf(id)!, chosen = o.chosen.includes(id), shut = !chosen && o.left === 0;
+    let pic: string, more: string;
+    if (c.kind === 'collection') {
+      const list = paintingsIn(c.key, art).map((i) => art[i]!), face = list.find((a) => hung[a.id]) ?? list[0];
+      pic = face ? `<img src="${base}${face.file}" alt="" loading="lazy">` : '';
+      more = `${plural(list.length, 'painting')}${traitOf(c.key) ? `, played its own way: ${traitOf(c.key)!.name}` : ''}`;
+    } else {
+      pic = `<span class="school-mark">${shelfIcon(c.key as ShelfId)}</span>`;
+      // the tools it adds: not pairings, not already sold on a shelf that is open
+      const open = schools(), fresh = SHELVES[c.key as ShelfId].ids.filter((x) => !curio(x)?.pair && !(open && shelvesOf(x).some((k) => open.includes(k))));
+      more = `${plural(fresh.length, 'new tool')} for the campaign’s shop`;
+    }
+    return `<button class="stock theme open-pick${chosen ? ' chosen' : ''}" data-open-pick="${id}" aria-pressed="${chosen}"${shut ? ' disabled' : ''}>${pic}<span><b>${esc(c.name)}</b><small>${esc(c.text)}</small><small class="way">${esc(more)}</small>${chosen ? '<small class="count">Open now</small>' : ''}</span></button>`;
+  };
+  const many = o.ids.length - o.chosen.length > 1;
+  const head = !o.left ? 'Opened' : o.left > 1 && many ? `Choose what opens next <small>${o.left === 2 ? 'two' : o.left} of these</small>` : `Choose what opens next <small>${o.chosen.length ? 'one more' : many ? 'one of these' : 'this one'}</small>`;
+  // a card of its own (from Your progress) titles it with its h2; on a campaign's last card it is a part, under an h3
+  return `<section class="choose-open" data-title="${title}" aria-label="Choose what opens next"><${title}>${head}</${title}><div class="stocks">${o.ids.map(tile).join('')}</div></section>`;
+}
+/** A row of Your progress (v0.109): a choice still waiting, or what is left to open by choice. Empty once all is open. */
+export function chooseRowHtml(waiting: boolean, collections: number, schools: number): string {
+  if (!waiting && !collections && !schools) return '';
+  const left = [collections ? plural(collections, 'collection') : '', schools ? plural(schools, 'school') : ''].filter(Boolean).join(' and ');
+  if (waiting) return '<li class="choose-row waiting"><button class="quiet" id="choose-open">Choose what opens next</button></li>';
+  return `<li class="choose-row"><b>Choose what opens next</b> <span>After each campaign, won or lost: ${left} still closed</span></li>`;
+}
 /** The ways still closed, nearest first, each with every way it opens and how far each is. */
 export function nextOpenHtml(list: readonly Toward[]): string {
   if (!list.length) return '';
@@ -153,10 +188,10 @@ export const opensHtml = (opened: readonly Start[]): string => opened.map((s) =>
 const startText = (s: Start): string => [list(s.tools.map((id) => curio(id).name)), s.rule].filter(Boolean).join('. ');
 
 /** The menu's next step on each track. */
-export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], wonIds: readonly string[], top = 0, climbed = false, more = ''): string {
+export function nextStepsHtml(near: { start: Start; need: readonly string[] } | null, points: number, hung: [number, number], wonIds: readonly string[], top = 0, climbed = false, more = '', first = ''): string {
   const won = themedWon(wonIds).length, show = wonIds.includes(EXHIBITION.id) ? ' · The Exhibition won' : exhibitionOpen(wonIds) ? ' · The Exhibition is open' : won ? ` · ${won} of ${EXHIBITION_OPENS} collections won for the Exhibition` : '';
   const box = near ? `Keep ${esc(list(near.need.map((id) => curio(id).name)))} to open ${esc(near.start.name)}` : 'Every preset is open';
-  return `<ul class="next-steps" aria-label="Your progress"><li><button class="link" id="book" aria-label="Paintbox: see every tool">Paintbox</button> ${box} · ${points} of ${MOST_POINTS} points</li><li><button class="link" id="to-hall" aria-label="Gallery: see every painting hung">Gallery</button> ${hung[0]} of ${hung[1]} hung</li><li><button class="link" id="to-board" aria-label="Collections: see each collection">Collections</button> ${won ? `${won} won` : 'none won yet'}${show}</li><li><b>Ladder</b> ${climbed ? `every step won, up to Step ${TOP_STEP}` : `Step ${top} of ${TOP_STEP} open${top < TOP_STEP ? `: win there to open Step ${top + 1}` : ''}`}</li>${more}</ul>`;
+  return `<ul class="next-steps" aria-label="Your progress">${first}<li><button class="link" id="book" aria-label="Paintbox: see every tool">Paintbox</button> ${box} · ${points} of ${MOST_POINTS} points</li><li><button class="link" id="to-hall" aria-label="Gallery: see every painting hung">Gallery</button> ${hung[0]} of ${hung[1]} hung</li><li><button class="link" id="to-board" aria-label="Collections: see each collection">Collections</button> ${won ? `${won} won` : 'none won yet'}${show}</li><li><b>Ladder</b> ${climbed ? `every step won, up to Step ${TOP_STEP}` : `Step ${top} of ${TOP_STEP} open${top < TOP_STEP ? `: win there to open Step ${top + 1}` : ''}`}</li>${more}</ul>`;
 }
 
 const dl = (rows: readonly (readonly [string, string])[]): string => `<dl class="plain">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
