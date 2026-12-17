@@ -143,6 +143,15 @@ button { font-family: var(--font); font-weight: 600; }
 .villain { border-radius: var(--kit-radius); }
 .hung img { border: 7px solid #c99a3e; border-image: var(--gilt) 1; outline: 1px solid #5e4a1e; box-shadow: 0 10px 26px #0007; }
 .hung.patched img { border-image: none; border-color: #8b8680; outline-color: #4a4642; }
+/* A seal (v0.112): in a corner of a painting hung with it; in tiles and lines, a small vermilion mark. */
+.hung { position: relative; }
+.hung .seal-on { position: absolute; right: 12px; bottom: 12px; line-height: 0; pointer-events: none; filter: drop-shadow(0 1px 1px #0006); }
+.wall .hung .seal-on { bottom: auto; top: 10px; right: 10px; }
+.hung.close .seal-on .seal-mark { width: 34px; height: 34px; }
+.seal-mark { width: 40px; height: 40px; flex: none; }
+.seal-mark.small { width: 18px; height: 18px; vertical-align: -3px; }
+.stock.seal { align-items: center; }
+.stock.seal > .seal-mark { width: 44px; height: 44px; margin: 0 4px; }
 
 /* ---- choosing the next canvas: a header strip, then the canvases themselves, large, straight on the backdrop */
 #card:has(> .choose) { width: min(1180px, calc(100vw - 32px)); background: none; box-shadow: none; padding: 16px 0 12px; color: var(--on-ground); animation: none; }

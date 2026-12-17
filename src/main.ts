@@ -29,7 +29,7 @@ import { markSeen, rulesHtml } from './lessons';
 import { bindSettings, readSettings, settingsHtml, startSettings } from './settings';
 import { quality, resolutionFor } from './view/quality';
 import { startPad } from './pad';
-import { ARCADE_SKIP, BEST, openedList, canKeep, feats, noteFeat, seedTold, choiceWaiting, deeds, openedNow, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
+import { ARCADE_SKIP, BEST, openedList, sealed, canKeep, feats, noteFeat, seedTold, choiceWaiting, deeds, openedNow, FURTHEST, framed, freshlyOpened, ladderClimbed, opened, openNow, topStep, dailyLog, firstTip, gallery, keepLook, keepMine, keptOpen, LOG, openPresets, paintbox, pastCampaigns, playRecord, progress, store, stored, TAUGHT, tried, wardrobe, wonIn } from './store';
 import { CHOOSABLE, isOpened, nextToOpen, OPENINGS } from './core/opens';
 import { bindChoice } from './opens-ui';
 import { Menu, type MenuWay } from './menu';
@@ -804,7 +804,7 @@ seedTold(); // the first time v0.110 or later runs: presets a deed opened alread
   /** The gallery card: every painting hung, by collection. */
   function hall(shown = 'all', back?: () => void): void {
     const hung = gallery();
-    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn(), framed()), !!back);
+    card(galleryHtml(art, hung, base, pastCampaigns(), shown, wonIn(), framed(), sealed()), !!back);
     $('home').onclick = back ?? title;
     $('record').onclick = () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(playRecord(VERSION), null, 2)], { type: 'application/json' }));
@@ -829,7 +829,7 @@ seedTold(); // the first time v0.110 or later runs: presets a deed opened alread
     if (!a || !hung[id]) { hall(shown, home); return; }
     const back = () => { hall(shown, home); $('card').scrollTop = at; $('card').querySelector<HTMLElement>('[data-label="' + id + '"]')?.focus({ preventScroll: true }); };
     const draw = () => {
-      card(labelHtml(a, hung[id]!, base, framed()[id]), !!home);
+      card(labelHtml(a, hung[id]!, base, framed()[id], sealed()[id] ?? null), !!home);
       $('card').scrollTop = 0;
       $('back').onclick = back;
       $('back').focus({ preventScroll: true });

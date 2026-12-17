@@ -1,5 +1,6 @@
 // What is kept between visits, all in local storage.
 import { CANVAS_KINDS, type CanvasKind, type Save } from './core/campaign';
+import { sealOf } from './core/traits';
 import type { RoundSnap } from './core/round';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
@@ -46,15 +47,15 @@ export const keepPack = (p: object): void => store(PACK, p);
 /** How a campaign begins: a preset, a paintbox packed by points, or nothing (Bare canvas). */
 export type BeginWith = StartId | 'custom' | null;
 /** How the last campaign was set up: its difficulty, its collection, the player's own rules, and how it began. The Studio Painter is the ladder, at `step`. */
-export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: BeginWith; levels: number; step: number }
+export interface Choice { difficulty: DifficultyId; own: unknown; collection: string; start: BeginWith; levels: number; step: number; /** A collection won whose seal lends its way (v0.112). */ seal: string | null }
 /** The rules a choice gives. */
 export const choiceRules = (c: Choice): Rules => (c.difficulty === 'studio' ? stepRules(c.step) : rulesOf(c.difficulty, c.own));
 export function lastChoice(): Choice {
   const kept = keptOpen(), c = stored<Partial<Choice>>(CHOICE, {}), owned = paintbox();
-  const start = c.start === 'custom' && canPack() ? 'custom' : isStart(c.start) && presetOpen(STARTS.find((s) => s.id === c.start)!, owned, kept) ? c.start : null;
+  const start = c.start === 'custom' && canPack() ? 'custom' : isStart(c.start) && presetOpen(STARTS.find((s) => s.id === c.start)!, owned, kept, feats()) ? c.start : null; // a preset opened by its deed stays chosen too
   const top = topStep(), master = c.difficulty === 'master', step = master ? Math.min(MASTER_STEP, top) : typeof c.step === 'number' && Number.isFinite(c.step) ? Math.min(top, Math.max(0, Math.round(c.step))) : top;
   // Old Master is step 4 of the ladder now.
-  return { difficulty: isDifficulty(c.difficulty) && !master ? c.difficulty : 'studio', own: c.own ?? null, step, collection: c.collection === EXHIBITION.id && !exhibitionOpen(wonIn()) ? 'all' : collection(c.collection).id, start, levels: c.levels === 1 || c.levels === 2 ? c.levels : 3 };
+  return { difficulty: isDifficulty(c.difficulty) && !master ? c.difficulty : 'studio', own: c.own ?? null, step, collection: c.collection === EXHIBITION.id && !exhibitionOpen(wonIn()) ? 'all' : collection(c.collection).id, start, levels: c.levels === 1 || c.levels === 2 ? c.levels : 3, seal: typeof c.seal === 'string' && sealOf(c.seal) && wonIn().includes(c.seal) ? c.seal : null };
 }
 /** True until a campaign was set up once. */
 export const newcomer = (): boolean => stored<unknown>(CHOICE, null) === null;
@@ -203,6 +204,11 @@ const steps = (key: string): Record<string, number> => {
 const raise = (key: string, id: string, step: number): boolean => { const s = steps(key); if (step < 1 || step <= (s[id] ?? 0)) return false; store(key, { ...s, [id]: Math.min(TOP_STEP, step) }); return true; };
 /** The best step each painting was hung at, for its frame in the gallery. */
 export const framed = (): Record<string, number> => steps(FRAMED);
+// ---- seals (v0.112): a painting hung in a campaign begun with a seal carries that seal
+const SEALED = 'interlock.sealed';
+/** The seal on each painting hung with one: the latest. */
+export const sealed = (): Record<string, string> => { const v = stored<Record<string, unknown>>(SEALED, {}); return Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter((e): e is [string, string] => typeof e[1] === 'string' && !!sealOf(e[1]))); };
+export const sealHung = (id: string, seal: string): void => { if (sealOf(seal)) store(SEALED, { ...sealed(), [id]: seal }); };
 export const frameAt = (id: string, step: number): boolean => raise(FRAMED, id, step);
 /** The highest step won with each way of beginning: a preset, 'bare' or 'custom'. */
 export const bestSteps = (): Record<string, number> => steps(BEST_STEP);

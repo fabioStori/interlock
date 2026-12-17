@@ -18,7 +18,7 @@ import { choiceRules, notesOf, shopSchools as schools, type BeginWith, type Choi
 import { counted, deedSoFar, missing, NO_FEATS, STARTS, type Feats, type Start, type StartId } from './core/starts';
 import { choosableOf, type Opening, type Toward } from './core/opens';
 import type { OpenChoice } from './store';
-import { traitOf, type Trait } from './core/traits';
+import { SEAL_LETTERS, sealOf, traitOf, type Trait } from './core/traits';
 import { WAY_ICONS } from './icons';
 import { PAST_KEPT, type Past } from './core/progress';
 import { FRAME_ORDER, FRAMES, STEP_FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
@@ -116,9 +116,25 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
     <h3>Levels a painting <small>a trial: fewer levels join a painting's parts, and their clocks, a little shorter: more of the canvas open goes faster</small></h3><div class="stocks four">${LEVEL_CHOICES.map(([n, name, text]) => `<button class="stock level" data-levels="${n}" aria-pressed="${n === pick.levels}"><span><b>${name}</b><small>${text}</small></span></button>`).join('')}</div>
     <h3>How you begin <small>a preset, with its tools and a rule of its own; or Custom, your paintbox packed with points</small></h3>
     ${startsHtml(pick.start, begin)}
+    ${sealsHtml(pick, won)}
     <h3>Paintings <small>each collection plays its own way, and each boss beaten in it tells you a little more about its subject</small></h3>
     ${kinds.map((k) => `<div class="themes" role="group" aria-label="${k}">${k === 'All' ? '' : `<h4>By ${k.toLowerCase()}</h4>`}<div class="stocks">${COLLECTIONS.filter((x) => x.kind === k).map(chip).join('')}${k === 'All' ? exhibit : ''}</div></div>`).join('')}
     <div class="row foot-row"><button class="quiet" id="home">Menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pick.start === 'custom' ? 'Pack your paintbox' : 'Start'}</button></div>`;
+}
+/** On the pause card: the seal this campaign was begun with, and the way it lends (v0.112). */
+export const sealLineHtml = (id: string): string => `<p class="way-line seal-line">${sealMark(id, true)} <b>The seal of ${esc(collection(id).name)} · ${esc(sealOf(id)!.name)}.</b> ${esc(sealOf(id)!.text)}.</p>`;
+/** A collection's seal (v0.112): a vermilion seal with its letters, as printers and collectors marked their sheets. */
+export const sealMark = (id: string, small = false): string => `<svg class="seal-mark${small ? ' small' : ''}" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="5" fill="#c8372d"/><rect x="7" y="7" width="26" height="26" rx="3" fill="none" stroke="#fbe9dc" stroke-width="2"/><text x="20" y="${(SEAL_LETTERS[id] ?? '').length > 1 ? 26 : 27.5}" font-size="${(SEAL_LETTERS[id] ?? '').length > 1 ? 15 : 20}" font-weight="700" fill="#fbe9dc" text-anchor="middle" font-family="Georgia, serif">${esc(SEAL_LETTERS[id] ?? '')}</text></svg>`;
+/** The setup's seals (v0.112): one chosen, or none, among the collections won but the one played. Nothing before a win: one system at a time (the win's card tells it). */
+function sealsHtml(pick: Choice, won: readonly string[]): string {
+  const ids = won.filter((id) => sealOf(id) && id !== pick.collection);
+  const head = '<h3>Seal <small>a collection you have won lends its way to this campaign, lighter: its numbers halved</small></h3>';
+  if (!ids.length) return '';
+  const tile = (id: string) => {
+    const s = sealOf(id)!;
+    return `<button class="stock seal" data-seal="${id}" aria-pressed="${pick.seal === id}">${sealMark(id)}<span><b>The seal of ${esc(collection(id).name)}</b><small class="way">${esc(s.name)}: ${esc(s.text)}</small></span></button>`;
+  };
+  return `${head}<div class="stocks seals"><button class="stock seal" data-seal="none" aria-pressed="${!pick.seal}"><span><b>No seal</b><small>The campaign as it is</small></span></button>${ids.map(tile).join('')}</div>`;
 }
 /** On the pause card: the way this painting plays, from the collection it belongs to (v0.108). */
 export const wayHtml = (t: Trait, from: string): string => `<p class="way-line"><b>The way of ${esc(from)} · ${esc(t.name)}.</b> ${esc(t.text)}.</p>`;
@@ -212,14 +228,14 @@ export function nextStepsHtml(near: { start: Start; need: readonly string[]; too
 const dl = (rows: readonly (readonly [string, string])[]): string => `<dl class="plain">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 
 /** What a campaign gave, on each track. */
-export interface Tracks { points: string; hung: number; /** Null when it is not known what hung before. */ fresh: number | null; freshGold: number; all: [number, number]; theme: { name: string; n: number; of: number } | null; won: { name: string; img: string } | null; /** On the ladder: the step played, and the one it opened ('top' for the top step won). */ step?: { at: number; won: boolean; opened: number | 'top' | null; top: number; /** Paintings raised to a better frame this campaign. */ raised?: number } }
+export interface Tracks { points: string; hung: number; /** Null when it is not known what hung before. */ fresh: number | null; freshGold: number; all: [number, number]; theme: { name: string; n: number; of: number } | null; won: { name: string; img: string; /** The collection, whose seal it gives (v0.112). */ seal?: string } | null; /** On the ladder: the step played, and the one it opened ('top' for the top step won). */ step?: { at: number; won: boolean; opened: number | 'top' | null; top: number; /** Paintings raised to a better frame this campaign. */ raised?: number } }
 export function tracksHtml(t: Tracks, more: readonly (readonly [string, string])[] = []): string {
   const here = t.hung ? `${plural(t.hung, 'painting')} hung this campaign${t.fresh === null ? '' : t.fresh ? `, ${t.fresh} new to your gallery` : ', none new to your gallery'}${t.freshGold ? `, ${t.freshGold} newly in gold` : ''}. ` : 'No painting hung this campaign. ';
   const where = `Your gallery: ${t.all[0]} of ${t.all[1]}${t.theme ? `; ${esc(t.theme.name)}: ${t.theme.n} of ${t.theme.of}` : ''}.`;
   const s = t.step, climbLine = s ? (s.won ? `Won at ${stepName(s.at)}.${s.opened === 'top' ? ' The top step: the ladder is climbed.' : s.opened !== null ? ` Step ${s.opened} is open.` : ''}` : `Played at ${stepName(s.at)}.${s.at === s.top && s.top < TOP_STEP ? ` Win here to open Step ${s.top + 1}.` : ''}`) + (s.raised && s.at >= 1 ? ` ${plural(s.raised, 'painting')} now in the ${STEP_FRAMES[s.at - 1]!.name} frame.` : '') : '';
   const opened = s?.opened === 'top' ? `<div class="unlock big"><span class="mini step-mark">${TOP_STEP}</span><div><b>The ladder is climbed</b><span>Every step won, up to Step ${TOP_STEP}</span></div></div>` : s && s.opened !== null ? `<div class="unlock big"><span class="mini step-mark">${s.opened}</span><div><b>Step ${s.opened} opens</b><span>${esc(STEP_ADDS[s.opened - 1]!)}</span></div></div>` : '';
   if (climbLine) more = [['Ladder', climbLine], ...more];
-  return `<section class="tracks" aria-label="What this campaign gave">${opened}${t.won ? `<div class="unlock big"><img class="mini" src="${t.won.img}" alt=""><div><b>Collection won: ${esc(t.won.name)}</b><span>The first campaign you have won with its paintings</span></div></div>` : ''}
+  return `<section class="tracks" aria-label="What this campaign gave">${opened}${t.won ? `<div class="unlock big"><img class="mini" src="${t.won.img}" alt=""><div><b>Collection won: ${esc(t.won.name)}</b><span>The first campaign you have won with its paintings.${t.won.seal && sealOf(t.won.seal) ? ` ${sealMark(t.won.seal, true)} Its seal is yours: on the setup it lends ${esc(sealOf(t.won.seal)!.name)} to a campaign in another collection, lighter.` : ''}</span></div></div>` : ''}
     ${dl([['Paintbox', t.points], ['Gallery', here + where], ...more])}</section>`;
 }
 function howHtml(c: Campaign): string {
@@ -556,10 +572,11 @@ export function boardHtml(art: readonly Art[], hung: Record<string, unknown>, wo
     <ul class="board-list">${rows}</ul><div class="row"><button class="big-btn" id="back">Back</button></div>`;
 }
 /** A hung painting, seen close, with what its label tells. */
-export function labelHtml(a: Art, frame: Frame, base: string, step = 0): string {
+export function labelHtml(a: Art, frame: Frame, base: string, step = 0, seal: string | null = null): string {
   const f = stepFrame(step, 1);
-  return `<h2>${esc(a.title)}</h2><p class="which">${esc(a.artist)}, ${esc(a.date)}</p><figure class="hung close ${frame}${f.fig}"><img src="${base}${a.file}" alt=""${f.img}></figure>${wallLabel(a, frame === 'gold')}
+  return `<h2>${esc(a.title)}</h2><p class="which">${esc(a.artist)}, ${esc(a.date)}</p><figure class="hung close ${frame}${f.fig}"><img src="${base}${a.file}" alt=""${f.img}>${seal ? `<span class="seal-on">${sealMark(seal)}</span>` : ''}</figure>${wallLabel(a, frame === 'gold')}
     ${step ? `<p class="which">In the ${STEP_FRAMES[step - 1]!.name} frame: hung at Step ${step}</p>` : ''}
+    ${seal ? `<p class="which">With the seal of ${esc(collection(seal).name)}: hung in a campaign it lent ${esc(sealOf(seal)!.name)} to</p>` : ''}
     <p class="which">Hangs in: ${COLLECTIONS.filter((c) => c.tag && a.tags?.includes(c.tag)).map((c) => esc(c.name)).join(', ') || 'The whole gallery'}</p>
     <div class="row"><button class="big-btn" id="back">Back to the gallery</button></div>`;
 }
@@ -595,7 +612,7 @@ const stepFrame = (step: number | undefined, scale: number): { fig: string; img:
   const f = step ? STEP_FRAMES[step - 1] : undefined;
   return f ? { fig: ` framed" style="padding:${Math.round(f.rings[0]![0] * scale)}px`, img: ` style="${frameCss(f.rings, scale)}"` } : { fig: '', img: '' };
 };
-export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = [], shown = 'all', won: readonly string[] = [], steps: Record<string, number> = {}): string {
+export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, base: string, past: readonly Past[] = [], shown = 'all', won: readonly string[] = [], steps: Record<string, number> = {}, seals: Record<string, string> = {}): string {
   const told = COLLECTIONS.filter((c) => c.notes && notesOf(c)), all = COLLECTIONS.filter((c) => c.notes).length;
   const notes = `<h3>Notes <small>beat bosses in themed campaigns to read more</small></h3>${told.length ? told.map((c) => `<details class="label note"><summary><b>${esc(c.name)}</b> ${notesOf(c)} of ${c.notes!.length}</summary>${c.notes!.slice(0, notesOf(c)).map((x) => `<p>${esc(x)}</p>`).join('')}</details>`).join('') : `<p>${all} themed campaigns have three notes each to find.</p>`}`;
   const n = art.filter((a) => hung[a.id]).length, gold = art.filter((a) => hung[a.id] === 'gold').length, framedN = art.filter((a) => hung[a.id] && steps[a.id]).length;
@@ -603,7 +620,7 @@ export function galleryHtml(art: readonly Art[], hung: Record<string, Frame>, ba
   const wall = room.map((a) => {
     if (!hung[a.id]) return '<figure class="hung empty"><span>?</span></figure>';
     const f = stepFrame(steps[a.id], 0.5);
-    return `<button class="plainbtn" data-label="${a.id}"><figure class="hung ${hung[a.id]}${f.fig}"><img src="${base}${a.file}" alt="" loading="lazy"${f.img}><figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>`;
+    return `<button class="plainbtn" data-label="${a.id}"><figure class="hung ${hung[a.id]}${f.fig}"><img src="${base}${a.file}" alt="" loading="lazy"${f.img}>${seals[a.id] ? `<span class="seal-on">${sealMark(seals[a.id]!, true)}</span>` : ''}<figcaption>${esc(a.title)}, ${esc(a.artist)}</figcaption></figure></button>`;
   }).join('');
   return `<h2>Gallery</h2><p>${n} of ${art.length} paintings hung, ${gold} in gold frames${framedN ? `, ${framedN} in frames of the ladder` : ''}${themed ? `, ${plural(themed, 'collection')} won` : ''}. Reach a goal in the campaign to hang a painting; leave no piece grey for gold. Pick a collection to see its room; open a hung painting to read its label.</p>
     ${roomsHtml(art, hung, shown, won)}

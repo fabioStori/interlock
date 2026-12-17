@@ -3,7 +3,7 @@ import { sounds } from './audio/sounds';
 import { atOf, beforeAt, encoreSeen, lessonHtml, markEncore, markSeen, rulesAt, type Topic } from './lessons';
 import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
-import { adviceFor, choiceHtml, openedHtml, wayHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, prizeOf, prizeText, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
+import { adviceFor, sealLineHtml, choiceHtml, openedHtml, wayHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, prizeOf, prizeText, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
 import { collection, COLLECTIONS, EXHIBITION, exhibitionOpen, paintingsIn } from './core/collections';
 import { dayKey } from './core/daily';
 import { difficultyOf } from './core/difficulty';
@@ -19,7 +19,7 @@ import { levelOver, paintingOver, snapshot } from './levels';
 import { themeOf } from './view/finale';
 import { stageWall } from './view/gallery-wall';
 import * as ask from './params';
-import { openNow, openedNow, canvasKindsOpen, canKeep, feats, cleanPainting, tellPresets, freshlyOpened, tried, bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
+import { openNow, openedNow, canvasKindsOpen, sealHung, canKeep, feats, cleanPainting, tellPresets, freshlyOpened, tried, bestAt, bestSteps, frameAt, framed, bossDown, canPack, choiceRules, climb, topStep, earnNote, gallery, hang, keep, keepChoice, keepPast, keptOpen, markBefore, newPresets, openPresets, keepPack, lastChoice, lastPack, logPainting, newcomer, notesOf, paintbox, progress, readBeforeStore, readMid, readSave, twists, winIn, wonIn, writeMid, writeSave } from './store';
 import { commissioned, commissionHtml, commissionResult, extrasFor, wallOf } from './twists-ui';
 import { bindChoice, choiceAfter } from './opens-ui';
 import { isOpened, schoolsOpen } from './core/opens';
@@ -125,6 +125,7 @@ export class CampaignUi {
       if (intro && choice.collection === EXHIBITION.id && exhibitionOpen(wonIn())) c.useRooms(drawRooms(wonIn(), seed, this.host.art));
       if (intro && isStart(choice.start)) c.useStart(choice.start);
       if (intro && choice.start === 'custom') c.packed = true;
+      if (intro && choice.seal && choice.seal !== choice.collection) c.seal = choice.seal; // a seal lends a way: its own collection's plays in full already
       if (intro) { markBefore(); c.schools = schoolsOpen(now); c.canvasKinds = canvasKindsOpen(); tried(`collection:${c.collection}`); }
       const door = ask.text('door'); // for tests: ?door=study makes a door a Study whenever it may be one
       if (isCanvasKind(door)) { c.canvasKinds = [door]; c.kindChance = 1; }
@@ -154,7 +155,8 @@ export class CampaignUi {
       const each = (name: string, act: (v: string) => void) => {
         for (const b of $('card').querySelectorAll<HTMLElement>(`[data-${name}]`)) b.onclick = () => { const v = b.dataset[name]!; act(v); sounds.pick(); draw(`[data-${name}="${v}"]`); };
       };
-      each('theme', (id) => { choice = { ...choice, collection: id }; });
+      each('theme', (id) => { choice = { ...choice, collection: id, seal: choice.seal === id ? null : choice.seal }; });
+      each('seal', (id) => { choice = { ...choice, seal: id === 'none' ? null : id }; });
       each('levels', (n) => { choice = { ...choice, levels: Number(n) }; });
       each('climb', (by) => { choice = { ...choice, step: Math.min(begin.top, Math.max(0, choice.step + Number(by))) }; });
       each('start', (id) => { choice = { ...choice, start: id === 'custom' ? 'custom' : isStart(id) ? id : null }; });
@@ -329,7 +331,7 @@ export class CampaignUi {
       name: boss ? boss.name : `Painting ${c.index + 1}\u00a0of\u00a0${STANDARD.length}`, // "1 of 10" stays together when the name wraps
       note: () => [`Level ${round.level + 1} of ${levels.length}`, boss?.text ?? practice].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
-      rules: () => `${c.trait() ? wayHtml(c.trait()!, collection(c.wayFrom()).name) : ''}${rulesAt(c, on).map((t) => lessonHtml(t, atOf(c))).join('')}`,
+      rules: () => `${c.trait() ? wayHtml(c.trait()!, collection(c.wayFrom()).name) : ''}${c.sealAt() ? sealLineHtml(c.seal!) : ''}${rulesAt(c, on).map((t) => lessonHtml(t, atOf(c))).join('')}`,
     });
     if (round.targetHit) { // it was left while it completed itself
       this.host.view.blocked = true;
@@ -368,9 +370,9 @@ export class CampaignUi {
     if (r.settled) { c.resume = r.resumePoint(); this.save(); } // the win is kept, whatever happens meanwhile
     paintingOver(this.host, r, painted, () => {
       if (this.round !== r) return;
-      const boss = c.boss(), goal = r.spec.target, asked = c.canvas?.commission, o = c.finish(r);
+      const boss = c.boss(), goal = r.spec.target, asked = c.canvas?.commission, lent = !!c.sealAt(), o = c.finish(r); // lent: the seal's way played on this painting
       const unlock = o.met && boss ? bossDown() : null;
-      if (o.met && !this.wall) { hang(painted.id, o.gold ? 'gold' : 'patched'); if (!c.duo) frameAt(painted.id, stepOf(c.step, c.rules) ?? 0); }
+      if (o.met && !this.wall) { hang(painted.id, o.gold ? 'gold' : 'patched'); if (!c.duo) frameAt(painted.id, stepOf(c.step, c.rules) ?? 0); if (lent) sealHung(painted.id, c.seal!); }
       const patron = o.met && asked && r.commission.size ? commissionResult(asked, r.commissionKept, r.spoiled) : '';
       if (patron && r.commissionKept) c.run.coins += asked!.prize;
       const theme = collection(c.collection), note = o.met && boss ? earnNote(theme) : null;
@@ -432,7 +434,7 @@ export class CampaignUi {
     return {
       points: pointsLine(progress(), was?.points ?? null), hung: met.length, fresh, freshGold: was ? Math.max(0, progress().gold - was.gold) : 0,
       all: [Object.keys(hung).length, art.length], theme: theme.tag ? { name: theme.name, n: mine.filter((i) => hung[art[i]!.id]).length, of: mine.length } : null,
-      won: first ? { name: theme.name, img: this.host.base + picture.file } : null,
+      won: first ? { name: theme.name, img: this.host.base + picture.file, seal: theme.id } : null,
       ...(at !== null && at <= TOP_STEP ? { step: { at, won, opened, top, raised } } : {}),
     };
   }

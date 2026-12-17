@@ -58,6 +58,7 @@ export function whole(seed, sk, rules) {
   const camp = new Campaign(seed, ART, PACKED, rules, process.env.COLLECTION ?? 'all'), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
   if (process.env.LEVELS) camp.levelCount = +process.env.LEVELS; // to try fewer levels: LEVELS=1
   if (process.env.START) camp.useStart(process.env.START); // to try a start: START=mosaicist
+  if (process.env.SEAL) camp.seal = process.env.SEAL; // to try a collection's seal: SEAL=water
   if (process.env.CANVAS) { camp.canvasKinds = [process.env.CANVAS]; camp.kindChance = 1; } // to try a kind of canvas whenever it can be: CANVAS=study
   for (const k of [1, 2, 3]) if (process.env['BOSS' + k]) camp.bosses[k - 1] = bossOf(process.env['BOSS' + k]); // to try a boss: BOSS2=forger (BOSS1 and BOSS3 too)
   const want = (o) => (o.kind === 'curio' ? (LIKED.includes(o.id) ? 2 : 1) : 0);

@@ -36,6 +36,32 @@ export const TRAITS: Readonly<Record<string, Trait>> = {
   red: { name: 'Vermilion', brief: 'Strokes come sooner, mistakes cost more', text: 'A Stroke comes one placement sooner, but a mistake costs 2 seconds more', mods: { strokeEvery: -1, mistakeTime: 2 } },
 };
 
+// ---- Seals (v0.112): a collection won gives its seal, which lends its way to another campaign, lighter: every number
+// of the way halved (a half second or a tenth of a second where it must be rounded); one piece in hand, one supply, one
+// bonus piece or one placement cannot be halved, so it stays whole. Same name and brief as the way: the same give and take.
+// tools/seals-check.mjs weighs each against no seal.
+const sealed = (id: string, text: string, mods: Partial<Mods>, clock?: number): Trait => ({ name: TRAITS[id]!.name, brief: TRAITS[id]!.brief, text, mods, ...(clock ? { clock } : {}) });
+export const SEALS: Readonly<Record<string, Trait>> = {
+  vangogh: sealed('vangogh', 'Pieces placed by bonus pieces earn +2 paint each, but a mistake costs a second more', { specialChips: 2, mistakeTime: 1 }),
+  monet: sealed('monet', 'The flow takes 0.4 seconds longer to dry, but you hold one piece fewer', { heat: 0.4, capacity: -1 }),
+  cezanne: sealed('cezanne', 'You hold one piece more, but a mistake costs half a second more', { capacity: 1, mistakeTime: 0.5 }),
+  degas: sealed('degas', 'Each level starts with a bonus piece, but clocks are 3% shorter', { startBonus: 1 }, 0.97),
+  hokusai: sealed('hokusai', 'Everything on the shelves costs $1 less, but the flow dries a tenth of a second sooner', { discount: 1, heat: -0.1 }),
+  japan: sealed('japan', 'Each join puts +2 more paint on the palette, but a mistake costs a second more', { joinPaint: 2, mistakeTime: 1 }),
+  modern: sealed('modern', 'You have room for one more supply, but clocks are 3% shorter', { supplies: 1 }, 0.97),
+  masters: sealed('masters', 'Clocks are 10% longer, but you hold one piece fewer', { capacity: -1 }, 1.1),
+  america: sealed('america', 'Each level is 5 seconds longer, but the flow dries a tenth of a second sooner', { time: 5, heat: -0.1 }),
+  water: sealed('water', 'The flow takes 0.6 seconds longer to dry, but clocks are 5% shorter', { heat: 0.6 }, 0.95),
+  people: sealed('people', 'Each Masterstroke adds +1 flow, but a mistake loses all of it', { masterFlow: 1, wipeFlow: 1 }),
+  blue: sealed('blue', 'You hold one piece more, but clocks are 5% shorter', { capacity: 1 }, 0.95),
+  gold: sealed('gold', 'Each painting hung in gold pays $1 more, but a mistake costs a second more', { clearCoins: 1, mistakeTime: 1 }),
+  green: sealed('green', 'A piece is painted in when each level starts, but the flow dries a tenth of a second sooner', { assist: 1, heat: -0.1 }),
+  red: sealed('red', 'A Stroke comes one placement sooner, but a mistake costs a second more', { strokeEvery: -1, mistakeTime: 1 }),
+};
+/** The letters on a seal: one for most, two where one would be shared. */
+export const SEAL_LETTERS: Readonly<Record<string, string>> = { vangogh: 'VG', monet: 'M', cezanne: 'C', degas: 'D', hokusai: 'H', japan: 'J', modern: 'I', masters: 'O', america: 'A', water: 'W', people: 'P', blue: 'B', gold: 'Go', green: 'Gr', red: 'R' };/** A collection's seal, if it has one. */
+export const sealOf = (collection: string | null | undefined): Trait | null => (collection && SEALS[collection]) || null;
+
 /** The way a collection plays; none for the whole gallery or anything unknown. */
 export const traitOf = (collection: string | null | undefined): Trait | null => (collection && TRAITS[collection]) || null;
 

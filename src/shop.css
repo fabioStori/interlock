@@ -401,6 +401,8 @@ body.short .picks .held { display: none; }
 details.lessons > .sheet { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background: #0009; cursor: default; }
 details.lessons .sheet-box { width: min(760px, 100%); max-height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 10px; background: var(--panel); color: var(--text); border: var(--panel-line, 0); border-radius: calc(var(--radius) * 2); padding: 16px 18px 14px; box-shadow: 0 8px 0 #0007; text-align: center; }
 details.lessons .sheet-box > .lesson { margin: 0 auto; width: 100%; min-height: 0; }
+/* the way and the seal (v0.112): the sheet's gap spaces them; their own margins too would push Close out of a short sheet */
+#card details.lessons .sheet-box > p.way-line { margin: 0; }
 details.lessons .sheet-box > .lesson[hidden] { display: none; }
 details.lessons .pager { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 details.lessons .pager > span { min-width: 4.5em; font-weight: 600; }

@@ -3,6 +3,16 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.112', date: '17 December 2026', title: 'Seals',
+    notes: [
+      'Win a campaign in a collection and its seal is yours. On the setup, under How you begin, choose one seal, or none: it lends that collection’s way to a campaign in another collection, lighter, with its numbers halved. One piece in hand, one supply or one bonus piece cannot be halved, so it stays whole. The seal of Waters, for one: the flow takes 0.6 seconds longer to dry, but clocks are 5% shorter.',
+      'Each seal gives a little and takes a little, like the ways themselves: a choice of how to play, not more strength.',
+      'The seal is named as the campaign begins and on the pause card, and every painting you hang while it lends its way carries it. Open one in the gallery to see it.',
+      'Collections you have won before this version give their seals already.',
+      'Fixed: a preset opened by its deed was forgotten on the setup the next time.',
+    ],
+  },
+  {
     version: 'v0.111', date: '17 December 2026', title: 'New canvases on the doors',
     notes: [
       'Three new kinds of canvas can be behind a door. The Study: a row and a column fewer, on shorter clocks, with $5 for its prize. The Master copy: no supplies and no helps, with one of two tools you do not have for its prize. The Underpainting: 3 pieces painted in for you as each level starts.',

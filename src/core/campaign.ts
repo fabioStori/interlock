@@ -15,7 +15,7 @@ import type { Pack } from './paintbox.ts';
 import { COINS_PER_POINT } from './paintbox.ts';
 import { Run, type Offer } from './run.ts';
 import { isStart, startOf, type StartId } from './starts.ts';
-import { addMods, traitOf, type Trait } from './traits.ts';
+import { addMods, sealOf, traitOf, type Trait } from './traits.ts';
 import { fittedSections, levelSizes, outsideIn } from './sections.ts';
 
 /** Goals with 1, 2 or 3 levels a painting. Fewer levels pay fewer level-end bonuses, so the goals come down to keep the same chance (simulator: average player). */
@@ -110,6 +110,8 @@ export interface Save {
   step?: number;
   /** The new kinds of canvas open when it began (v0.111). */
   kinds?: CanvasKind[];
+  /** The seal it was begun with: a collection won, lending its way (v0.112). */
+  seal?: string;
 }
 export interface Pay { base: number; pace: number; time: number; whole: number; clean: number; /** More, or less, by the rules of the campaign. */ rules: number; total: number }
 export interface Outcome { met: boolean; lost: boolean; won: boolean; gold: boolean; pay: Pay; reward: Reward | null; score: number;
@@ -224,7 +226,7 @@ export class Campaign {
   }
 
   plan(i = this.index): PaintingPlan {
-    const at = Math.min(i, STANDARD.length - 1), grow = this.boss(i)?.rules.grow ?? 0, p = grow ? grown(STANDARD[at]!, grow) : STANDARD[at]!, clock = this.rules.clock * (startOf(this.start)?.clock ?? 1) * (this.trait(i)?.clock ?? 1);
+    const at = Math.min(i, STANDARD.length - 1), grow = this.boss(i)?.rules.grow ?? 0, p = grow ? grown(STANDARD[at]!, grow) : STANDARD[at]!, clock = this.rules.clock * (startOf(this.start)?.clock ?? 1) * (this.trait(i)?.clock ?? 1) * (this.sealAt(i)?.clock ?? 1);
     const goal = this.rules.goal * (this.duo ? this.duoGoal(i) : 1) * LEVEL_GOAL[this.levelsAt(i) - 1]!;
     return { ...p, goal: Math.round((p.goal * goal) / 10000) * 100, secs: p.secs.map((s) => Math.round((s * clock) / 500) * 5) as unknown as [number, number, number] };
   }
@@ -240,12 +242,16 @@ export class Campaign {
   canvasKinds: CanvasKind[] = [];
   /** How often a door may be one of them (tests ask for always). */
   kindChance: number = KIND_CHANCE;
+  /** The seal chosen as it began: a collection won, whose way it lends, its numbers halved (v0.112). */
+  seal: string | null = null;
+  /** The seal's way at painting i: none where that collection's own way plays already. */
+  sealAt(i = this.index): Trait | null { return this.seal && this.seal !== this.wayFrom(i) ? sealOf(this.seal) : null; }
   /** A Master copy: no supplies and no helps on this painting. */
   get bare(): boolean { return this.phase === 'level' && this.canvas?.kind === 'copy'; }
   /** Hands the shop the rules the campaign adds for its whole length (its supplies and discount). */
   private stand(): void { this.run.standing = this.startMods(this.nextUp) ?? {}; }
   /** What the start and the collection add to every painting's rules. */
-  startMods(i = this.index): Partial<Mods> | undefined { return addMods(startOf(this.start)?.mods, this.trait(i)?.mods); }
+  startMods(i = this.index): Partial<Mods> | undefined { return addMods(startOf(this.start)?.mods, this.trait(i)?.mods, this.sealAt(i)?.mods); }
   /** What the painting being played adds to its rules: the start's and the way's, and an Underpainting's pieces painted in. */
   paintMods(): Partial<Mods> | undefined { return addMods(this.startMods(), this.phase === 'level' && this.canvas?.kind === 'under' ? { assist: UNDER.assist } : undefined); }
   /** The helps of the campaign's rules for the painting being played: none on a Master copy. */
@@ -419,7 +425,8 @@ export class Campaign {
   /** The collection's way, as the campaign begins, and in the Exhibition as each act begins. */
   wayNews(i = this.index): string[] {
     const way = this.trait(i), actStart = i === 0 || ACT_ENDS.includes(i - 1);
-    return way && (i === 0 || (this.rooms.length && actStart)) ? [`${way.name}: ${way.brief}`] : [];
+    const seal = this.sealAt(i), sealed = seal && (i === 0 || !this.sealAt(i - 1)) ? [`Seal of ${collection(this.seal!).name}: ${seal.brief}`] : [];
+    return [...(way && (i === 0 || (this.rooms.length && actStart)) ? [`${way.name}: ${way.brief}`] : []), ...sealed];
   }
   /** What this painting brings in, one line each, for its opening. */
   news(on: ReadonlySet<TwistId>, i = this.index): string[] {
@@ -541,7 +548,7 @@ export class Campaign {
 
   toJSON(): Save {
     const { seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, run } = this;
-    return { version: 1, ...(this.ways ? { ways: true } : {}), ...(this.schools ? { schools: this.schools } : {}), ...(this.canvasKinds.length ? { kinds: this.canvasKinds } : {}), bosses: this.bosses.map((b) => b.id), ...(this.forTwo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id), ...(this.acts.length ? { pair: this.acts } : {}), ...(this.duo ? { together: true } : {}) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
+    return { version: 1, ...(this.ways ? { ways: true } : {}), ...(this.schools ? { schools: this.schools } : {}), ...(this.canvasKinds.length ? { kinds: this.canvasKinds } : {}), ...(this.seal ? { seal: this.seal } : {}), bosses: this.bosses.map((b) => b.id), ...(this.forTwo ? { duo: true, acts: this.acts } : { acts: this.bosses.map((b) => b.id), ...(this.acts.length ? { pair: this.acts } : {}), ...(this.duo ? { together: true } : {}) }), rules: this.rules, collection: this.collection, ...(this.rooms.length ? { rooms: this.rooms } : {}), polish: run.polish, ...(Object.keys(run.strength).length ? { strength: run.strength } : {}), extra: run.extra, ...(this.guard ? { guard: this.guard } : {}), ...(this.start ? { start: this.start } : {}), ...(this.packed ? { packed: true } : {}), ...(this.levelCount !== 3 ? { levels: this.levelCount } : {}), ...(this.step !== null ? { step: this.step } : {}), shelves: run.shelves, shelf: run.shelf, seed, index, phase, score, canvas, resume, gallery, used, won, gift, rerolls, freeRerolls, coins: run.coins, curios: run.curios, boosters: run.boosters, memo: run.memo, offers: run.offers, rerollCost: run.rerollCost };
   }
   /** Null if the save cannot be read by this version. */
   static fromJSON(s: Save | null, art: readonly Art[]): Campaign | null {
@@ -581,6 +588,7 @@ export class Campaign {
       c.ways = copy.ways === true;
       if (Array.isArray(copy.schools)) c.schools = copy.schools.filter((s) => (CURIO_SHELVES as readonly string[]).includes(s));
       if (Array.isArray(copy.kinds)) c.canvasKinds = copy.kinds.filter(isCanvasKind);
+      if (sealOf(copy.seal) && !s.duo) c.seal = copy.seal!;
       if (copy.canvas && copy.canvas.kind !== undefined && !isCanvasKind(copy.canvas.kind)) delete copy.canvas.kind;
       Object.assign(c, { index: copy.index, phase: copy.phase, score: copy.score, canvas: copy.canvas, resume: copy.resume, gallery: copy.gallery, used: copy.used, won: copy.won, gift: copy.gift, rerolls: copy.rerolls, freeRerolls: copy.freeRerolls, guard: copy.guard ?? 0 });
       c.stand(); // after the index: in the Exhibition the way is the act's

@@ -4,7 +4,7 @@
 import { marksOn } from './settings';
 import { sounds } from './audio/sounds';
 import { sitting, type Host, type ShopAsk } from './campaign-ui';
-import { adviceFor, choiceHtml, esc, openedHtml, opensHtml, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel, wayHtml } from './cards';
+import { adviceFor, sealLineHtml, choiceHtml, esc, openedHtml, opensHtml, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel, wayHtml } from './cards';
 import { Campaign, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
 import { difficultyOf, stepName } from './core/difficulty';
@@ -21,7 +21,7 @@ import { bindKeys, keysHtml } from './keys';
 import { levelOver, paintingOver, snapshot, step } from './levels';
 import { cleanCode, netHost, netJoin, newCode, qrSvg, tabHost, tabJoin, type Link, type Room } from './net';
 import * as ask from './params';
-import { bossDown, hang, keepPast, cleanPainting, openNow, tellPresets, readSave, store, stored, winIn, writeSave } from './store';
+import { bossDown, hang, sealHung, keepPast, cleanPainting, openNow, tellPresets, readSave, store, stored, winIn, writeSave } from './store';
 import { dayKey } from './core/daily';
 import { startOf } from './core/starts';
 import { commissioned, commissionHtml, commissionResult, extrasFor } from './twists-ui';
@@ -623,7 +623,7 @@ export class DuoUi {
       note: () => [`Level ${round.level + 1} of ${levels}`, challengeNames(this.at(c.index, c)), round.sorting ? `Trays: ${round.trays.map((t) => TRAY_NAMES[t.kind]).join(' · ')}` : '', boss?.text].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
       // the way and the pair's rules in one fold on the pause card, which the name plate opens too
-      rules: () => `${c.trait() ? wayHtml(c.trait()!, collection(c.wayFrom()).name) : ''}${this.lessonPictures(c.index)}`,
+      rules: () => `${c.trait() ? wayHtml(c.trait()!, collection(c.wayFrom()).name) : ''}${c.sealAt() ? sealLineHtml(c.seal!) : ''}${this.lessonPictures(c.index)}`,
     });
     return round;
   }
@@ -671,8 +671,8 @@ export class DuoUi {
     paintingOver(this.host, r, painted, () => {
       if (this.round !== r || !this.session) return;
       if (s.guest) { this.animDone = true; this.maybeResult(); return; }
-      const goal = r.spec.target, asked = this.asked, o = c.finish(r);
-      if (o.met) hang(painted.id, o.gold ? 'gold' : 'patched');
+      const goal = r.spec.target, asked = this.asked, lent = !!c.sealAt(), o = c.finish(r);
+      if (o.met) { hang(painted.id, o.gold ? 'gold' : 'patched'); if (lent) sealHung(painted.id, c.seal!); } // a friend joined a sealed campaign
       if (o.met && asked && r.commission.size && r.commissionKept) c.run.coins += asked.prize;
       this.save();
       s.send({ t: 'result', camp: this.snap(), o, goal });
@@ -685,7 +685,7 @@ export class DuoUi {
     const got = this.outcome, r = this.round;
     if (!got || !this.animDone || !r || !this.art) return;
     this.outcome = null;
-    if (got.o.met) { hang(this.art.id, got.o.gold ? 'gold' : 'patched'); }
+    if (got.o.met) { hang(this.art.id, got.o.gold ? 'gold' : 'patched'); if (this.c?.sealAt()) sealHung(this.art.id, this.c.seal!); } // the guest's gallery carries the seal too
     this.host.view.after(0.3, () => this.result(got.o, got.goal));
   }
 
