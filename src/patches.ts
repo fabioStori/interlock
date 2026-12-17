@@ -3,6 +3,18 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.106', date: '17 December 2026', title: 'Back to the puzzle',
+    notes: [
+      'The museum is put away for now, with Restoration, the letters and the gallery talk, so the game is all about the puzzle and its campaign. What you earned there stays yours: paintbox points from answered letters still count.',
+      'The menu keeps its look. Under the campaign are Daily, Arcade, With a friend and Custom; then Your progress, with the campaign’s route, the paintbox, the gallery, the collections and the ladder; then Gallery, Looks, the guide and the settings, and News at the top.',
+      'Opening the settings during a painting pauses it, and the pause card has a Settings button of its own.',
+      'Settings has a Cursor choice: the painted hand, or your computer’s usual pointer.',
+      'On a phone, Paintbox, Gallery and Collections on Your progress are full buttons, easy to tap.',
+      'The music starts off. Turn it up in Settings to hear a recording for each painting.',
+      'The game is smaller to load, and smoother: the first piece you place catches less, and the menu’s sky is painted once instead of on every visit.',
+    ],
+  },
+  {
     version: 'v0.105', date: '16 December 2026', title: 'The bars above the table, in order',
     notes: [
       'On a phone, the score and the goal share one line, with the stroke and the level dots under them, so the dots never sit on GOAL however high the score climbs.',

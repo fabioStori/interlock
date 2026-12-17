@@ -17,6 +17,15 @@ function blobTexture(): Texture {
   return Texture.from(c);
 }
 
+/** The sparks' shader is built the first time sparks are drawn, and building it stalled the first placement of a visit
+ *  by a quarter of a second (17 Dec 2026, measured: 259 ms in Edge). One spark, too small to see, is drawn at start-up instead. */
+export function warmSparks(renderer: { render: (o: { container: Container; clear?: boolean }) => void }): void {
+  const warm = new ParticleContainer({ dynamicProperties: { position: true, rotation: true, vertex: true, color: true } });
+  warm.addParticle(new Particle({ texture: Texture.WHITE, scaleX: 0, scaleY: 0 }));
+  renderer.render({ container: warm });
+  warm.destroy();
+}
+
 export class Fx {
   readonly layer = new Container();
   reduced = false;

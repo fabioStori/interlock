@@ -1,6 +1,5 @@
 // What is kept between visits, all in local storage.
 import type { Save } from './core/campaign';
-import { besides, BUILDINGS, COSTS, DECOR, LEVEL_COSTS, levelOf, MAX_LEVEL, pair, readSalon, SLOTS, type Building, type Hung, type Upgradable } from './museum/world';
 import type { RoundSnap } from './core/round';
 import { collection, EXHIBITION, exhibitionOpen, type Collection } from './core/collections';
 import { readDaily, type DailyLog } from './core/daily';
@@ -11,8 +10,6 @@ import { addPast, before, readBefore, readPast, type Before, type Past } from '.
 import { isStart, presetOpen, STARTS, type Start, type StartId } from './core/starts';
 import { BUILT_IN, readTwists, type TwistId } from './core/twists';
 import { firstMine, isLook, isMine, unlocked, type LookId, type Mine, type Worn } from './view/looks';
-import { doneOf, isRestored, readRestore, type RestoreState, type Step } from './core/restore';
-import { deliver, readLetters, type Facts, type Letters } from './core/letters';
 
 /** A stored value that may be missing, blocked or malformed. */
 export function stored<T>(key: string, fallback: T): T {
@@ -112,7 +109,7 @@ export function bossDown(): LookId | null {
 /** What counts toward the paintbox points: bosses beaten, paintings hung, those hung in gold, and letters answered. */
 export function progress(): Progress {
   const g = Object.values(gallery());
-  return { bosses: wardrobe().bosses, hung: g.length, gold: g.filter((f) => f === 'gold').length, letters: letters().answered.length };
+  return { bosses: wardrobe().bosses, hung: g.length, gold: g.filter((f) => f === 'gold').length, letters: lettersAnswered() };
 }
 
 /** Custom is offered once there is something to pack it with: a tool kept, or points earned. */
@@ -196,12 +193,10 @@ export const logPainting = (entry: object): void => store(PAINTINGS, [...stored<
  *  paintings, the last Arcade rounds, the ladder and the gallery. Nothing about the player but their play. */
 export function playRecord(version: string): object {
   const hung = gallery();
-  const restoration = restoreState();
   return {
     game: 'Interlock', version, saved: new Date().toISOString(),
     ladder: { open: topStep(), climbed: ladderClimbed() },
     gallery: { hung: Object.keys(hung).length, gold: Object.values(hung).filter((f) => f === 'gold').length },
-    restoration: { ready: restoration.ready, restored: Object.keys(hung).filter((id) => isRestored(restoration, id)).length },
     campaigns: pastCampaigns(), paintings: stored<unknown[]>(PAINTINGS, []), rounds: stored<unknown[]>(LOG, []),
   };
 }
@@ -210,105 +205,5 @@ export function playRecord(version: string): object {
  *  (interlock.twists) are left alone and ignored, and only the address can still try one, with ?try=. */
 export const twists = (): Set<TwistId> => new Set([...readTwists([], typeof location === 'undefined' ? '' : location.search), ...BUILT_IN]);
 
-/** Restoration steps, kept separately from campaigns and keyed by stable painting ID. */
-const RESTORE = 'interlock.restore';
-export const restoreState = (): RestoreState => readRestore(stored<unknown>(RESTORE, null));
-export const keepRestore = (state: RestoreState): void => store(RESTORE, state);
-
-/** The museum's own save: for now, the patron's letters and what was done for them. */
-const MUSEUM = 'interlock.museum2';
-export const letters = (): Letters => readLetters(stored<{ letters?: unknown }>(MUSEUM, {}).letters);
-export const keepLetters = (l: Letters): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), letters: l });
-/** The great hall's wall: a painting id or null for each place. */
-export const salon = (): (string | null)[] => readSalon(stored<{ salon?: unknown }>(MUSEUM, {}).salon);
-export const keepSalon = (wall: readonly (string | null)[]): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), salon: wall });
-/** The front doors can open for an hour: once after each campaign. */
-export const doorsReady = (): boolean => stored<{ doors?: unknown }>(MUSEUM, {}).doors !== false;
-const keepDoors = (open: boolean): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), doors: open });
-/** What the visitors have left in the donation box, in all. */
-export const donations = (): number => { const n = stored<{ box?: unknown }>(MUSEUM, {}).box; return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
-/** What the museum keeps count of for the letters and the critic: opening hours held, talks given to visitors, the most wishes met in an hour. */
-export function hourStats(): { hours: number; talks: number; bestWishes: number } {
-  const m = stored<{ hours?: unknown; talks?: unknown; bestWishes?: unknown }>(MUSEUM, {}), n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
-  return { hours: n(m.hours), talks: n(m.talks), bestWishes: n(m.bestWishes) };
-}
-/** An opening hour is over: the doors stay shut until the next campaign, the box holds what was given, and the hour is counted. */
-export const hourDone = (given: number, hour: { wishes?: number; talked?: boolean } = {}): void => {
-  const was = hourStats();
-  store(MUSEUM, { ...stored<object>(MUSEUM, {}), box: donations() + Math.max(0, Math.floor(given)), hours: was.hours + 1, talks: was.talks + (hour.talked ? 1 : 0), bestWishes: Math.max(was.bestWishes, Math.floor(hour.wishes ?? 0)) });
-  keepDoors(false);
-};
-/** How far each room is done up. */
-export const levels = (): Partial<Record<Upgradable, number>> => { const l = stored<{ levels?: unknown }>(MUSEUM, {}).levels; return l && typeof l === 'object' ? (l as Partial<Record<Upgradable, number>>) : {}; };
-/** Does a room up one level with what is in the donation box. False if it is at the top or the box holds too little. */
-export function upgrade(room: Upgradable): boolean {
-  const l = levels(), now = levelOf(l, room), box = donations();
-  if (now >= MAX_LEVEL) return false;
-  const cost = LEVEL_COSTS[(now + 1) as 2 | 3];
-  if (box < cost) return false;
-  store(MUSEUM, { ...stored<object>(MUSEUM, {}), levels: { ...l, [room]: now + 1 }, box: box - cost });
-  return true;
-}
-/** The decor bought. */
-export const decor = (): Set<string> => { const d = stored<{ decor?: unknown }>(MUSEUM, {}).decor; return new Set(Array.isArray(d) ? d.filter((x): x is string => typeof x === 'string' && DECOR.some((k) => k.id === x)) : []); };
-/** Buys a piece of decor with what is in the donation box. False if it is bought already or the box holds too little. */
-export function buyDecor(id: string): boolean {
-  const d = DECOR.find((k) => k.id === id), has = decor(), box = donations();
-  if (!d || has.has(id) || box < d.cost) return false;
-  store(MUSEUM, { ...stored<object>(MUSEUM, {}), decor: [...has, id], box: box - d.cost });
-  return true;
-}
-/** The painting found in Henry's crate, once it is opened. */
-export const crateArt = (): string | null => { const c = stored<{ crate?: unknown }>(MUSEUM, {}).crate; return typeof c === 'string' && c ? c : null; };
-/**
- * Opens Henry's crate: the painting in it hangs in the gallery in a patched frame, needing every treatment there is.
- * pick chooses it from the paintings not hanging yet. Null if the crate was opened before or nothing is left to find.
- */
-export function openCrate(pick: (free: readonly string[]) => string | null, all: readonly string[], plan: readonly Step[]): string | null {
-  if (crateArt()) return null;
-  const g = gallery(), id = pick(all.filter((a) => !g[a]));
-  if (!id) return null;
-  hang(id, 'patched');
-  const r = restoreState();
-  keepRestore({ ...r, paintings: { ...r.paintings, [id]: { done: 0, plan: [...plan] } } });
-  store(MUSEUM, { ...stored<object>(MUSEUM, {}), crate: id });
-  return id;
-}
-/**
- * The rooms built with donations. A museum from before rooms were built keeps what it used: the great hall if a painting
- * hangs on its wall, the lecture corner if a talk was given there.
- */
-export function built(): Set<Building> {
-  const m = stored<{ built?: unknown; salon?: unknown; talk?: unknown }>(MUSEUM, {}), out = new Set<Building>();
-  if (Array.isArray(m.built)) for (const b of m.built) if ((BUILDINGS as readonly unknown[]).includes(b)) out.add(b as Building);
-  if (m.built === undefined) { if (readSalon(m.salon).some(Boolean)) out.add('salon'); if (m.talk) out.add('lecture'); }
-  return out;
-}
-/** Builds a room with what is in the donation box. False if it is built already or the box holds too little. */
-export function build(room: Building): boolean {
-  const has = built(), box = donations();
-  if (has.has(room) || box < COSTS[room]) return false;
-  store(MUSEUM, { ...stored<object>(MUSEUM, {}), built: [...has, room], box: box - COSTS[room] });
-  return true;
-}
-/** The gallery talk's choices: the timing allowance from the check, one lane, and the slower tempo. */
-export function talkSettings(): { offset: number; oneLane: boolean; slow: boolean } {
-  const t = stored<{ talk?: { offset?: unknown; oneLane?: unknown; slow?: unknown } }>(MUSEUM, {}).talk ?? {};
-  const offset = typeof t.offset === 'number' && Number.isFinite(t.offset) ? Math.max(-0.25, Math.min(0.25, t.offset)) : 0;
-  return { offset, oneLane: t.oneLane === true, slow: t.slow === true };
-}
-export const keepTalk = (t: { offset: number; oneLane: boolean; slow: boolean }): void => store(MUSEUM, { ...stored<object>(MUSEUM, {}), talk: t });
-/** A campaign ended: the next letter may come, and the doors can open again. */
-export const letterAfterCampaign = (): void => { const was = letters(), now = deliver(was); if (now !== was) keepLetters(now); keepDoors(true); };
-/** What the letters can check, as things stand. art, the paintings, tells which on the great hall's wall go together. */
-export function letterFacts(art: readonly Hung[] = []): Facts {
-  const g = gallery(), r = restoreState(), wall = built().has('salon') ? salon() : [], crate = crateArt();
-  const on = (i: number) => { const id = wall[i]; return id && g[id] ? art.find((a) => a.id === id) ?? null : null; };
-  let cords = 0;
-  for (let i = 0; i < SLOTS; i++) { const a = on(i), j = besides(i).find((k) => k > i), b = j === undefined ? null : on(j); if (a && b && pair(a, b)) cords++; }
-  return {
-    restored: Object.keys(g).filter((id) => doneOf(r, id) > 0).length, hung: Object.keys(g).length, gold: Object.values(g).filter((f) => f === 'gold').length, won: wonIn().length, seen: letters().seen,
-    ...hourStats(), fullyRestored: Object.keys(g).filter((id) => isRestored(r, id)).length, cords, built: [...built()],
-    crate: { opened: !!crate, restored: !!crate && isRestored(r, crate), inGreatHall: !!crate && wall.includes(crate) },
-  };
-}
+/** Letters answered in the museum before it was put away (v0.106): their paintbox points are kept, since nothing earned is taken away. */
+const lettersAnswered = (): number => { const a = stored<{ letters?: { answered?: unknown } }>('interlock.museum2', {}).letters?.answered; return Array.isArray(a) ? a.length : 0; };

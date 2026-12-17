@@ -101,11 +101,6 @@ body { font-weight: 500; }
 #brief .left i { background: repeating-linear-gradient(90deg, #c99a3e 0 calc(25% - 4px), #0000 calc(25% - 4px) 25%); }
 
 /* ---- the restoration strip: a card like the rest */
-#restore-strip { border: 0; border-radius: var(--kit-radius); background: var(--paper); color: var(--ink); box-shadow: var(--kit-shadow); padding: 9px 14px 11px; font-size: calc(12.5px * var(--ts, 1)); }
-#restore-strip b { color: var(--soft); font-weight: 600; font-size: calc(12px * var(--ts, 1)); letter-spacing: .12em; text-transform: uppercase; }
-#restore-strip .restore-strip-status { color: var(--ink); opacity: 1; font-weight: 500; }
-.restore-strip-meter { background: var(--track); box-shadow: none; height: 6px; }
-.restore-strip-meter i { background: repeating-linear-gradient(90deg, #c99a3e 0 calc(2.5% - 1px), #0000 calc(2.5% - 1px) 2.5%); }
 
 /* ---- the small buttons under the column: quiet pills */
 #tools { gap: 6px; }
@@ -201,7 +196,7 @@ button { font-family: var(--font); font-weight: 600; }
   .choose { gap: 10px; }
 }
 
-/* the campaign's choice sits over the museum: a deeper veil, softened on larger screens */
+/* the campaign's choice sits over the menu: a deeper veil, softened on larger screens */
 #overlay:not(.solid):has(#card > .choose) { background: #0b1430c8; }
 body:not(.phone) #overlay:not(.solid):has(#card > .choose) { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
@@ -322,5 +317,5 @@ body.phone .choose .door .prize { flex-direction: column; gap: 1px; border-radiu
   #clock-box { width: 64px; height: 64px; }
   #purse { height: 38px; }
   #plate { padding: 4px 12px 5px; }
-  :is(#chain, #restore-strip) { padding: 6px 12px 7px; }
+  #chain { padding: 6px 12px 7px; }
 }

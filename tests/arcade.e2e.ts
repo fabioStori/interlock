@@ -1,19 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-/** From the home menu into the museum, as a player would; nothing if already inside. */
-const visit = async (page: import('@playwright/test').Page, sel?: string) => {
-  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
-  if (!sel) return;
-  // then the stairs, a storey at a time, to the room that holds it
-  for (let i = 0; i < 8; i++) {
-    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
-    if (to === null || at === null || to === at) break;
-    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
-    await page.click(`.museum-stairs [data-stairs="${next}"]`);
-    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
-  }
-  // a thing off the side of a narrow screen comes into view when focused, as with the keys
-  await page.focus(sel);
-  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+/** Everything is on the menu now (v0.106): nothing to walk to. */
+const visit = async (_page: import('@playwright/test').Page, _sel?: string) => {};
+/** A painting of the tutorial, from the guide's Try it, opened from the menu (the museum's stool is gone, v0.106). */
+const learn = async (page: import('@playwright/test').Page, part = 0) => {
+  await page.click('#menu [data-guide]');
+  const panel = await page.evaluate((n) => document.querySelector(`#guide [data-try="${n}"]`)!.closest('[role=tabpanel]')!.id.replace(/^page-/, ''), part);
+  await page.click(`#guide [data-page="${panel}"]`);
+  await page.locator(`#guide [data-try="${part}"]`).first().click();
 };
 
 type Pt = { x: number; y: number };
@@ -404,8 +397,7 @@ test('the guide opens anywhere, and stops the clock in play', async ({ page }) =
 test('a tutorial of nothing but slams is never stuck: there is always a pair to join, or a new board', async ({ page }) => {
   test.slow();
   const errors = await open(page, '');
-  await visit(page, '#learn');
-  await page.click('#learn');
+  await learn(page, 0);
   await started(page);
   // Ten boards' worth of slams, refusing to join.
   for (let i = 0; i < 40; i++) {
@@ -426,8 +418,7 @@ test('a tutorial of nothing but slams is never stuck: there is always a pair to 
 test('Show me alone walks through the whole tutorial: three paintings, the shop and an act', async ({ page }) => {
   test.setTimeout(360000); // three paintings and a shop, at a few frames a second where there is no graphics card
   const errors = await open(page, '');
-  await visit(page, '#learn');
-  await page.click('#learn');
+  await learn(page, 0);
   const seen: string[] = [];
   for (let i = 0; i < 90; i++) {
     await page.waitForTimeout(500);
@@ -478,12 +469,9 @@ test('Show me alone walks through the whole tutorial: three paintings, the shop 
   await expect(page.locator('#card h2')).toHaveText('The rules in short');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('interlock.lessons') ?? '[]'))).toEqual(expect.arrayContaining(['splash', 'swatch']));
   await page.click('#go'); // from the title's Tutorial, it leads back there
-  await expect(page.locator('#museum-world')).toBeVisible();
-  // Played once, the Tutorial button offers any of its paintings.
-  await visit(page, '#learn');
-  await page.click('#learn');
-  await expect(page.locator('[data-part]')).toHaveCount(3);
-  await page.click('[data-part="1"]');
+  await expect(page.locator('#menu')).toBeVisible();
+  // Played once, the guide still plays any of its paintings.
+  await learn(page, 1);
   await started(page);
   expect(await step(page)).toBe('2-block');
   expect(errors).toEqual([]);
@@ -492,9 +480,7 @@ test('Show me alone walks through the whole tutorial: three paintings, the shop 
 test('in the tutorial’s last painting, time running out offers another go', async ({ page }) => {
   const errors = await open(page, '');
   await page.evaluate(() => { localStorage.setItem('interlock.taught', 'true'); localStorage.setItem('interlock.arcadeSkip', 'true'); });
-  await visit(page, '#learn');
-  await page.click('#learn');
-  await page.click('[data-part="2"]');
+  await learn(page, 2);
   await expect(page.locator('#card h2')).toHaveText('The shop');
   await page.click('#go');
   await page.click('#lesson-ok');
@@ -518,7 +504,7 @@ test('End tutorial says what it does, and shows the rules before play', async ({
   await expect(page.locator('#coach')).toBeHidden();
   await expect(page.locator('#card h2')).toHaveText('The rules in short');
   await page.click('#home');
-  await expect(page.locator('#museum-world')).toBeVisible();
+  await expect(page.locator('#menu')).toBeVisible();
   await page.click('#arcade'); // taught by now
   await started(page);
   await expect(page.locator('#round-name')).toHaveText('Round 1');
@@ -663,7 +649,7 @@ test('at The Musicians parts of the reference show an earlier version, and the p
   expect(errors).toEqual([]);
 });
 
-test('the patch notes open from the notices by the museum door and lead back to it', async ({ page }) => {
+test('the patch notes open from News on the menu and lead back to it', async ({ page }) => {
   const errors = await open(page, '');
   await visit(page, '#patches');
   await page.click('#patches');

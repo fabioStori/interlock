@@ -25,13 +25,19 @@ html.painted-hand :is(${TEXT}) { cursor: text !important; }
 const calm = () => document.body.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lookOf = (): LookId => { const l = document.body.dataset.look as LookId | undefined; return l && l in STYLES ? l : 'monet'; };
 
-/** Turns the painted cursor on, now and whenever a mouse that hovers is the main pointer. */
+/** Whether the player wants the hand (Settings: Cursor), and how to look again when that changes. */
+let wanted = true, recheck: () => void = () => {};
+/** The painted hand, or the computer's own pointer (Settings: Cursor). */
+export function useHand(on: boolean): void { if (wanted !== on) { wanted = on; recheck(); } }
+
+/** Turns the painted cursor on, now and whenever a mouse that hovers is the main pointer and the hand is wanted. */
 export function startCursor(): void {
   const fine = globalThis.matchMedia?.('(hover: hover) and (pointer: fine)');
   if (!fine) return;
   let stop: (() => void) | null = null;
-  const check = () => { if (fine.matches && !stop) stop = run(); else if (!fine.matches && stop) { stop(); stop = null; } };
+  const check = () => { const on = fine.matches && wanted; if (on && !stop) stop = run(); else if (!on && stop) { stop(); stop = null; } };
   fine.addEventListener('change', check);
+  recheck = check;
   check();
 }
 

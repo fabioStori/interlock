@@ -149,7 +149,7 @@ export class Campaign {
   /** Passives to choose one or two from, before the shop. */
   gift: string[] = [];
   freeRerolls = 0;
-  /** Seconds the museum adds to every level. */
+  /** Seconds added to every level (once given by the old museum's perks; kept for old saves). */
   guard = 0;
   /** The start the campaign began with, if one was chosen. */
   start: StartId | null = null;

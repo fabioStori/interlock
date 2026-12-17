@@ -1,21 +1,14 @@
 ﻿// The tutorial is learned by playing: these play it by hand and never press the coach's buttons, on a computer and on a
 // phone, and check at every move that the coach says nothing that isn't on the screen.
 import { expect, test, type Page } from '@playwright/test';
-/** From the home menu into the museum, as a player would; nothing if already inside. */
-const visit = async (page: import('@playwright/test').Page, sel?: string) => {
-  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
-  if (!sel) return;
-  // then the stairs, a storey at a time, to the room that holds it
-  for (let i = 0; i < 8; i++) {
-    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
-    if (to === null || at === null || to === at) break;
-    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
-    await page.click(`.museum-stairs [data-stairs="${next}"]`);
-    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
-  }
-  // a thing off the side of a narrow screen comes into view when focused, as with the keys
-  await page.focus(sel);
-  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+/** Everything is on the menu now (v0.106): nothing to walk to. */
+const visit = async (_page: import('@playwright/test').Page, _sel?: string) => {};
+/** A painting of the tutorial, from the guide's Try it, opened from the menu (the museum's stool is gone, v0.106). */
+const learn = async (page: import('@playwright/test').Page, part = 0) => {
+  await page.click('#menu [data-guide]');
+  const panel = await page.evaluate((n) => document.querySelector(`#guide [data-try="${n}"]`)!.closest('[role=tabpanel]')!.id.replace(/^page-/, ''), part);
+  await page.click(`#guide [data-page="${panel}"]`);
+  await page.locator(`#guide [data-try="${part}"]`).first().click();
 };
 
 type Pt = { x: number; y: number };
@@ -145,9 +138,7 @@ test.describe('on a computer', () => {
 
   test('a wrong drop never speaks of an outline that is not drawn', async ({ page }) => {
     const errors = await open(page, true);
-    await visit(page, '#learn');
-    await page.click('#learn');
-    await page.click('[data-part="2"]');
+    await learn(page, 2);
     await page.click('#go');
     await page.click('#lesson-ok');
     await started(page);
@@ -229,9 +220,7 @@ test.describe('on a computer', () => {
   test('End tutorial on each painting leaves nothing behind', async ({ page }) => {
     const errors = await open(page, true);
     for (const part of [0, 1, 2]) {
-      await visit(page, '#learn');
-      await page.click('#learn');
-      await page.click(`[data-part="${part}"]`);
+      await learn(page, part);
       if (part === 2) { await page.click('#go'); await page.click('#lesson-ok'); }
       await started(page);
       await page.click('#skip');
@@ -240,12 +229,12 @@ test.describe('on a computer', () => {
       await expect(page.locator('#hand')).toBeHidden();
       expect(await page.evaluate(() => [document.body.classList.contains('coached'), document.body.dataset.step ?? ''])).toEqual([false, '']);
       await page.click('#go');
-      await expect(page.locator('#museum-world')).toBeVisible();
+      await expect(page.locator('#menu')).toBeVisible();
     }
     expect(errors).toEqual([]);
   });
 
-  test('Try it in the guide plays a painting of the tutorial again, from the museum only', async ({ page }) => {
+  test('Try it in the guide plays a painting of the tutorial again, from the menu only', async ({ page }) => {
     const errors = await open(page, true);
     await page.click('[data-guide]');
     const panel = await page.evaluate(() => document.querySelector('#guide [data-try="1"]')!.closest('[role=tabpanel]')!.id.replace(/^page-/, ''));

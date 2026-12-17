@@ -2,22 +2,8 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { Campaign, type Art } from '../src/core/campaign';
 import { PRESETS } from '../src/core/difficulty';
-/** From the home menu into the museum, as a player would; nothing if already inside. */
-const visit = async (page: import('@playwright/test').Page, sel?: string) => {
-  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
-  if (!sel) return;
-  // then the stairs, a storey at a time, to the room that holds it
-  for (let i = 0; i < 8; i++) {
-    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
-    if (to === null || at === null || to === at) break;
-    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
-    await page.click(`.museum-stairs [data-stairs="${next}"]`);
-    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
-  }
-  // a thing off the side of a narrow screen comes into view when focused, as with the keys
-  await page.focus(sel);
-  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
-};
+/** Everything is on the menu now (v0.106): nothing to walk to. */
+const visit = async (_page: import('@playwright/test').Page, _sel?: string) => {};
 
 test.describe.configure({ timeout: 150000 });
 const watch = (page: Page) => {
@@ -229,7 +215,7 @@ test('two devices: the host opens a game, the guest joins with the code, and bot
   expect(errorsC).toEqual([]);
 });
 
-test('the museum offers a friend joining, and the second hand keys can be changed in Settings', async ({ page }) => {
+test('the menu offers a friend joining, and the second hand keys can be changed in Settings', async ({ page }) => {
   const errors = await open(page);
   expect(await page.locator('#duo').textContent()).toContain('With a friend');
   await page.click('#prefs');
@@ -444,7 +430,7 @@ test('two devices: the guest drops on the lesson card after the doors, and comes
   await a.waitForSelector('#friend-joins');
   await a.goto('/?duo=tab&seed=11&target=90000');
   await a.waitForFunction(() => '__game' in window);
-  await a.click('#duo'); // from the museum's front door
+  await a.click('#duo'); // from the menu
   await a.fill('#me', 'Ana');
   await a.click('#host-net');
   await a.waitForSelector('#card .code');

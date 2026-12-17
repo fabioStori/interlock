@@ -190,7 +190,7 @@ body.short #card:not(:has(.shop)) .foot-row { bottom: -10px; }
 .how summary { font-weight: 700; }
 #card p.which { opacity: .85; margin-top: 2px; }
 /* What hangs beside a painting. */
-/* A museum plaque: dark lacquer, a gilt rule inside, a gold initial. */
+/* A wall label: dark lacquer, a gilt rule inside, a gold initial. */
 .label { --gilt: #e2bd62; width: fit-content; max-width: min(58ch, 100%); margin: 12px auto; padding: 13px 20px 13px; text-align: left; color: #f5ead2; border-radius: 6px; font-size: calc(14.5px * var(--ts, 1)); font-weight: 400; line-height: 1.42;
   background: radial-gradient(120% 90% at 0% 0%, #ffffff14, #0000 60%), linear-gradient(155deg, #26384a, #16212d); border: 1px solid #8a6a2c;
   box-shadow: inset 0 0 0 4px #0000, inset 0 0 0 5px #e2bd6266, 0 1px 0 #ffffff22 inset, 0 6px 16px #0007; }
@@ -301,8 +301,18 @@ ol.past li span + span { font-size: .9em; opacity: .8; }
 body.phone ol.past li { grid-template-columns: 1fr; }
 body.phone ol.past li b { grid-row: auto; }
 body.phone .next-steps { font-size: calc(12.5px * var(--ts, 1)); margin: -2px auto 8px; }
-body.short .next-steps { display: none; }
 .next-steps .link { font: inherit; color: var(--head); font-size: calc(11.5px * var(--ts, 1)); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-right: 6px; padding: 0; text-underline-offset: 3px; }
+/* A finger needs 44 px: on a touch screen each word is a button that tall, so the rows stand apart. */
+@media (pointer: coarse) {
+  .next-steps { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 8px; text-align: left; }
+  .next-steps li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+  .next-steps li > :first-child { justify-self: stretch; margin-right: 0; }
+  /* the game's quiet button, all three as wide as the widest; the Ladder beside them is a plain label */
+  .next-steps .link { min-height: 44px; min-width: 44px; padding: 0 12px; background: var(--quiet); color: var(--quiet-text); border-radius: var(--radius); box-shadow: inset 0 0 0 1px #0000001f; text-decoration: none;
+    font-size: calc(14px * var(--ts, 1)); font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .next-steps li > b { text-align: center; }
+}
+.prefs-paused { margin: -2px 0 8px; text-align: left; font-size: calc(14px * var(--ts, 1)); opacity: .8; }
 .book-count { text-align: center; margin: 0 0 4px; }
 .book-how { text-align: center; font-size: calc(14px * var(--ts, 1)); opacity: .8; margin: 0 auto 10px; max-width: 60ch; }
 #card ul.book { list-style: none; padding: 0; margin: 0 0 12px; max-width: none; line-height: 1.15; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
@@ -333,7 +343,7 @@ body.phone .book li small { font-size: calc(11.5px * var(--ts, 1)); }
 .rooms .room.won small { font-weight: 700; }
 .room-line { text-align: center; }
 body.phone .rooms { gap: 5px; }
-body.phone .rooms .room { min-width: 0; flex: 1 1 30%; padding: 5px 6px; }
+body.phone .rooms .room { min-width: 0; flex: 1 1 auto; padding: 5px 8px; } /* each as wide as its name, so a long one (Impressionism and after) never spills at the largest text */
 body.phone .rooms .room b { font-size: calc(12px * var(--ts, 1)); }
 .unlock.big .step-mark { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: calc(30px * var(--ts, 1)); font-weight: 700; line-height: 1; background: var(--head); color: var(--panel); }
 .rules.ladder { max-width: 640px; margin: 8px auto; }

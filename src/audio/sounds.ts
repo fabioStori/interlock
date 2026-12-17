@@ -61,14 +61,6 @@ function knock(freq: number, length: number, gain: number): void {
   src.start();
 }
 
-/** A plucked string, like a harpsichord, at a time on the sound engine's clock: the gallery talk's tune is played ahead of time with these. */
-export function pluckAt(freq: number, when: number, length = 0.4, gain = 0.06): void {
-  if (!ctx) return;
-  const at = Math.max(0, when - ctx.currentTime);
-  tone(freq, at, length, gain, 'triangle');
-  tone(freq * 2, at, length * 0.5, gain * 0.35, 'square');
-  tone(freq * 3, at, length * 0.25, gain * 0.15, 'sine');
-}
 
 export const sounds = {
   pick: () => knock(2100, 0.04, 0.5),
@@ -114,38 +106,5 @@ export const sounds = {
   clock: () => knock(1500, 0.03, 0.5),
   lose: () => [392, 349, 311, 247].forEach((f, i) => tone(f, i * 0.16, 0.5, 0.12, 'triangle')),
   boost: () => tone(400, 0, 0.3, 0.14, 'triangle', 2.5),
-  /** A crust of old varnish cracks off. */
-  flake: () => knock(vary(3600, 0.2), 0.03, 0.22),
-  /** The scalpel taps a crust: a dry tick, higher with each tap (1 to 3). */
-  tap: (n: number) => { knock(vary(1800 + n * 500, 0.06), 0.025, 0.4); knock(260, 0.04, 0.3); },
-  /** A whole crust cracks off in one chip. */
-  crack: () => { knock(4200, 0.03, 0.5); knock(900, 0.06, 0.6); knock(180, 0.12, 0.8); tone(note(9, 392), 0.03, 0.25, 0.035, 'triangle'); },
-  /** A wrong place in Find the details: soft, it costs nothing. */
-  miss: () => knock(500, 0.05, 0.25),
-  /** The loupe nears a detail: a soft note, higher the closer it is (level 0 to 4). */
-  warm: (level: number) => tone(note(level * 2 + 3, 392), 0, 0.16, 0.03, 'sine'),
-  /** A brass pin goes in: a light tap, then a wooden tock. */
-  pin: () => { knock(2400, 0.02, 0.35); knock(320, 0.09, 0.7); tone(note(7, 392), 0.02, 0.3, 0.04, 'triangle'); },
-  /** A footstep on the museum's wooden floor. */
-  step: () => knock(vary(190, 0.12), 0.035, 0.12),
-  /** Into another room of the museum. */
-  bell: () => { tone(1046.5, 0, 1.3, 0.07, 'sine'); tone(1318.5, 0.01, 1.1, 0.045, 'sine'); tone(2093, 0, 0.6, 0.025, 'sine'); },
-  room: () => tone(note(5, 392), 0, 0.22, 0.025, 'sine'),
-  /** A stamp on a gallery label. */
-  stamp: () => { knock(140, 0.16, 1.1); knock(1200, 0.04, 0.35); },
 };
 
-/** A swab on old varnish: a hiss that rises and falls with how fast it moves. */
-export function scrubber(): { set: (level: number) => void; stop: () => void } {
-  if (!ctx || !bus) return { set: () => {}, stop: () => {} };
-  const c = ctx, n = Math.floor(c.sampleRate * 1.5), buffer = c.createBuffer(1, n, c.sampleRate), d = buffer.getChannelData(0);
-  for (let i = 0, last = 0; i < n; i++) { last = last * 0.55 + (Math.random() * 2 - 1) * 0.45; d[i] = last; }
-  const src = c.createBufferSource(), band = c.createBiquadFilter(), g = c.createGain();
-  src.buffer = buffer; src.loop = true; band.type = 'bandpass'; band.frequency.value = 1000; band.Q.value = 0.9; g.gain.value = 0;
-  src.connect(band).connect(g).connect(bus); src.start();
-  let stopped = false;
-  return {
-    set: (level) => { if (stopped) return; const v = Math.max(0, Math.min(1, level)); g.gain.setTargetAtTime(v * 0.5 * volume, c.currentTime, 0.04); band.frequency.setTargetAtTime(800 + v * 2200, c.currentTime, 0.06); },
-    stop: () => { if (stopped) return; stopped = true; g.gain.setTargetAtTime(0, c.currentTime, 0.04); src.stop(c.currentTime + 0.3); },
-  };
-}

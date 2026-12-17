@@ -1,0 +1,85 @@
+/* ---- the home menu (14 Dec 2026): the way in to every part of the game, over the look's painting.
+   One grid exactly the screen's size, so nothing ever scrolls; the look's own paper, ink, fonts and go colour. */
+#menu { position: fixed; inset: 0; z-index: 4; background: #18284a; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; color: #1f2c4f;
+  --ink: #1f2c4f; font-family: 'EB Garamond', Garamond, Georgia, serif; }
+.menu-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.menu-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at 50% 45%, transparent 55%, #0b173a66 100%); }
+.menu-home { position: absolute; inset: 0; z-index: 5; display: grid; gap: 12px; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(min-content, 1fr) auto auto auto; grid-template-areas: "top" "hero" "ways" "visit" "more";
+  color: var(--ink, #1f2c4f); font-family: var(--font, 'EB Garamond', serif); }
+.menu-home svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.menu-home svg.fill { fill: currentColor; stroke: none; }
+.home-top { grid-area: top; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.home-title { margin: 0; font: italic 700 calc(38px * var(--ts, 1))/1 var(--display, 'Cormorant Garamond', serif); color: #fff; text-shadow: 0 2px 10px #0b173a99; }
+.home-sub { margin: 3px 0 0; font-size: calc(16px * var(--ts, 1)); color: #f4f1ea; text-shadow: 0 1px 6px #0b173a; }
+#menu .home-news { flex: none; min-height: 44px; padding: 0 16px; background: var(--glass, #f6f2e8eb); color: var(--glass-text, #1f2c4f); box-shadow: 0 4px 12px #0b173a33; font-size: calc(16px * var(--ts, 1)); }
+.home-hero { grid-area: hero; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--glass, #f6f2e8eb); border-radius: calc(var(--radius, 12px) * 1.4); box-shadow: 0 10px 30px #0b173a55; overflow: hidden; }
+/* the painting takes only the room left over: out of the flow, so the hero is never taller than its words and button need
+   (16 Dec 2026: at the largest text on a tall phone, the painting's own size pushed the bottom row off the screen) */
+.home-canvas { position: relative; min-height: 0; overflow: hidden; }
+.home-art[hidden] { display: none; }
+.home-art { position: absolute; left: 50%; top: calc(50% + 7px); translate: -50% -50%; display: grid; border: 5px solid #fbf8f0; box-shadow: 0 6px 16px #0005; }
+.home-art img { grid-area: 1 / 1; display: block; width: var(--w, 120px); height: var(--h, 160px); }
+/* the right of the canvas is still its underdrawing: the painting in progress */
+.home-art img.under { clip-path: inset(0 0 0 58%); filter: grayscale(1) contrast(.45) brightness(1.55); }
+.home-foot { display: grid; gap: 10px; padding: 12px 14px 14px; }
+.home-kicker { font-weight: 700; font-size: calc(12px * var(--ts, 1)); letter-spacing: .16em; text-transform: uppercase; color: var(--head, #2f5a8a); }
+.home-foot h2 { margin: 3px 0 0; font: 600 calc(19px * var(--ts, 1))/1.15 var(--font, serif); color: var(--ink, #1f2c4f); }
+.home-foot h2 span { font-weight: 400; opacity: .75; }
+#menu .home-go { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; font-size: min(calc(21px * var(--ts, 1)), 6.2vw); }
+.home-ways { grid-area: ways; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+#menu .home-way { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 14px; text-align: left; background: var(--paper, #f6f2e8); color: var(--ink, #1f2c4f); border-radius: var(--radius, 12px); box-shadow: 0 2px 0 #0002, 0 6px 16px #0b173a33; line-height: 1.1; }
+/* the largest text on the narrowest phone: the names a little smaller than asked, so each stays whole on its button */
+.home-way b { display: block; font-weight: 600; font-size: min(calc(18px * var(--ts, 1)), 5.4vw); }
+.home-way small { display: block; margin-top: 2px; font-weight: 400; font-size: calc(14px * var(--ts, 1)); opacity: .75; }
+#menu .home-visit { grid-area: visit; min-height: 56px; }
+/* four in a row, or two and two when the words are too large for four */
+.home-more { grid-area: more; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.4em), 1fr)); gap: 8px; font-size: calc(15px * var(--ts, 1)); }
+#menu .home-more button { min-height: 44px; padding: 6px 4px; background: var(--glass, #f6f2e8eb); color: var(--glass-text, #1f2c4f); box-shadow: none; font-size: 1em; white-space: nowrap; }
+#menu .menu-home button:hover { filter: brightness(1.04); }
+@media (min-width: 900px) and (min-height: 520px) {
+  .menu-home { padding: 28px 40px; gap: 14px 24px; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "top top" "hero ways" "hero visit" "hero more"; }
+  .home-title { font-size: calc(52px * var(--ts, 1)); }
+  .home-ways { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); gap: 12px; }
+  #menu .home-ways .home-way { min-height: 60px; padding: 0 24px; gap: 20px; }
+  .home-ways .home-way svg { width: 34px; height: 34px; stroke-width: 1.5; }
+  .home-ways .home-way b { font-size: calc(24px * var(--ts, 1)); }
+  .home-ways .home-way small { margin-top: 4px; font-size: calc(17px * var(--ts, 1)); }
+  .home-foot { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 16px 20px 20px; }
+  #menu .home-go { width: auto; padding: 0 30px; min-height: 60px; }
+  .home-more { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #menu .home-more button { min-height: 52px; font-size: min(calc(17px * var(--ts, 1)), 1.55vw); }
+}
+/* a phone on its side: the hero beside the ways, the painting small */
+@media (max-height: 519px) and (min-width: 560px) {
+  .menu-home { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "top top" "hero ways" "hero visit" "hero more"; gap: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .home-title { font-size: calc(28px * var(--ts, 1)); }
+  /* the ways share the height left, so no gap opens above Your progress (17 Dec 2026) */
+  .home-ways { align-content: stretch; }
+  #menu .home-way { min-height: 48px; }
+  .home-more { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.2em), 1fr)); font-size: calc(14px * var(--ts, 1)); }
+  .home-way small { display: none; }
+}
+/* a short phone (or large text): the same menu, compact; the names stay, the second lines go */
+@media (max-height: 700px) and (max-width: 640px) {
+  .menu-home { gap: 8px; }
+  .home-title { font-size: calc(30px * var(--ts, 1)); }
+  .home-foot h2, .home-way small, .home-sub, .home-kicker { display: none; }
+  #menu .home-visit { min-height: 48px; }
+  .home-foot { gap: 8px; padding: 10px 12px 12px; }
+  #menu .home-go { min-height: 50px; }
+  #menu .home-way { min-height: 48px; padding: 6px 12px; }
+  #menu .home-more button { min-height: 44px; font-size: calc(14px * var(--ts, 1)); }
+}
+/* the collections board, as a card */
+.board-list { list-style: none; padding: 0; margin: 10px 0; text-align: left; display: grid; gap: 6px; }
+.board-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 10px; border-radius: 8px; background: #0000000d; }
+.board-list li.won { background: #f2c94c33; box-shadow: inset 3px 0 0 #c99a2e; }
+.board-name small { margin-left: 6px; opacity: .7; }
+.board-bar { grid-column: 1; height: 7px; border-radius: 4px; background: #0002; overflow: hidden; align-self: center; }
+.board-bar i { display: block; height: 100%; width: calc(var(--fill) * 100%); background: #b5852a; }
+.board-count { grid-column: 2; grid-row: 1; font-variant-numeric: tabular-nums; font-weight: 600; }
+.board-room { grid-column: 2; grid-row: 2; font-size: .82em; opacity: .8; text-align: right; }
+.plaque-notes { text-align: left; padding-left: 1.3em; }
+.plaque-notes li { margin: 6px 0; }

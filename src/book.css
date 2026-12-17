@@ -10,7 +10,8 @@
 }
 #guide::backdrop { background: #0b1430d8; }
 body.title #guide::backdrop { background: #0b1430a8; }
-body:is(.phone, .short) #guide::backdrop { background: #0b1430f2; }
+/* a phone's guide fills the screen: no ghost of the menu's words through its header (17 Dec 2026) */
+body:is(.phone, .short) #guide::backdrop { background: #0b1430; }
 body.title:not(.phone):not(.short) #guide::backdrop { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 
 #guide header { grid-column: 1; grid-row: 1; display: flex; align-items: flex-end; gap: 14px; margin: 0 0 12px; position: relative; z-index: 3; }

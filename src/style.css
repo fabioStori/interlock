@@ -325,7 +325,7 @@ body.big-text #hud { gap: 6px; }
 body.big-text #formula-note { display: none; }
 body.big-text #ticket { padding: 6px 12px 7px; }
 body.big-text #plate { padding: 4px 12px 5px; }
-body.big-text :is(#chain, #restore-strip) { padding: 6px 12px 7px; }
+body.big-text #chain { padding: 6px 12px 7px; }
 
 /* Tutorial and guide */
 #coach { position: fixed; left: calc((var(--l) + 100vw - var(--r)) / 2); bottom: 12px; translate: -50% 0; width: min(580px, 100vw - var(--l) - var(--r) - 30px); min-height: 86px; font-size: calc(15px * var(--ts, 1)); display: flex; align-items: center; gap: 16px; background: var(--paper); color: var(--ink); border: var(--line, 0); border-radius: 12px; padding: 9px 14px 9px 16px; font-weight: 400; box-shadow: var(--edge); z-index: 6; }

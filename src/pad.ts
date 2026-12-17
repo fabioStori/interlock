@@ -69,9 +69,9 @@ export function startPad(h: PadHooks): void {
     if (panel && !panel.hidden) return panel;
     const overlay = document.getElementById('overlay');
     if (overlay && !overlay.hidden) return overlay;
-    // the museum, which is the start of the game: the pad walks between its things
-    const museum = document.getElementById('museum-world');
-    return museum && !museum.hidden && !museum.inert ? museum : null;
+    // the menu, which is the start of the game: the pad walks between its buttons
+    const menu = document.getElementById('menu');
+    return menu && !menu.inert ? menu : null;
   };
   const shown = (e: HTMLElement) => {
     if ((e as HTMLButtonElement).disabled || e.closest('[hidden], [inert]')) return false;

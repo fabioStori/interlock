@@ -1,19 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-/** From the home menu into the museum, as a player would; nothing if already inside. */
-const visit = async (page: import('@playwright/test').Page, sel?: string) => {
-  if (await page.locator('#museum-world.at-home').count()) await page.click('#museum-visit');
-  if (!sel) return;
-  // then the stairs, a storey at a time, to the room that holds it
-  for (let i = 0; i < 8; i++) {
-    const to = await page.locator(`.storey:has(${sel})`).getAttribute('data-floor'), at = await page.locator('.storey.here').getAttribute('data-floor');
-    if (to === null || at === null || to === at) break;
-    const next = await page.locator(`.storey[data-floor="${Number(at) + (Number(to) > Number(at) ? 1 : -1)}"]`).getAttribute('data-room');
-    await page.click(`.museum-stairs [data-stairs="${next}"]`);
-    await page.locator(`.storey.here[data-room="${next}"]`).waitFor();
-  }
-  // a thing off the side of a narrow screen comes into view when focused, as with the keys
-  await page.focus(sel);
-  await page.waitForFunction(() => !document.querySelector('.bld.glide'));
+/** Everything is on the menu now (v0.106): nothing to walk to. */
+const visit = async (_page: import('@playwright/test').Page, _sel?: string) => {};
+/** A painting of the tutorial, from the guide's Try it, opened from the menu (the museum's stool is gone, v0.106). */
+const learn = async (page: import('@playwright/test').Page, part = 0) => {
+  await page.click('#menu [data-guide]');
+  const panel = await page.evaluate((n) => document.querySelector(`#guide [data-try="${n}"]`)!.closest('[role=tabpanel]')!.id.replace(/^page-/, ''), part);
+  await page.click(`#guide [data-page="${panel}"]`);
+  await page.locator(`#guide [data-try="${part}"]`).first().click();
 };
 
 test.describe.configure({ timeout: 150000 });
@@ -261,7 +254,7 @@ test('time runs out: grey patches, the campaign ends at the first missed goal, t
   await expect(page.locator('.tracks')).toContainText('No painting hung this campaign');
   await expect(page.locator('.tracks')).toContainText('of 30 points');
   await shot(page, 'c6-lost');
-  await expect(page.locator('#home')).toHaveText('Back to the museum');
+  await expect(page.locator('#home')).toHaveText('Back to the menu');
   await page.click('#home');
   await expect(page.locator('#campaign')).toContainText('Start the campaign');
   await visit(page, '#ledger');
@@ -554,12 +547,12 @@ test('every look leaves the table, the column and the cards apart, and the last 
   }
 });
 
-test('no ideas on trial: a save with the museum and briefs switched on still opens, with neither; commissions come on plain paintings, The Forger brings fakes and a Loupe', async ({ page }) => {
+test('no ideas on trial: a save with the old museum and briefs switched on still opens, with neither; commissions come on plain paintings, The Forger brings fakes and a Loupe', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('interlock.twists', JSON.stringify(['museum', 'briefs'])); localStorage.setItem('interlock.museum', JSON.stringify({ rooms: [], tickets: 3 })); });
   let errors = await open(page);
   expect(await page.locator('#ideas, #museum, [data-idea]').count()).toBe(0);
-  for (const id of ['#campaign', '#arcade', '#daily', '#custom', '#duo', '#learn']) await expect(page.locator(id)).toHaveCount(1);
-  await expect(page.locator('#museum-world.at-home')).toHaveCount(1); // the game opens on the menu
+  for (const id of ['#campaign', '#arcade', '#daily', '#custom', '#duo', '#ledger']) await expect(page.locator(id)).toHaveCount(1);
+  await expect(page.locator('#menu')).toHaveCount(1); // the game opens on the menu
   await shot(page, 'c12-menu');
   errors = await open(page, '?seed=20&painting=5&target=3000&auto=campaign');
   await page.waitForSelector('[data-door="1"]');
@@ -740,8 +733,10 @@ test('picture lessons: once a painting is chosen, its rules, the Sunday helper o
   await page.click('.pager [data-go="0"]');
   await expect(page.locator('#card details.lessons[open]')).toHaveCount(0);
   await page.click('#go');
-  await page.click('#settings');
-  await page.uncheck('#settings-panel [data-set=lessons]');
+  await page.click('#settings'); // during a painting the settings open on the pause card (v0.106)
+  await expect(page.locator('#card h2')).toHaveText('Settings');
+  await page.uncheck('#card [data-set=lessons]');
+  await page.click('#go');
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('interlock.settings')))!).lessons).toBe(false);
   expect(errors).toEqual([]);
 });
@@ -940,7 +935,7 @@ test.describe('on a phone', () => {
   test('save and quit mid-level on a phone', async ({ page }) => leaveAndReturn(page, 'c41-welcome-back-phone'));
 });
 
-test('after a campaign, Back to the museum goes straight there', async ({ page }) => {
+test('after a campaign, Back to the menu goes straight there', async ({ page }) => {
   // the round runs out on its own clock, which a machine without a graphics card runs slower
   test.setTimeout(120_000);
   await open(page, '?seed=9&time=1&auto=campaign');
@@ -951,7 +946,7 @@ test('after a campaign, Back to the museum goes straight there', async ({ page }
   await page.waitForSelector('#overlay:not([hidden]) #home', { timeout: 10000 });
   await page.waitForTimeout(500);
   await page.click('#home');
-  await expect(page.locator('#museum-world')).toBeVisible();
+  await expect(page.locator('#menu')).toBeVisible();
   await expect(page.locator('#overlay')).toBeHidden();
-  await expect(page.locator('[data-thing="mailbox"]')).toContainText('Letters');
+  await expect(page.locator('#campaign')).toContainText('Start the campaign');
 });
