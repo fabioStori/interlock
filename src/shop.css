@@ -283,6 +283,10 @@ body.phone .lesson li::before { width: 17px; height: 17px; font-size: calc(11px 
 body:not(.phone) #card .lesson ol:has(> li:only-child) { grid-template-columns: minmax(0, 340px); justify-content: center; }
 body:not(.phone) #card .lesson ol:has(> li:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: center; }
 .lesson li:only-child::before { display: none; }
+/* On a short screen (a phone sideways) the pictures give up height so the sheet's line, the steps and Close all fit. */
+@media (max-height: 520px) { details.lessons .sheet-box .lesson svg { max-height: 26vh; } }
+/* The pause card on a short screen (a phone sideways): tighter between its parts, so the card for two fits without a scroll. */
+@media (max-height: 520px) { #card:has(#pause-prefs) > * { margin-top: 4px; margin-bottom: 4px; } #card:has(#pause-prefs) > h2 { margin: 0 0 2px; } #card:has(#pause-prefs) > .track-line { display: none; } #card:has(#pause-prefs) > .duo-plan { padding-top: 6px; padding-bottom: 6px; } }
 /* Progress: the menu's next steps, what a campaign gave, and past campaigns. */
 .next-steps { list-style: none; padding: 0; margin: -4px auto 10px; font-size: calc(14px * var(--ts, 1)); line-height: 1.35; text-align: center; }
 .next-steps b { color: var(--head); font-size: calc(11.5px * var(--ts, 1)); letter-spacing: .12em; text-transform: uppercase; margin-right: 6px; }
@@ -399,3 +403,7 @@ body.phone details.lessons .sheet-box { padding: 12px 12px 10px; }
 .way-mark svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .unlock.big .way-mark { display: grid; width: 64px; height: 64px; background: var(--panel); }
 .unlock.big .way-mark svg { width: 34px; height: 34px; }
+/* each collection's way (v0.108): named on its chip, told in full above the collections and on the pause card */
+.stock.theme small.way { font-weight: 600; color: var(--head); opacity: 1; }
+#card p.way-line { width: 100%; max-width: none; box-sizing: border-box; text-wrap: pretty; margin: 4px 0 10px; padding: 8px 12px; border-radius: var(--radius); background: var(--inset); text-align: left; font-size: calc(14px * var(--ts, 1)); line-height: 1.35; }
+.way-line b { color: var(--head); }

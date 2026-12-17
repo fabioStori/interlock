@@ -22,7 +22,7 @@ function open(d: HTMLDetailsElement): void {
     // the lessons move into a box on a dimmed backdrop; a press on the backdrop folds it
     const sheet = document.createElement('div'), box = document.createElement('div');
     sheet.className = 'sheet'; box.className = 'sheet-box';
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'How it works, in pictures');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', d.querySelector('summary')?.textContent ?? 'How it works, in pictures');
     box.append(...[...d.children].filter((c) => c.tagName !== 'SUMMARY'));
     const nav = document.createElement('div');
     nav.className = 'pager';

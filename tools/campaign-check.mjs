@@ -43,7 +43,7 @@ const looksFor = (n, rng) => { const sky = .05 + rng() * .3; return Array.from({
 export function paint(camp, canvas, sk, rng, curios, boosters) {
   const layout = camp.layout(canvas), n = layout.rows * layout.cols, rand = () => Math.floor(rng() * 2 ** 24);
   const board = { rows: layout.rows, cols: layout.cols, seed: rand(), layout, cut: canvas.cut, looks: looksFor(n, rng) };
-  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, settle: camp.deals, curios, polish: camp.run.polish, alike: camp.rules.alike, helper: camp.rules.helper, gift: camp.rules.gift, boss: camp.boss()?.id ?? null, ...(camp.rulesAt() ? { rules: camp.rulesAt(), by: camp.ahead()?.by } : {}), memo: camp.deals ? camp.run.memo : {}, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap, kinds: camp.kinds(), ...(startOf(camp.start)?.mods ? { start: startOf(camp.start).mods } : {}) });
+  const r = new Round({ board, time: 1, target: camp.deals ? canvas.goal : 1e9, settle: camp.deals, curios, polish: camp.run.polish, alike: camp.rules.alike, helper: camp.rules.helper, gift: camp.rules.gift, boss: camp.boss()?.id ?? null, ...(camp.rulesAt() ? { rules: camp.rulesAt(), by: camp.ahead()?.by } : {}), memo: camp.deals ? camp.run.memo : {}, levels: camp.levels(canvas, Array.from({ length: n }, rand)), chainCap: camp.chainCap, kinds: camp.kinds(), ...(camp.startMods() ? { start: camp.startMods() } : {}) });
   if (!camp.deals) boosters = [...boosters]; let done = 0, used = 0;
   for (;;) { const t0 = r.clock; bot(r, sk, rng, boosters); if ([...r.active].every((p) => r.table.clusterOf(p).locked)) done++; used += t0 - r.clock; if (r.over) break; r.patch(); r.nextLevel(); }
   return { score: r.score, done, used, round: r };
@@ -55,7 +55,7 @@ const LIKED = ['glue', 'hot', 'solo', 'candle', 'gamble', 'stamp', 'clean', 'fin
 const PACKED = process.env.PACK ? (() => { const e = process.env.PACK.split(',').map((x) => x.split(':')); return { curios: e.map(([id]) => id), boosters: [], coins: 0, polish: Object.fromEntries(e.filter(([, l]) => l).map(([id, l]) => [id, +l])) }; })() : undefined;
 /** A whole campaign, with the shopping done in between. */
 export function whole(seed, sk, rules) {
-  const camp = new Campaign(seed, ART, PACKED, rules), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
+  const camp = new Campaign(seed, ART, PACKED, rules, process.env.COLLECTION ?? 'all'), rng = makeRng(seed * 13 + 5), log = [], run = camp.run; camp.deals = true;
   if (process.env.LEVELS) camp.levelCount = +process.env.LEVELS; // to try fewer levels: LEVELS=1
   if (process.env.START) camp.useStart(process.env.START); // to try a start: START=mosaicist
   for (const k of [1, 2, 3]) if (process.env['BOSS' + k]) camp.bosses[k - 1] = bossOf(process.env['BOSS' + k]); // to try a boss: BOSS2=forger (BOSS1 and BOSS3 too)

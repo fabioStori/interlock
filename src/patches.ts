@@ -3,6 +3,17 @@ export interface Patch { version: string; date: string; title: string; notes: st
 
 export const PATCHES: Patch[] = [
   {
+    version: 'v0.108', date: '17 December 2026', title: 'Each collection plays its own way',
+    notes: [
+      'Every collection now plays a little differently: a small give and a small take, from what its paintings are known for. Van Gogh’s thick paint pays bonus pieces more, Monet’s open air lets the flow last longer, the Old Masters’ slow glazes give longer clocks but fewer pieces in hand, Hokusai’s prints make the shop cheaper, and so on for all fifteen.',
+      'The way shows on each collection when you choose the paintings (in full on the one you chose), in the banner as the campaign begins, and on the pause card: click the painting’s name at the top to read it again. With a friend too. The guide lists them all under Each collection’s way.',
+      'A campaign begun before this version goes on the usual way.',
+      'On a phone held sideways, the pause card and the rules in pictures now fit the screen.',
+      'The whole gallery plays the usual way. The Exhibition plays each act the way of its collection.',
+      'The ways were tried in hundreds of campaigns played by the game itself, so none makes a campaign much easier or harder than the whole gallery.',
+    ],
+  },
+  {
     version: 'v0.107', date: '17 December 2026', title: 'One thing at a time',
     notes: [
       'A new player meets the ways to play one at a time. The daily opens with your first painting hung, Arcade with your first boss beaten or two campaigns ended, and Custom with a campaign won or three ended. With a friend is there from the start.',

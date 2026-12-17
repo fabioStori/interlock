@@ -962,6 +962,11 @@ async function main(): Promise<void> {
   };
   addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target as Node) && !gear.contains(e.target as Node)) showPanel(false); }, true);
   panel.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') { showPanel(false); gear.focus(); } };
+  /** The pause card's fold, named for what it holds: the collection's way, the rules in pictures, or both. */
+  const foldName = (html: string): string => {
+    const way = html.includes('class="way-line'), pictures = html.includes('class="lesson');
+    return way && pictures ? 'This painting’s way and rules' : way ? 'This painting’s way' : 'This painting’s rules, in pictures';
+  };
   /** `quiet`: the other player paused, so it is not sent back. */
   /** `rules`: opened from the name plate, to read the painting's rules in pictures. `prefs`: opened from the settings, which show at once. */
   function pause(quiet = false, rules = false, prefs = false): void {
@@ -973,7 +978,7 @@ async function main(): Promise<void> {
     if (s && !quiet) s.send({ t: 'pause', on: true });
     const leave = mode === 'campaign' ? 'Save and quit' : s ? (s.guest ? 'Leave' : s.link ? 'Save and leave' : 'Save and quit') : 'Quit';
     const drawPause = () => {
-      card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${rulesOf() ? `<details class="how lessons"${rules ? ' open' : ''}><summary>This painting’s rules, in pictures</summary>${rulesOf()}</details>` : ''}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button>${mode === 'campaign' ? `<button class="quiet" id="friend-next" aria-pressed="${camp.friendNext}" title="A second player joins this campaign once this painting is done">A friend joins next</button>` : ''}<button class="quiet" id="pause-prefs">Settings</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>`, true); // opaque, so pausing gives no free look
+      card(`<h2>Paused</h2>${s && quiet ? `<p>${esc(s.names[1 - s.me]!)} paused the game</p>` : ''}${aimOf()}${rulesOf() ? `<details class="how lessons"${rules ? ' open' : ''}><summary>${foldName(rulesOf())}</summary>${rulesOf()}</details>` : ''}${s ? duo.pauseHtml() : ''}${trackLine() ? `<p class="small track-line">${esc(trackLine())}</p>` : ''}<div class="row"><button class="quiet" id="quit">${leave}</button>${mode === 'campaign' ? `<button class="quiet" id="friend-next" aria-pressed="${camp.friendNext}" title="A second player joins this campaign once this painting is done">A friend joins next</button>` : ''}<button class="quiet" id="pause-prefs">Settings</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">Resume</button></div>`, true); // opaque, so pausing gives no free look
       $('go').onclick = () => resume();
       $('pause-prefs').onclick = () => { sounds.pick(); drawPrefs(); };
       $('quit').onclick = mode === 'campaign' ? camp.quit : s ? () => duo.leave() : title;

@@ -4,7 +4,7 @@
 import { marksOn } from './settings';
 import { sounds } from './audio/sounds';
 import { sitting, type Host, type ShopAsk } from './campaign-ui';
-import { adviceFor, choiceHtml, esc, openedHtml, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel } from './cards';
+import { adviceFor, choiceHtml, esc, openedHtml, num, plural, resultHtml, routeHtml, standingHtml, tipHtml, wallLabel, wayHtml } from './cards';
 import { Campaign, STANDARD, type Art, type Canvas, type Outcome, type Reward, type Save } from './core/campaign';
 import { collection } from './core/collections';
 import { difficultyOf, stepName } from './core/difficulty';
@@ -272,7 +272,7 @@ export class DuoUi {
     this.legacy = !!c?.forTwo;
     if (!this.legacy) c = ask.text('auto') === 'duo' ? null : this.mine();
     if (!c) { // `?auto=duo`: a campaign begins at once
-      c = new Campaign(seed(), this.host.art);
+      c = new Campaign(seed(), this.host.art, undefined, undefined, collection(ask.text('collection')).id);
       const acts = ask.actsAsked();
       if (acts) c.pairUp(acts);
       c.index = (ask.whole('painting', 1, STANDARD.length) ?? 1) - 1;
@@ -458,8 +458,9 @@ export class DuoUi {
   }
   /** The pictures of every rule at this painting, folded away. */
   private lessonsHtml(i = this.c!.index): string {
-    return `<details class="how lessons"><summary>How it works, in pictures</summary>${lessonsAt(this.at(i)).map((f) => lessonHtml(f, this.at(i), this.session!.names, this.one)).join('')}</details>`;
+    return `<details class="how lessons"><summary>How it works, in pictures</summary>${this.lessonPictures(i)}</details>`;
   }
+  private lessonPictures(i: number): string { return lessonsAt(this.at(i)).map((f) => lessonHtml(f, this.at(i), this.session!.names, this.one)).join(''); }
   /** Whether the pair swapped parts for the painting about to start or in play. */
   private get swapped(): boolean { return !!this.c && this.swapAt === this.c.index; }
   /** Before a painting starts, either player may swap parts with the other. */
@@ -544,7 +545,7 @@ export class DuoUi {
     const spec: RoundSpec = {
       board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks: c.marks(x), ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...extra.spec,
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo,
-      levels, settle: true, kinds: c.kinds(), ...duoRules(this.at(), layout), ...(startOf(c.start)?.mods ? { start: startOf(c.start)!.mods } : {}), ...(c.resume ? { resume: c.resume } : {}),
+      levels, settle: true, kinds: c.kinds(), ...duoRules(this.at(), layout), ...(c.startMods() ? { start: c.startMods() } : {}), ...(c.resume ? { resume: c.resume } : {}),
     };
     // Both tables play the spec as it was sent; the run's own lists go in, as they do for one player.
     const packed = packSpec(spec), mine = unpackSpec(packed);
@@ -617,9 +618,11 @@ export class DuoUi {
     const levels = spec.levels!.length, act = STANDARD.slice(0, c.index).filter((p) => p.boss).length;
     this.host.begin({
       round, run: c.run, info: art, picture, boss: !!boss, sketch: blind ? 0 : [0.5, 0.45, 0.4][Math.min(act, 2)]!,
-      name: boss ? boss.name : `Painting ${c.index + 1} of ${STANDARD.length}`,
+      name: boss ? boss.name : `Painting ${c.index + 1}\u00a0of\u00a0${STANDARD.length}`, // as for one: "1 of 10" stays together
       note: () => [`Level ${round.level + 1} of ${levels}`, challengeNames(this.at(c.index, c)), round.sorting ? `Trays: ${round.trays.map((t) => TRAY_NAMES[t.kind]).join(' · ')}` : '', boss?.text].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
+      // the way and the pair's rules in one fold on the pause card, which the name plate opens too
+      rules: () => `${c.trait() ? wayHtml(c.trait()!, collection(c.wayFrom()).name) : ''}${this.lessonPictures(c.index)}`,
     });
     return round;
   }
@@ -635,7 +638,7 @@ export class DuoUi {
       return;
     }
     const n = r.spec.levels!.length;
-    const lines = start && !r.level ? [`Reach ${num(r.spec.target)} together over ${n} levels`, ...roleLines(this.at(c.index, c), s.names, marksOn()), 'The clock starts with the first piece'] : [this.openingText()];
+    const lines = start && !r.level ? [`Reach ${num(r.spec.target)} together over ${n} levels`, ...c.wayNews(), ...roleLines(this.at(c.index, c), s.names, marksOn()), 'The clock starts with the first piece'] : [this.openingText()];
     this.host.banner(`Level ${r.level + 1} of ${n}`, lines.join('\n'), start ? 4.5 : 1.6, true);
   }
   private openingText = (): string => {
@@ -924,7 +927,7 @@ export class DuoUi {
   pauseHtml(): string {
     const s = this.session;
     if (!s || !this.c) return '';
-    return `${this.planHtml()}${this.lessonsHtml()}${s.link ? '' : `<details class="how"><summary>Keys for the second player</summary>${keysHtml()}</details>`}`;
+    return `${this.planHtml()}${s.link ? '' : `<details class="how"><summary>Keys for the second player</summary>${keysHtml()}</details>`}`;
   }
   bindPause(root: HTMLElement): void { if (this.session && !this.session.link) bindKeys(root, (k) => this.session?.keys?.setKeys(k)); }
 

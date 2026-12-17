@@ -17,6 +17,7 @@ import { PATCHES, VERSION } from './patches';
 import { choiceRules, notesOf, type BeginWith, type Choice, type Frame } from './store';
 import { missing, STARTS, type Start, type StartId } from './core/starts';
 import type { Opening, Toward } from './core/opens';
+import { traitOf, type Trait } from './core/traits';
 import { WAY_ICONS } from './icons';
 import { PAST_KEPT, type Past } from './core/progress';
 import { FRAME_ORDER, FRAMES, STEP_FRAMES, LOOK_ORDER, LOOKS, miniOf, swatches, unlocked, type LookId, type Mine, type Worn } from './view/looks';
@@ -92,7 +93,7 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
   const rules = choiceRules(pick), kinds = [...new Set(COLLECTIONS.map((x) => x.kind))];
   const chip = (x: Collection) => {
     const list = paintingsIn(x.id, c.art).map((i) => c.art[i]!), n = list.filter((a) => hung[a.id]).length, face = list.find((a) => hung[a.id]) ?? list[0]!;
-    return `<button class="stock theme" data-theme="${x.id}" aria-pressed="${x.id === pick.collection}"><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${esc(x.name)}</b><small>${esc(x.text)}</small><small class="count">${n} of ${list.length} hung${x.notes ? ` · notes ${notesOf(x)} of ${x.notes.length}` : ''}</small></span></button>`;
+    return `<button class="stock theme" data-theme="${x.id}" aria-pressed="${x.id === pick.collection}"><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${esc(x.name)}</b><small>${esc(x.text)}</small>${traitOf(x.id) ? `<small class="way">${esc(traitOf(x.id)!.name)}${x.id === pick.collection ? `: ${esc(traitOf(x.id)!.text)}` : ''}</small>` : ''}<small class="count">${n} of ${list.length} hung${x.notes ? ` · notes ${notesOf(x)} of ${x.notes.length}` : ''}</small></span></button>`;
   };
   const won = begin.won ?? [], n = Math.min(EXHIBITION_OPENS, themedWon(won).length), open = exhibitionOpen(won), face = c.art.find((a) => hung[a.id] === 'gold') ?? c.art.find((a) => hung[a.id]) ?? c.art[0]!;
   const exhibit = `<button class="stock theme exhibit" data-theme="${EXHIBITION.id}" aria-pressed="${pick.collection === EXHIBITION.id}" ${open ? '' : 'disabled'}><img src="${base}${face.file}" alt="" loading="lazy"><span><b>${EXHIBITION.name}</b><small>${open ? `${EXHIBITION.text}. Its paintings come from those three, each act’s boss from its own collection, and painting 10 closes it` : `Locked. Win a campaign in ${EXHIBITION_OPENS} different collections to open it`}</small><small class="count">${n} of ${EXHIBITION_OPENS} collections won${won.includes(EXHIBITION.id) ? ' · Won' : ''}</small></span></button>`;
@@ -112,10 +113,12 @@ export function setupHtml(c: Campaign, pick: Choice, hung: Record<string, Frame>
     <h3>Levels a painting <small>a trial: fewer levels join a painting's parts, and their clocks, a little shorter: more of the canvas open goes faster</small></h3><div class="stocks four">${LEVEL_CHOICES.map(([n, name, text]) => `<button class="stock level" data-levels="${n}" aria-pressed="${n === pick.levels}"><span><b>${name}</b><small>${text}</small></span></button>`).join('')}</div>
     <h3>How you begin <small>a preset, with its tools and a rule of its own; or Custom, your paintbox packed with points</small></h3>
     ${startsHtml(pick.start, begin)}
-    <h3>Paintings <small>each boss beaten in a themed campaign tells you a little more about its subject</small></h3>
+    <h3>Paintings <small>each collection plays its own way, and each boss beaten in it tells you a little more about its subject</small></h3>
     ${kinds.map((k) => `<div class="themes" role="group" aria-label="${k}">${k === 'All' ? '' : `<h4>By ${k.toLowerCase()}</h4>`}<div class="stocks">${COLLECTIONS.filter((x) => x.kind === k).map(chip).join('')}${k === 'All' ? exhibit : ''}</div></div>`).join('')}
     <div class="row foot-row"><button class="quiet" id="home">Menu</button><button class="quiet" data-guide>Guide</button><button class="big-btn" id="go">${pick.start === 'custom' ? 'Pack your paintbox' : 'Start'}</button></div>`;
 }
+/** On the pause card: the way this painting plays, from the collection it belongs to (v0.108). */
+export const wayHtml = (t: Trait, from: string): string => `<p class="way-line"><b>The way of ${esc(from)} · ${esc(t.name)}.</b> ${esc(t.text)}.</p>`;
 const LEVEL_CHOICES: [number, string, string][] = [[3, '3 levels', 'The usual: a part at a time'], [2, '2 levels', 'The first two parts together on a clock 10% shorter, then the last; goals 10% lower'], [1, '1 level', 'The whole painting on one clock, 20% shorter; goals 35% lower']];
 /** What the ways to begin need to know: the presets open, the tools kept, those opened since last time, and the points for Custom (false: nothing to pack yet; left out: no Custom, as for two players). */
 export interface Begins { open: readonly StartId[]; owned: readonly string[]; fresh?: readonly StartId[]; points?: number | false; /** Collections won, for the Exhibition. */ won?: readonly string[]; /** The highest step of the ladder open. */ top?: number; /** The highest step won with each way of beginning. */ best?: Record<string, number> }

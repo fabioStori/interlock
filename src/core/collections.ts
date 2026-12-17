@@ -89,7 +89,7 @@ export const COLLECTIONS: Collection[] = [
   ] },
 ];
 /** The last campaign: an act from each of three collections won. Not a room of the gallery. */
-export const EXHIBITION: Collection = { id: 'exhibition', name: 'The Exhibition', kind: 'All', tag: null, text: 'Three collections you have won, one for each act', notes: null };
+export const EXHIBITION: Collection = { id: 'exhibition', name: 'The Exhibition', kind: 'All', tag: null, text: 'Three collections you have won, one for each act, each played its own way', notes: null };
 /** Campaigns won in this many collections open the Exhibition; the whole gallery is not one. */
 export const EXHIBITION_OPENS = 5;
 export const collection = (id: string | null | undefined): Collection => (id === EXHIBITION.id ? EXHIBITION : COLLECTIONS.find((c) => c.id === id) ?? COLLECTIONS[0]!);

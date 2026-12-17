@@ -3,7 +3,7 @@ import { sounds } from './audio/sounds';
 import { atOf, beforeAt, encoreSeen, lessonHtml, markEncore, markSeen, rulesAt, type Topic } from './lessons';
 import { lessonsOn } from './settings';
 import { noParts } from './core/marks';
-import { adviceFor, choiceHtml, openedHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, prizeOf, prizeText, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
+import { adviceFor, choiceHtml, openedHtml, wayHtml, esc, noteHtml, num, opensHtml, overHtml, packHtml, prizeOf, prizeText, resultHtml, routeHtml, setupHtml, standingHtml, wallLabel, type Service, type Tracks } from './cards';
 import { collection, EXHIBITION, exhibitionOpen, paintingsIn } from './core/collections';
 import { dayKey } from './core/daily';
 import { difficultyOf } from './core/difficulty';
@@ -308,7 +308,7 @@ export class CampaignUi {
     const round = new Round({
       board: { rows, cols, seed: c.boardSeed, looks: picture.looks, layout, marks, ...(x.cut ? { cut: x.cut } : {}) }, alike: c.rules.alike, ...(c.rules.helper ? { helper: c.rules.helper } : {}), ...(c.rules.gift ? { gift: c.rules.gift } : {}), ...extra.spec, ...(made?.gilded.length ? { gilded: made.gilded } : {}),
       time: 0, target: ask.whole('target', 1, 1e9) ?? x.goal, curios: c.run.curios, polish: c.run.polish, boss: boss?.id ?? null, memo: c.run.memo, ...(boss?.encore ? { rules: boss.rules, ...(boss.by ? { by: boss.by } : {}) } : practice ? { rules, ...(ahead!.by ? { by: ahead!.by } : {}) } : {}),
-      levels, settle: true, kinds: c.kinds(), ...(startOf(c.start)?.mods ? { start: startOf(c.start)!.mods } : {}), ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
+      levels, settle: true, kinds: c.kinds(), ...(c.startMods() ? { start: c.startMods() } : {}), ...(c.chainCap !== undefined ? { chainCap: c.chainCap } : {}), ...(c.resume ? { resume: c.resume } : {}),
     });
     const mid = readMid(), back = !!mid && mid.seed === c.seed && mid.index === c.index && mid.art === x.art && mid.level === round.level && !round.targetHit && round.restore(mid.round);
     if (mid && !back) writeMid(null);
@@ -321,7 +321,7 @@ export class CampaignUi {
       name: boss ? boss.name : `Painting ${c.index + 1}\u00a0of\u00a0${STANDARD.length}`, // "1 of 10" stays together when the name wraps
       note: () => [`Level ${round.level + 1} of ${levels.length}`, boss?.text ?? practice].filter(Boolean).join('\n'),
       aim: () => standingHtml(c, round),
-      rules: () => rulesAt(c, on).map((t) => lessonHtml(t, atOf(c))).join(''),
+      rules: () => `${c.trait() ? wayHtml(c.trait()!, collection(c.wayFrom()).name) : ''}${rulesAt(c, on).map((t) => lessonHtml(t, atOf(c))).join('')}`,
     });
     if (round.targetHit) { // it was left while it completed itself
       this.host.view.blocked = true;

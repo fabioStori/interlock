@@ -1,7 +1,7 @@
 // A run of Arcade: one painting a round, each with more pieces and a higher goal, and one pick between rounds.
 import { makeRng } from './cut.ts';
 import { CUTS, type CutStyle } from './cut.ts';
-import { CURIOS, CURIO_SHELVES, LEVELS, PAIRS, SHELVES, booster, curio, modsFor, paired, polishCost, shelvesOf, worth, type Curio, type ShelfId } from './items.ts';
+import { CURIOS, CURIO_SHELVES, LEVELS, PAIRS, SHELVES, booster, curio, modsFor, paired, polishCost, shelvesOf, worth, type Curio, type Mods, type ShelfId } from './items.ts';
 
 export interface RoundPlan { rows: number; cols: number; time: number; target: number }
 /** Board sizes in turn: a step up every second round, up to the last. */
@@ -55,6 +55,10 @@ export class Run {
   topLevel = LEVELS;
   /** Coins added to every price in the shop. */
   markup = 0;
+  /** Rules the campaign adds for its whole length, a preset's and a collection's: the shop reads their supplies and discount too. */
+  standing: Partial<Mods> = {};
+  /** The tools' rules with the campaign's added. */
+  private shopMods(): Mods { const m = modsFor(this.curios, this.polish); return { ...m, supplies: m.supplies + (this.standing.supplies ?? 0), discount: m.discount + (this.standing.discount ?? 0) }; }
   readonly seed: number;
   private readonly rng: () => number;
   private readonly pictures: number[];
@@ -80,7 +84,7 @@ export class Run {
     return i < 3 || rng() < 0.4 ? 'classic' : CUTS[1 + Math.floor(rng() * (CUTS.length - 1))]!;
   }
   /** Places for supplies, with what the tools add. */
-  get supplyRoom(): number { return this.supplySlots + modsFor(this.curios, this.polish).supplies; }
+  get supplyRoom(): number { return this.supplySlots + this.shopMods().supplies; }
 
   /** What could be picked now, each with how likely: a new tool if there is room, a new supply if there is room, or one held a level higher. */
   private pickable(pool: readonly Curio[]): { pick: Pick; w: number }[] {
@@ -211,7 +215,7 @@ export class Run {
   /** Opens one of the two. The other is gone. */
   open(id: ShelfId, pool: readonly Curio[] = PLAIN_POOL, rng = this.rng): boolean {
     if (!this.shelves.includes(id)) return false;
-    const kind = id === 'boosters' ? 'booster' : 'curio', { discount } = modsFor(this.curios, this.polish);
+    const kind = id === 'boosters' ? 'booster' : 'curio', { discount } = this.shopMods();
     this.offers = this.weighted(this.goods(id, pool), (x) => (kind === 'curio' && curio(x).pair ? PAIR_WEIGHT : 1), rng).slice(0, SHELF_SIZE).map((x): Offer => ({ kind, id: x, price: Math.max(1, (kind === 'curio' ? curio(x) : booster(x)).price - discount) + this.markup, sold: false }));
     this.shelf = id;
     this.shelves = [];
